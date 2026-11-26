@@ -55,9 +55,6 @@ app:
     from: ${MAIL_FROM:CeLeHub <no-reply@gmail.com>}
   cors:
     allowed-origin-patterns: ${CORS_ORIGINS:http://localhost:*,http://127.0.0.1:*,http://192.168.*:*,https://*.celehub.edu.vn}
-  logging:
-  level:
-    org.springframework.web.cors: DEBUG
   firebase:
     enabled: ${FIREBASE_ENABLED:true}
     credentials-path: ${FIREBASE_CREDENTIALS_PATH}
@@ -69,3 +66,10 @@ app:
     webhook-secret: ${BANK_WEBHOOK_SECRET:}
   makeup:
     max-class-size: ${MAKEUP_MAX_CLASS_SIZE:30}
+
+logging:
+  level:
+    root: INFO
+    com.celehub: DEBUG
+    org.springframework.web: INFO
+    org.springframework.security: WARN
