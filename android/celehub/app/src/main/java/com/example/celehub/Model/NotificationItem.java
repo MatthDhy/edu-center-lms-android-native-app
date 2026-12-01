@@ -7,11 +7,21 @@ public class NotificationItem {
     private String content;
     private boolean read;
     private String createdAt;   // ISO "2026-10-15T17:40:00"
+    private String type;        // GENERAL | CLASS
+    private Long courseId;
+    private String imageUrl;
+    private String refType;     // ASSIGNMENT | QUIZ | LESSON | TUITION | MATERIAL
+    private Long refId;
 
     public Long getId() { return id; }
     public String getTitle() { return title; }
     public String getContent() { return content; }
     public boolean isRead() { return read; }
     public String getCreatedAt() { return createdAt; }
+    public String getType() { return type; }
+    public Long getCourseId() { return courseId; }
+    public String getImageUrl() { return imageUrl; }
+    public String getRefType() { return refType; }
+    public Long getRefId() { return refId; }
     public void markRead() { this.read = true; }
 }

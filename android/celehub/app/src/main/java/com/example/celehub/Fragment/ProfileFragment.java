@@ -25,6 +25,7 @@ import com.example.celehub.Data.SessionManager;
 import com.example.celehub.Model.ApiResponse;
 import com.example.celehub.Model.UserDto;
 import com.example.celehub.R;
+import com.example.celehub.Service.CeLeHubMessagingService;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import retrofit2.Call;
@@ -197,20 +198,21 @@ public class ProfileFragment extends Fragment {
     }
 
     private void logout() {
-        // Báo server trước rồi mới xóa token. Nếu xóa trước thì lệnh gọi sẽ không còn token.
+        // Thứ tự: hủy đăng ký máy (cần token) → báo server đăng xuất → xóa token ở máy.
         // Dù thành công hay lỗi mạng đều đăng xuất ở máy.
         Context app = requireContext().getApplicationContext();
-        ApiClient.get(app).logout().enqueue(new Callback<ApiResponse<Void>>() {
-            @Override
-            public void onResponse(Call<ApiResponse<Void>> call, Response<ApiResponse<Void>> res) {
-                finishLogout(app);
-            }
+        CeLeHubMessagingService.unregisterCurrentToken(app, () ->
+                ApiClient.get(app).logout().enqueue(new Callback<ApiResponse<Void>>() {
+                    @Override
+                    public void onResponse(Call<ApiResponse<Void>> call, Response<ApiResponse<Void>> res) {
+                        finishLogout(app);
+                    }
 
-            @Override
-            public void onFailure(Call<ApiResponse<Void>> call, Throwable t) {
-                finishLogout(app);
-            }
-        });
+                    @Override
+                    public void onFailure(Call<ApiResponse<Void>> call, Throwable t) {
+                        finishLogout(app);
+                    }
+                }));
     }
 
     private static void finishLogout(Context app) {

@@ -27,6 +27,7 @@ import com.example.celehub.Model.ForceChangePasswordRequest;
 import com.example.celehub.Model.ChangePasswordRequest;
 import com.example.celehub.Model.MaterialItem;
 import com.example.celehub.Model.NotificationPage;
+import com.example.celehub.Model.RegisterDeviceRequest;
 import com.example.celehub.Model.StudentItem;
 import com.example.celehub.Model.SubmissionItem;
 import com.example.celehub.Model.SubmissionsOverview;
@@ -164,4 +165,11 @@ public interface ApiService {
     /** Lịch cá nhân của học viên hoặc giảng viên, tối đa 62 ngày một lần. from/to dạng yyyy-MM-dd. */
     @GET("api/lessons")
     Call<ApiResponse<List<LessonItem>>> getLessons(@Query("from") String from, @Query("to") String to);
+    /** Đăng ký máy này nhận thông báo đẩy (gọi sau khi đăng nhập). */
+    @POST("api/devices")
+    Call<ApiResponse<Void>> registerDevice(@Body RegisterDeviceRequest body);
+
+    /** Hủy đăng ký khi đăng xuất, để máy dùng chung không nhận thông báo của người cũ. */
+    @DELETE("api/devices")
+    Call<ApiResponse<Void>> unregisterDevice(@Query("token") String token);
 }

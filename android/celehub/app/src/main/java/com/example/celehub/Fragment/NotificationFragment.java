@@ -58,8 +58,14 @@ public class NotificationFragment extends Fragment {
         view.findViewById(R.id.btnReadAll).setOnClickListener(v -> readAll());
         view.findViewById(R.id.btnLoadMore).setOnClickListener(v -> loadPage());
 
-        loadPage();
+
         return view;
+    }
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        // Lần đầu: tải trang đầu. Quay lại từ màn chi tiết: vẽ lại từ dữ liệu đã có.
+        if (items.isEmpty()) loadPage(); else render();
     }
 
     // ===================== Tải dữ liệu =====================
@@ -122,6 +128,7 @@ public class NotificationFragment extends Fragment {
             styleRow(row, n);
             row.setOnClickListener(x -> {
                 if (!n.isRead()) markRead(n, row);
+                openDetail(n);
             });
             list.addView(row);
         }
@@ -135,6 +142,13 @@ public class NotificationFragment extends Fragment {
         v.findViewById(R.id.btnLoadMore).setVisibility(
                 !loading && nextPage < totalPages ? View.VISIBLE : View.GONE);
         updateHeader(v);
+    }
+    private void openDetail(NotificationItem n) {
+        getParentFragmentManager()
+                .beginTransaction()
+                .replace(R.id.fragmentContainer, NotificationDetailFragment.newInstance(n))
+                .addToBackStack(null)
+                .commit();
     }
 
     /** Chưa đọc: nền tím nhạt + chấm + chữ đậm. Đã đọc: nền trắng, chữ thường, không chấm. */
@@ -173,12 +187,13 @@ public class NotificationFragment extends Fragment {
                 .enqueue(new Callback<ApiResponse<Void>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<Void>> call, Response<ApiResponse<Void>> res) {
-                        if (!isAdded() || getView() == null) return;
                         if (res.isSuccessful()) {
-                            n.markRead();
-                            styleRow(row, n);          // chỉ đổi dòng này, danh sách không nhảy
-                            updateHeader(getView());
-                        } else {
+                            n.markRead();   // đổi dữ liệu trước, kể cả khi danh sách đang ẩn sau màn chi tiết
+                            View v = getView();
+                            if (!isAdded() || v == null) return;   // quay lại thì onCreateView vẽ lại từ dữ liệu mới
+                            if (row.isAttachedToWindow()) styleRow(row, n); else render();
+                            updateHeader(v);
+                        } else if (isAdded()) {
                             Toast.makeText(requireContext(),
                                     ApiErrors.messageOf(res, "Không thể đánh dấu đã đọc"),
                                     Toast.LENGTH_SHORT).show();

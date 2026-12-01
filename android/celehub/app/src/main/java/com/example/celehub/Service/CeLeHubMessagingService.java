@@ -1,0 +1,153 @@
+package com.example.celehub.Service;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.util.Log;
+
+import androidx.annotation.NonNull;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
+
+import com.google.firebase.messaging.FirebaseMessaging;
+import com.google.firebase.messaging.FirebaseMessagingService;
+import com.google.firebase.messaging.RemoteMessage;
+
+import java.util.Map;
+
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
+
+import com.example.celehub.API.ApiClient;
+import com.example.celehub.Activity.MainActivity;
+import com.example.celehub.Data.SessionManager;
+import com.example.celehub.Model.ApiResponse;
+import com.example.celehub.Model.RegisterDeviceRequest;
+import com.example.celehub.R;
+
+/**
+ * Nhận thông báo đẩy từ Firebase.
+ *  - App đóng hoặc chạy nền: hệ thống tự hiện thông báo (backend gửi kèm khối "notification").
+ *  - App đang mở: FCM không tự hiện, nên onMessageReceived tự dựng thông báo.
+ */
+public class CeLeHubMessagingService extends FirebaseMessagingService {
+
+    private static final String TAG = "CeLeHubPush";
+    /** Trùng với kênh backend gửi (PushService) và meta-data trong manifest. */
+    public static final String CHANNEL_ID = "celehub_default";
+    public static final String EXTRA_FROM_PUSH = "from_push";
+
+    @Override
+    public void onNewToken(@NonNull String token) {
+        // Token đổi (cài lại app, xóa dữ liệu...) thì gửi lại nếu đang đăng nhập
+        if (SessionManager.get(this).isLoggedIn()) registerToken(getApplicationContext(), token);
+    }
+
+    @SuppressLint("MissingPermission")
+    @Override
+    public void onMessageReceived(@NonNull RemoteMessage message) {
+        RemoteMessage.Notification n = message.getNotification();
+        if (n == null) return;   // tin chỉ có dữ liệu, không có nội dung để hiện
+
+        ensureChannel(this);
+
+        Intent open = new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        open.putExtra(EXTRA_FROM_PUSH, true);
+        for (Map.Entry<String, String> e : message.getData().entrySet()) {
+            open.putExtra(e.getKey(), e.getValue());   // type, courseId, refType, refId
+        }
+        PendingIntent pending = PendingIntent.getActivity(this,
+                (int) (System.currentTimeMillis() & 0x0FFFFFFF), open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_nav_notifications)
+                .setContentTitle(n.getTitle())
+                .setContentText(n.getBody())
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(n.getBody()))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(pending);
+
+        boolean allowed = Build.VERSION.SDK_INT < 33
+                || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED;
+        if (allowed) {
+            NotificationManagerCompat.from(this)
+                    .notify((int) (System.currentTimeMillis() & 0x0FFFFFFF), builder.build());
+        }
+    }
+
+    // ===================== Tiện ích gọi từ nơi khác =====================
+
+    /** Android 8+ bắt buộc có kênh thông báo. */
+    public static void ensureChannel(Context context) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = new NotificationChannel(
+                    CHANNEL_ID, "Thông báo CeLeHub", NotificationManager.IMPORTANCE_HIGH);
+            context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
+        }
+    }
+
+    /** Lấy token hiện tại và gửi lên server. Gọi khi vào MainActivity (sau đăng nhập hoặc mở lại app). */
+    public static void registerCurrentToken(Context context) {
+        Context app = context.getApplicationContext();
+        try {
+            FirebaseMessaging.getInstance().getToken()
+                    .addOnSuccessListener(token -> registerToken(app, token));
+        } catch (Exception e) {
+            Log.w(TAG, "Firebase chưa được cấu hình, bỏ qua đăng ký thông báo đẩy", e);
+        }
+    }
+
+    private static void registerToken(Context app, String token) {
+        if (token == null || token.isEmpty()) return;
+        ApiClient.get(app).registerDevice(new RegisterDeviceRequest(token))
+                .enqueue(new Callback<ApiResponse<Void>>() {
+                    @Override
+                    public void onResponse(Call<ApiResponse<Void>> call, Response<ApiResponse<Void>> res) { }
+
+                    @Override
+                    public void onFailure(Call<ApiResponse<Void>> call, Throwable t) { }
+                });
+    }
+
+    /**
+     * Hủy đăng ký máy này trước khi đăng xuất (cần token còn hiệu lực), xong mới chạy done.
+     * Lỗi gì cũng vẫn gọi done để việc đăng xuất không bị chặn.
+     */
+    public static void unregisterCurrentToken(Context context, Runnable done) {
+        Context app = context.getApplicationContext();
+        try {
+            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+                if (!task.isSuccessful() || task.getResult() == null) {
+                    done.run();
+                    return;
+                }
+                ApiClient.get(app).unregisterDevice(task.getResult())
+                        .enqueue(new Callback<ApiResponse<Void>>() {
+                            @Override
+                            public void onResponse(Call<ApiResponse<Void>> call, Response<ApiResponse<Void>> res) {
+                                done.run();
+                            }
+
+                            @Override
+                            public void onFailure(Call<ApiResponse<Void>> call, Throwable t) {
+                                done.run();
+                            }
+                        });
+            });
+        } catch (Exception e) {
+            done.run();
+        }
+    }
+}

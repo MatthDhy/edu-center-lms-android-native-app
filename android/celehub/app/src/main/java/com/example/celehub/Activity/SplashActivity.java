@@ -34,6 +34,9 @@ public class SplashActivity extends AppCompatActivity {
                 intent.putExtra(ResetPasswordActivity.EXTRA_MODE, ResetPasswordActivity.MODE_FIRST_LOGIN);
             } else {
                 intent = new Intent(SplashActivity.this, MainActivity.class);
+                if (getIntent().getExtras() != null) {
+                    intent.putExtras(getIntent().getExtras());   // giữ refType, refId của thông báo
+                }
             }
             startActivity(intent);
             overridePendingTransition(R.anim.fade_in, R.anim.fade_out);

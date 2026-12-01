@@ -1,0 +1,98 @@
+package com.example.celehub.Fragment;
+
+import android.os.Bundle;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.fragment.app.Fragment;
+
+import com.bumptech.glide.Glide;
+
+import com.example.celehub.Data.SessionManager;
+import com.example.celehub.Model.NotificationItem;
+import com.example.celehub.R;
+import com.example.celehub.Util.ChildHeader;
+import com.example.celehub.Util.HomeFormat;
+
+/**
+ * Chi tiết một thông báo: tiêu đề, thời gian, loại, ảnh (nếu có), nội dung đầy đủ.
+ * Thông báo về bài tập có thêm nút nhảy tới bài đó.
+ */
+public class NotificationDetailFragment extends Fragment {
+
+    private static final String ARG_TITLE = "title";
+    private static final String ARG_CONTENT = "content";
+    private static final String ARG_TIME = "time";
+    private static final String ARG_TYPE = "type";
+    private static final String ARG_IMAGE = "image";
+    private static final String ARG_REF_TYPE = "ref_type";
+    private static final String ARG_REF_ID = "ref_id";
+
+    public static NotificationDetailFragment newInstance(NotificationItem n) {
+        NotificationDetailFragment f = new NotificationDetailFragment();
+        Bundle args = new Bundle();
+        args.putString(ARG_TITLE, n.getTitle());
+        args.putString(ARG_CONTENT, n.getContent());
+        args.putString(ARG_TIME, n.getCreatedAt());
+        args.putString(ARG_TYPE, n.getType());
+        args.putString(ARG_IMAGE, n.getImageUrl());
+        args.putString(ARG_REF_TYPE, n.getRefType());
+        args.putLong(ARG_REF_ID, n.getRefId() == null ? -1 : n.getRefId());
+        f.setArguments(args);
+        return f;
+    }
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater,
+                             @Nullable ViewGroup container,
+                             @Nullable Bundle savedInstanceState) {
+        View view = inflater.inflate(R.layout.fragment_notification_detail, container, false);
+        ChildHeader.bind(this, view, "Chi tiết thông báo");
+
+        Bundle a = requireArguments();
+
+        ((TextView) view.findViewById(R.id.tvTitle)).setText(a.getString(ARG_TITLE));
+        ((TextView) view.findViewById(R.id.tvTime)).setText(HomeFormat.dateTime(a.getString(ARG_TIME)));
+        ((TextView) view.findViewById(R.id.tvType)).setText(
+                "CLASS".equals(a.getString(ARG_TYPE)) ? "Thông báo lớp học" : "Thông báo chung");
+
+        String content = a.getString(ARG_CONTENT);
+        TextView tvContent = view.findViewById(R.id.tvContent);
+        tvContent.setVisibility(content == null || content.trim().isEmpty() ? View.GONE : View.VISIBLE);
+        tvContent.setText(content);
+
+        String imageUrl = a.getString(ARG_IMAGE);
+        if (imageUrl != null && !imageUrl.isEmpty()) {
+            ImageView img = view.findViewById(R.id.imgNotice);
+            img.setVisibility(View.VISIBLE);
+            Glide.with(this).load(imageUrl).into(img);
+        }
+
+        bindRelatedButton(view, a.getString(ARG_REF_TYPE), a.getLong(ARG_REF_ID, -1));
+        return view;
+    }
+
+    /** Hiện nút đi tới màn liên quan. Hiện mới hỗ trợ bài tập (các loại khác chưa có màn tương ứng). */
+    private void bindRelatedButton(View view, @Nullable String refType, long refId) {
+        if (!"ASSIGNMENT".equals(refType) || refId <= 0) return;
+
+        view.findViewById(R.id.bottomBar).setVisibility(View.VISIBLE);
+        view.findViewById(R.id.btnOpenRelated).setOnClickListener(v -> {
+            boolean teacher = "TEACHER".equals(SessionManager.get(requireContext()).getRole());
+            Fragment target = teacher
+                    ? TeacherAssignmentDetailFragment.newInstance(refId)
+                    : AssignmentDetailFragment.newInstance(refId);
+            getParentFragmentManager()
+                    .beginTransaction()
+                    .replace(R.id.fragmentContainer, target)
+                    .addToBackStack(null)
+                    .commit();
+        });
+    }
+}
