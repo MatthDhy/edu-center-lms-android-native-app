@@ -19,10 +19,12 @@ import com.celehub.backend.common.PageResponse;
 import com.celehub.backend.course.Course;
 import com.celehub.backend.course.CourseRepository;
 import com.celehub.backend.course.EnrollmentRepository;
+import com.celehub.backend.notification.dto.BroadcastLogDto;
 import com.celehub.backend.notification.dto.BroadcastRequest;
 import com.celehub.backend.notification.dto.NotificationDto;
 import com.celehub.backend.push.PushService;
 import com.celehub.backend.user.Role;
+import com.celehub.backend.user.User;
 import com.celehub.backend.user.UserRepository;
 import com.celehub.backend.user.UserStatus;
 
@@ -31,15 +33,19 @@ public class NotificationService {
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
 
     private final NotificationRepository notificationRepository;
+    private final BroadcastLogRepository broadcastLogRepository;
     private final UserRepository userRepository;
     private final CourseRepository courseRepository;
     private final EnrollmentRepository enrollmentRepository;
     private final PushService pushService;
 
-    public NotificationService(NotificationRepository notificationRepository, UserRepository userRepository,
+    public NotificationService(NotificationRepository notificationRepository,
+                               BroadcastLogRepository broadcastLogRepository,
+                               UserRepository userRepository,
                                CourseRepository courseRepository, EnrollmentRepository enrollmentRepository,
                                PushService pushService) {
         this.notificationRepository = notificationRepository;
+        this.broadcastLogRepository = broadcastLogRepository;
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
         this.enrollmentRepository = enrollmentRepository;
@@ -124,19 +130,25 @@ public class NotificationService {
     @Transactional
     public void createForUsers(Collection<Long> userIds, String title, String content,
                                Long courseId, String refType, Long refId) {
-        saveBatch(userIds, title, content, NotificationType.CLASS, courseId, null, refType, refId);
+        saveBatch(userIds, title, content, NotificationType.CLASS, courseId, null, null, null, refType, refId);
     }
 
     // ---------- admin broadcast: loại GENERAL, có thể kèm 1 ảnh ----------
 
     @Transactional
     public int broadcast(BroadcastRequest req) {
-        return broadcast(req, null);
+        return broadcast(req, null, null, null, null);
     }
 
     @Transactional
     public int broadcast(BroadcastRequest req, String imageUrl) {
+        return broadcast(req, imageUrl, null, null, null);
+    }
+
+    @Transactional
+    public int broadcast(BroadcastRequest req, String imageUrl, Integer imageWidth, Integer imageHeight, Long sentByUserId) {
         Set<Long> ids = new LinkedHashSet<>();
+        Course course = null;
         switch (req.target()) {
             case ALL -> ids.addAll(userRepository.findIdsByRolesAndStatus(
                     List.of(Role.STUDENT, Role.TEACHER), UserStatus.ACTIVE));
@@ -146,24 +158,35 @@ public class NotificationService {
                     List.of(Role.TEACHER), UserStatus.ACTIVE));
             case COURSE -> {
                 if (req.courseId() == null) throw new AppException(HttpStatus.BAD_REQUEST, "Thiếu courseId");
-                Course c = courseRepository.findWithTeacher(req.courseId())
+                course = courseRepository.findWithTeacher(req.courseId())
                         .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "Không tìm thấy lớp học"));
-                ids.addAll(enrollmentRepository.findActiveStudentIds(c.getId()));
-                ids.add(c.getTeacher().getId());
+                ids.addAll(enrollmentRepository.findActiveStudentIds(course.getId()));
+                ids.add(course.getTeacher().getId());
             }
         }
-        Long courseId = req.target() == BroadcastRequest.Target.COURSE ? req.courseId() : null;
-        saveBatch(ids, req.title(), req.content(), NotificationType.GENERAL, courseId, imageUrl, null, null);
+        Long courseId = course != null ? course.getId() : null;
+        saveBatch(ids, req.title(), req.content(), NotificationType.GENERAL, courseId,
+                imageUrl, imageWidth, imageHeight, null, null);
+        User sentBy = sentByUserId == null ? null : userRepository.getReferenceById(sentByUserId);
+        broadcastLogRepository.save(new BroadcastLog(cut(req.title(), 200), req.content(), imageUrl,
+                imageWidth, imageHeight, req.target(), course, ids.size(), sentBy));
         return ids.size();
     }
 
+    @Transactional(readOnly = true)
+    public PageResponse<BroadcastLogDto> listBroadcasts(int page, int size) {
+        PageRequest pr = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100));
+        return PageResponse.from(broadcastLogRepository.findAllWithDetails(pr), BroadcastLogDto::from);
+    }
+
     private void saveBatch(Collection<Long> userIds, String title, String content, NotificationType type,
-                           Long courseId, String imageUrl, String refType, Long refId) {
+                           Long courseId, String imageUrl, Integer imageWidth, Integer imageHeight,
+                           String refType, Long refId) {
         if (userIds == null || userIds.isEmpty()) return;
         String t = cut(title, 200);
         List<Notification> batch = userIds.stream().distinct()
                 .map(id -> new Notification(userRepository.getReferenceById(id), t, content, type,
-                        courseId, imageUrl, refType, refId)).toList();
+                        courseId, imageUrl, imageWidth, imageHeight, refType, refId)).toList();
         notificationRepository.saveAll(batch);
         pushService.sendToUsers(userIds.stream().distinct().toList(), t, content, imageUrl,
                 data(type, courseId, refType, refId));

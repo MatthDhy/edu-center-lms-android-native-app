@@ -33,4 +33,6 @@ public interface AttendanceSessionRepository extends JpaRepository<AttendanceSes
     @Modifying
     @Query("UPDATE AttendanceSession s SET s.expiresAt = :now WHERE s.course.id = :courseId AND s.expiresAt > :now")
     int closeOpen(@Param("courseId") Long courseId, @Param("now") LocalDateTime now);
+
+    long countByCourseId(Long courseId);
 }

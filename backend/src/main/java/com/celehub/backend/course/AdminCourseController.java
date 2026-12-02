@@ -68,6 +68,12 @@ public class AdminCourseController {
         return ApiResponse.success("Đã cập nhật lớp học", courseService.update(id, req));
     }
 
+    @DeleteMapping("/courses/{id}")
+    public ApiResponse<Void> delete(@PathVariable Long id) {
+        courseService.delete(id);
+        return ApiResponse.success("Đã xóa lớp học", null);
+    }
+
     // ---- Buổi học ----
     @GetMapping("/courses/{id}/lessons")
     public ApiResponse<List<LessonDto>> lessons(@AuthenticationPrincipal AuthUser me, @PathVariable Long id) {

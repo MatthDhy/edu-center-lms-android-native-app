@@ -32,4 +32,9 @@ public final class TuitionDtos {
 
     public record SimulateRequest(@NotBlank(message = "Thiếu nội dung chuyển khoản") String transferContent,
                                   Long amount) {}
+
+    public record ResolveUnmatchedRequest(@NotNull(message = "Chọn khoản học phí") Long billId,
+                                          @Size(max = 500, message = "Ghi chú tối đa 500 ký tự") String note) {}
+
+    public record IgnoreUnmatchedRequest(@Size(max = 500, message = "Ghi chú tối đa 500 ký tự") String note) {}
 }

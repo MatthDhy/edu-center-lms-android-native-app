@@ -63,4 +63,7 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
     default long countApprovedMakeupInCourse(Long studentId, Long courseId) {
         return countApprovedMakeupInCourseQ(studentId, courseId, LeaveStatus.APPROVED);
     }
+
+    @Query("SELECT COUNT(r) FROM LeaveRequest r LEFT JOIN r.makeupLesson m WHERE r.lesson.course.id = :courseId OR m.course.id = :courseId")
+    long countByCourseId(@Param("courseId") Long courseId);
 }

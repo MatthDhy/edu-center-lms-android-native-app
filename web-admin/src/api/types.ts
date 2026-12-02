@@ -1,0 +1,643 @@
+export type Role = 'ADMIN' | 'TEACHER' | 'STUDENT';
+export type UserStatus = 'ACTIVE' | 'LOCKED';
+export type CourseStatus = 'ACTIVE' | 'CLOSED';
+export type LessonStatus = 'SCHEDULED' | 'DONE' | 'CANCELED';
+export type AttendanceStatus = 'PRESENT' | 'LATE' | 'EXCUSED' | 'ABSENT';
+export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type BillStatus = 'UNPAID' | 'OVERDUE' | 'PAID';
+export type UnmatchedStatus = 'PENDING' | 'RESOLVED' | 'IGNORED';
+export type PayrollPeriodStatus = 'DRAFT' | 'APPROVED';
+export type NotificationType = 'GENERAL' | 'COURSE' | 'TUITION' | 'ASSIGNMENT' | 'QUIZ' | 'ATTENDANCE' | 'LEAVE';
+
+export interface ApiResponse<T> {
+  status: number;
+  message: string;
+  data: T;
+}
+
+export interface PageResponse<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface UserDto {
+  id: number;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  avatarUrl: string | null;
+  role: Role;
+  status: UserStatus;
+  mustChangePassword: boolean;
+  createdAt: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  role: Role;
+  mustChangePassword: boolean;
+  user: UserDto;
+}
+
+export interface ProfileResponse {
+  user: UserDto;
+  student: {
+    activeCourses: number;
+    attended: number;
+    held: number;
+    attendanceRate: number | null;
+  } | null;
+  teacher: {
+    activeCourses: number;
+    totalStudents: number;
+    lessonsThisMonth: number;
+  } | null;
+}
+
+export interface UserStatsDto {
+  totalStudents: number;
+  totalTeachers: number;
+  activeUsers: number;
+  lockedUsers: number;
+  totalUsers: number;
+}
+
+export interface UserImportResultDto {
+  created: number;
+  failed: Array<{
+    row: number;
+    email: string;
+    error: string;
+  }>;
+}
+
+export interface StudentBriefDto {
+  id: number;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  avatarUrl: string | null;
+}
+
+export interface CourseDto {
+  id: number;
+  courseName: string;
+  description: string | null;
+  teacherId: number;
+  teacherName: string;
+  tuitionFee: number;
+  totalSessions: number | null;
+  status: CourseStatus;
+  studentCount: number;
+  lessonCount: number;
+  heldCount: number;
+  createdAt: string;
+}
+
+export interface LessonDto {
+  id: number;
+  courseId: number;
+  courseName: string;
+  teacherId: number;
+  teacherName: string;
+  room: string | null;
+  topic: string | null;
+  startTime: string;
+  endTime: string;
+  status: LessonStatus;
+}
+
+export interface EnrolledStudentDto {
+  studentId: number;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  avatarUrl: string | null;
+  joinedAt: string;
+}
+
+export interface MaterialDto {
+  id: number;
+  courseId: number;
+  title: string;
+  description: string | null;
+  fileUrl: string;
+  uploadedByName: string | null;
+  createdAt: string;
+}
+
+export interface MonthRevenueDto {
+  month: string;
+  amount: number;
+}
+
+export interface CourseFinanceDto {
+  courseId: number;
+  courseName: string;
+  teacherName: string;
+  studentCount: number;
+  billed: number;
+  paid: number;
+  unpaid: number;
+  overdue: number;
+  paidStudents: number;
+  debtStudents: number;
+  revenueInMonth: number;
+  collectionRate: number;
+}
+
+export interface FinanceOverviewDto {
+  month: string;
+  revenueMonth: number;
+  revenueMonthVietQr: number;
+  revenueMonthCash: number;
+  outstandingTotal: number;
+  outstandingCount: number;
+  overdueTotal: number;
+  overdueCount: number;
+  monthly: MonthRevenueDto[];
+  courses: CourseFinanceDto[];
+}
+
+export interface StudentFinanceDto {
+  studentId: number;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  billed: number;
+  paid: number;
+  debt: number;
+  bills: number;
+  overdueBills: number;
+  status: 'PAID' | 'DEBT' | 'OVERDUE' | 'NO_BILL';
+}
+
+export interface CourseFinanceDetailDto {
+  course: CourseFinanceDto;
+  students: StudentFinanceDto[];
+}
+
+export interface BillDto {
+  id: number;
+  studentId: number;
+  studentName: string;
+  studentEmail: string;
+  courseId: number;
+  courseName: string;
+  title: string;
+  amount: number;
+  paid: number;
+  dueDate: string | null;
+  status: BillStatus;
+  transferContent: string;
+  createdAt: string;
+  paidAt: string | null;
+  paymentId: number | null;
+}
+
+export interface ReceiptDto {
+  paymentId: number;
+  receiptNo: string;
+  billId: number;
+  studentName: string;
+  courseName: string;
+  title: string;
+  amount: number;
+  method: 'CASH' | 'VIETQR';
+  paidAt: string;
+  transferContent: string | null;
+}
+
+export interface UnmatchedTxnDto {
+  id: number;
+  bankTxnId: string | null;
+  amount: number;
+  content: string | null;
+  reason: string;
+  status: UnmatchedStatus;
+  resolvedBillId: number | null;
+  resolvedById: number | null;
+  resolvedByName: string | null;
+  resolvedAt: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface PayrollRateDto {
+  teacherId: number;
+  fullName: string;
+  email: string;
+  hourlyRate: number | null;
+}
+
+export interface PayrollTeacherTotalDto {
+  teacherId: number;
+  fullName: string;
+  lessons: number;
+  hours: number;
+  amount: number;
+}
+
+export interface PayrollItemDto {
+  id: number;
+  teacherId: number;
+  teacherName: string;
+  lessonId: number;
+  description: string;
+  workDate: string;
+  hours: number;
+  rate: number;
+  amount: number;
+}
+
+export interface PayrollPeriodDto {
+  periodId: number | null;
+  month: string;
+  status: PayrollPeriodStatus;
+  total: number;
+  teachers: PayrollTeacherTotalDto[];
+}
+
+export interface MyPayrollDto {
+  month: string;
+  status: 'NOT_READY' | 'APPROVED';
+  total: number;
+  hours: number;
+  items: PayrollItemDto[];
+}
+
+export interface AttendanceSessionDto {
+  id: number;
+  courseId: number;
+  courseName: string;
+  lessonId: number | null;
+  pinCode: string;
+  qrPayload: string;
+  qrExpiresInSeconds: number;
+  startTime: string;
+  expiresAt: string;
+  open: boolean;
+  studentCount: number;
+}
+
+export interface AttendanceLiveStudentDto {
+  studentId: number;
+  fullName: string;
+  avatarUrl: string | null;
+  status: AttendanceStatus;
+  method: string | null;
+  checkInTime: string | null;
+}
+
+export interface AttendanceLiveDto {
+  session: AttendanceSessionDto;
+  presentCount: number;
+  total: number;
+  students: AttendanceLiveStudentDto[];
+}
+
+export interface AttendanceMatrixDto {
+  courseId: number;
+  courseName: string;
+  sessions: Array<{ id: number; startTime: string }>;
+  students: Array<{
+    studentId: number;
+    fullName: string;
+    cells: AttendanceStatus[];
+    present: number;
+    late: number;
+    excused: number;
+    absent: number;
+    absentRate: number;
+    warning: boolean;
+  }>;
+  avgAttendanceRate: number;
+  warningCount: number;
+}
+
+export interface LeaveDto {
+  id: number;
+  studentId: number;
+  studentName: string;
+  lessonId: number;
+  courseId: number;
+  courseName: string;
+  lessonStart: string;
+  lessonEnd: string;
+  room: string | null;
+  makeupLessonId: number | null;
+  makeupCourseName: string | null;
+  makeupStart: string | null;
+  makeupEnd: string | null;
+  makeupRoom: string | null;
+  reason: string;
+  status: LeaveStatus;
+  rejectReason: string | null;
+  createdAt: string;
+}
+
+export interface AssignmentDto {
+  id: number;
+  type: 'ESSAY' | 'QUIZ';
+  courseId: number;
+  courseName: string;
+  title: string;
+  description: string | null;
+  attachmentUrl: string | null;
+  deadline: string | null;
+  maxScore: number | null;
+  createdAt: string;
+  minutesLeft: number | null;
+  status: string | null;
+  submittedCount: number | null;
+  gradedCount: number | null;
+  totalStudents: number | null;
+  graded: boolean;
+  quizStatus: string | null;
+  quizScore: number | null;
+  exitCount: number | null;
+  durationMinutes: number | null;
+  attemptId: number | null;
+}
+
+export interface SubmissionDto {
+  id: number;
+  assignmentId: number;
+  studentId: number;
+  studentName: string;
+  studentEmail: string;
+  studentAvatarUrl: string | null;
+  fileUrl: string;
+  submittedAt: string;
+  late: boolean;
+  score: number | null;
+  feedback: string | null;
+  gradedAt: string | null;
+  status: 'SUBMITTED' | 'GRADED';
+}
+
+export interface SubmissionsOverviewDto {
+  assignment: AssignmentDto;
+  submitted: SubmissionDto[];
+  notSubmitted: StudentBriefDto[];
+}
+
+export type QuestionType = 'MCQ' | 'TRUE_FALSE' | 'SHORT_ANSWER';
+
+export interface ScoringConfigDto {
+  mcqPoints: number;
+  trueFalsePoints: number;
+  shortAnswerPoints: number;
+  tfPartial: number[];
+  normalizeToTen: boolean;
+}
+
+export interface QuizDto {
+  id: number;
+  courseId: number | null;
+  courseName: string | null;
+  title: string;
+  description: string | null;
+  durationMinutes: number;
+  startTime: string | null;
+  endTime: string | null;
+  published: boolean;
+  questionCount: number;
+  scoringConfig?: ScoringConfigDto | null;
+  gradeLevel?: string | null;
+  subject?: string | null;
+  template?: boolean;
+  createdAt: string;
+}
+
+export interface QuizOptionInput {
+  label?: string;
+  content: string;
+  correct: boolean;
+  imageUrl?: string | null;
+  imageWidth?: number | null;
+  imageHeight?: number | null;
+  pendingImage?: string | null;
+}
+
+export interface QuizQuestionInput {
+  type: QuestionType;
+  points?: number;
+  content: string;
+  explanation?: string | null;
+  imageUrl?: string | null;
+  imageWidth?: number | null;
+  imageHeight?: number | null;
+  pendingImage?: string | null;
+  correctAnswer?: string | null;
+  options: QuizOptionInput[];
+}
+
+export interface QuizOptionDto {
+  id: number;
+  label?: string | null;
+  content: string;
+  correct: boolean;
+  imageUrl?: string | null;
+  imageWidth?: number | null;
+  imageHeight?: number | null;
+  pendingImage?: string | null;
+}
+
+export interface QuizQuestionDto {
+  id: number;
+  orderIndex: number;
+  type: QuestionType;
+  points?: number | null;
+  content: string;
+  explanation: string | null;
+  imageUrl?: string | null;
+  imageWidth?: number | null;
+  imageHeight?: number | null;
+  pendingImage?: string | null;
+  correctAnswer?: string | null;
+  options: QuizOptionDto[];
+}
+
+export interface QuizDetailDto {
+  quiz: QuizDto;
+  questions: QuizQuestionDto[];
+}
+
+export interface UploadedImageDto {
+  url: string;
+  width: number;
+  height: number;
+}
+
+export interface QuizImportResponseDto {
+  quiz: QuizDto;
+  warnings: string[];
+  missingImages: string[];
+}
+
+export interface BatchImagesUploadResponseDto {
+  matched: number;
+  unmatchedUploaded: string[];
+  stillMissing: string[];
+}
+
+export interface SharedTeacherDto {
+  teacherId: number;
+  fullName: string;
+  email: string;
+  grantedAt: string;
+}
+
+export interface QuizBankItemDto {
+  id: number;
+  title: string;
+  description: string | null;
+  durationMinutes: number;
+  questionCount: number;
+  scoringConfig: ScoringConfigDto | null;
+  gradeLevel: string | null;
+  subject: string | null;
+  createdById: number | null;
+  createdByName: string | null;
+  sharedWith: SharedTeacherDto[];
+  createdAt: string;
+}
+
+export interface OptionStatDto {
+  optionId: number;
+  label: string;
+  answeredCount: number;
+  correctCount: number;
+  correctRate: number | null;
+}
+
+export interface QuizResultsDto {
+  quiz: QuizDto;
+  totalStudents: number;
+  submittedCount: number;
+  inProgressCount: number;
+  avgScore: number | null;
+  maxScore: number | null;
+  minScore: number | null;
+  histogram: number[];
+  students: Array<{
+    studentId: number;
+    fullName: string;
+    email: string;
+    status: 'NOT_STARTED' | 'IN_PROGRESS' | 'SUBMITTED';
+    score: number | null;
+    exitCount: number;
+    autoSubmitted: boolean;
+    startedAt: string | null;
+    submittedAt: string | null;
+    durationSeconds: number | null;
+  }>;
+  questionStats: Array<{
+    questionId: number;
+    orderIndex: number;
+    type: QuestionType;
+    content: string;
+    answeredCount: number;
+    correctCount: number;
+    correctRate: number | null;
+    optionStats?: OptionStatDto[];
+  }>;
+}
+
+export interface NotificationDto {
+  id: number;
+  title: string;
+  content: string;
+  read: boolean;
+  createdAt: string;
+  type: NotificationType;
+  courseId: number | null;
+  imageUrl: string | null;
+  imageWidth?: number | null;
+  imageHeight?: number | null;
+  refType: string | null;
+  refId: number | null;
+}
+
+export interface BroadcastLogDto {
+  id: number;
+  title: string;
+  content: string | null;
+  imageUrl: string | null;
+  imageWidth: number | null;
+  imageHeight: number | null;
+  target: 'ALL' | 'STUDENTS' | 'TEACHERS' | 'COURSE';
+  courseId: number | null;
+  courseName?: string | null;
+  recipientCount: number;
+  sentById: number | null;
+  sentByName?: string | null;
+  createdAt: string;
+}
+
+export interface LessonSummaryDto {
+  lessonId: number;
+  courseId: number;
+  courseName: string;
+  teacherName: string;
+  room: string | null;
+  topic: string | null;
+  startTime: string;
+  endTime: string;
+  minutesUntilStart: number;
+  ongoing: boolean;
+  studentCount: number | null;
+}
+
+export interface SubmissionSummaryDto {
+  submissionId: number;
+  assignmentId: number;
+  assignmentTitle: string;
+  courseName: string;
+  studentName: string;
+  submittedAt: string;
+  late: boolean;
+}
+
+export interface HomeTaskDto {
+  id: number;
+  type: 'ESSAY' | 'QUIZ';
+  title: string;
+  courseName: string;
+  deadline: string | null;
+  minutesLeft: number;
+  urgent: boolean;
+}
+
+export interface HomeTeacherResponse {
+  user: UserDto;
+  unreadNotifications: number;
+  nextLesson: LessonSummaryDto | null;
+  todayLessons: LessonSummaryDto[];
+  pendingGradingCount: number;
+  pendingLeaveCount: number;
+  lessonsThisMonth: number;
+  recentSubmissions: SubmissionSummaryDto[];
+  upcomingTasks: HomeTaskDto[];
+  recentNotifications: NotificationDto[];
+}
+
+export interface TeacherTaskDto {
+  type: 'ESSAY' | 'QUIZ';
+  id: number;
+  courseId: number;
+  courseName: string;
+  title: string;
+  deadline: string | null;
+  graded: boolean;
+  published: boolean;
+  submittedCount: number;
+  gradedCount: number;
+  totalStudents: number;
+  avgScore: number | null;
+  createdAt: string;
+}

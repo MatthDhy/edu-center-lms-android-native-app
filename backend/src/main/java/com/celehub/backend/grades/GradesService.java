@@ -42,7 +42,8 @@ public class GradesService {
             long cid = (Long) c[0];
             List<Entry> quizzes = jdbc.query("""
                     SELECT q.title, qa.score, qa.submitted_at FROM quiz_attempts qa JOIN quizzes q ON q.id = qa.quiz_id
-                    WHERE qa.student_id = ? AND q.course_id = ? AND qa.submitted_at IS NOT NULL AND qa.score IS NOT NULL
+                    WHERE qa.student_id = ? AND q.course_id = ? AND q.is_template = FALSE
+                      AND qa.submitted_at IS NOT NULL AND qa.score IS NOT NULL
                     ORDER BY qa.submitted_at""",
                     (rs, i) -> new Entry(rs.getString(1), rs.getDouble(2), 10, rs.getTimestamp(3).toLocalDateTime()), studentId, cid);
             List<Entry> assignments = jdbc.query("""

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.celehub.backend.common.ApiResponse;
+import com.celehub.backend.common.PageResponse;
 import com.celehub.backend.security.AuthUser;
 import com.celehub.backend.tuition.FinanceDtos.*;
 import com.celehub.backend.tuition.TuitionDtos.*;
@@ -83,5 +84,30 @@ public class AdminFinanceController {
     @PostMapping("/tuition/send-monthly-reminder")
     public ApiResponse<Map<String, Integer>> remind() {
         return ApiResponse.success("Đã gửi thông báo học phí", Map.of("sent", reminderService.sendMonthly()));
+    }
+
+    // ---- đối soát giao dịch chưa khớp ----
+    @GetMapping("/tuition/unmatched")
+    public ApiResponse<PageResponse<UnmatchedTxnDto>> unmatched(
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.success(tuitionService.listUnmatched(status, page, size));
+    }
+
+    @PostMapping("/tuition/unmatched/{id}/resolve")
+    public ApiResponse<UnmatchedTxnDto> resolveUnmatched(
+            @AuthenticationPrincipal AuthUser me,
+            @PathVariable Long id,
+            @Valid @RequestBody ResolveUnmatchedRequest req) {
+        return ApiResponse.success("Đã đối soát giao dịch vào khoản học phí", tuitionService.resolveUnmatched(me, id, req));
+    }
+
+    @PostMapping("/tuition/unmatched/{id}/ignore")
+    public ApiResponse<UnmatchedTxnDto> ignoreUnmatched(
+            @AuthenticationPrincipal AuthUser me,
+            @PathVariable Long id,
+            @Valid @RequestBody(required = false) IgnoreUnmatchedRequest req) {
+        return ApiResponse.success("Đã bỏ qua giao dịch", tuitionService.ignoreUnmatched(me, id, req));
     }
 }

@@ -11,14 +11,12 @@ public interface StudentAnswerRepository extends JpaRepository<StudentAnswer, Lo
 
     List<StudentAnswer> findByAttemptId(Long attemptId);
 
-    Optional<StudentAnswer> findByAttemptIdAndQuestionId(Long attemptId, Long questionId);
+    Optional<StudentAnswer> findByAttemptIdAndQuestionIdAndOptionIdIsNull(Long attemptId, Long questionId);
 
-    /** [questionId, số người trả lời, số người trả lời đúng] — chỉ tính bài đã nộp. */
+    Optional<StudentAnswer> findByAttemptIdAndQuestionIdAndOptionId(Long attemptId, Long questionId, Long optionId);
+
     @Query("""
-            SELECT sa.questionId, COUNT(sa), SUM(CASE WHEN o.correct = true THEN 1 ELSE 0 END)
-            FROM StudentAnswer sa, QuestionOption o, QuizAttempt a
-            WHERE o.id = sa.selectedOptionId AND a.id = sa.attemptId
-              AND a.quiz.id = :quizId AND a.submittedAt IS NOT NULL
-            GROUP BY sa.questionId""")
-    List<Object[]> questionStats(@Param("quizId") Long quizId);
+            SELECT sa FROM StudentAnswer sa, QuizAttempt a
+            WHERE a.id = sa.attemptId AND a.quiz.id = :quizId AND a.submittedAt IS NOT NULL""")
+    List<StudentAnswer> findSubmittedByQuizId(@Param("quizId") Long quizId);
 }

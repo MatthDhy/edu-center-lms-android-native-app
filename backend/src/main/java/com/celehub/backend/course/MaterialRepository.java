@@ -16,4 +16,6 @@ public interface MaterialRepository extends JpaRepository<Material, Long> {
 
     @Query("SELECT m FROM Material m JOIN FETCH m.course c JOIN FETCH c.teacher LEFT JOIN FETCH m.uploadedBy WHERE m.id = :id")
     Optional<Material> findDetail(@Param("id") Long id);
+
+    long countByCourseId(Long courseId);
 }

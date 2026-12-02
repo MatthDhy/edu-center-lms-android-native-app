@@ -24,7 +24,7 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, Long> 
     Optional<QuizAttempt> lockByQuizAndStudent(@Param("quizId") Long quizId, @Param("studentId") Long studentId);
 
     @Query("""
-            SELECT a FROM QuizAttempt a JOIN FETCH a.quiz q JOIN FETCH q.course c JOIN FETCH a.student
+            SELECT a FROM QuizAttempt a JOIN FETCH a.quiz q LEFT JOIN FETCH q.course c JOIN FETCH a.student
             WHERE a.id = :id""")
     Optional<QuizAttempt> findDetail(@Param("id") Long id);
 

@@ -17,9 +17,11 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.celehub.backend.common.AppException;
 import com.celehub.backend.mail.MailService;
+import com.celehub.backend.storage.ImageProcessor;
 import com.celehub.backend.storage.StorageService;
 import com.celehub.backend.user.dto.CreateUserRequest;
 import com.celehub.backend.user.dto.UpdateProfileRequest;
+import com.celehub.backend.user.dto.UpdateUserRequest;
 import com.celehub.backend.user.dto.UserDto;
 
 @Service
@@ -33,13 +35,15 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final MailService mailService;
     private final StorageService storageService;
+    private final ImageProcessor imageProcessor;
 
     public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder,
-                       MailService mailService, StorageService storageService) {
+                       MailService mailService, StorageService storageService, ImageProcessor imageProcessor) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.mailService = mailService;
         this.storageService = storageService;
+        this.imageProcessor = imageProcessor;
     }
 
     // ===================== Admin =====================
@@ -72,6 +76,23 @@ public class UserService {
     public List<UserDto> searchUsers(Role role, UserStatus status, String search) {
         String query = (search != null) ? search.trim().toLowerCase() : "";
         return userRepository.searchUsers(role, status, query).stream().map(UserDto::from).toList();
+    }
+
+    @Transactional
+    public UserDto updateUser(Long id, UpdateUserRequest req) {
+        User u = load(id);
+        if (u.getRole() == Role.ADMIN) {
+            throw new AppException(HttpStatus.FORBIDDEN, "Không thể sửa tài khoản quản trị");
+        }
+        String email = req.email().trim().toLowerCase();
+        if (userRepository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
+            throw new AppException(HttpStatus.CONFLICT, "Email đã tồn tại");
+        }
+        u.setFullName(req.fullName().trim());
+        u.setEmail(email);
+        u.setPhone(blankToNull(req.phone()));
+        userRepository.save(u);
+        return UserDto.from(u);
     }
 
     @Transactional
@@ -154,9 +175,11 @@ public class UserService {
     @Transactional
     public UserDto updateAvatar(Long id, MultipartFile file) {
         validateAvatar(file);
+        ImageProcessor.ProcessedImage processed = imageProcessor.process(file, ImageProcessor.ImageProfile.AVATAR);
         User u = load(id);
         String oldUrl = u.getAvatarUrl();
-        u.setAvatarUrl(storageService.upload(file, "avatars"));
+        u.setAvatarUrl(storageService.uploadBytes(
+                processed.data(), processed.contentType(), processed.ext(), "avatars", file.getOriginalFilename()));
         if (oldUrl != null) storageService.delete(oldUrl);
         return UserDto.from(u);
     }

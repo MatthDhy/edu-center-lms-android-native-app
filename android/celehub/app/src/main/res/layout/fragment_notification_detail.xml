@@ -66,9 +66,22 @@
                 android:layout_marginTop="14dp"
                 android:adjustViewBounds="true"
                 android:background="@drawable/bg_round_16"
+                android:clickable="true"
                 android:clipToOutline="true"
                 android:contentDescription="Hình ảnh của thông báo"
-                android:scaleType="centerCrop"
+                android:focusable="true"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvZoomHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:text="Chạm vào ảnh để phóng to"
+                android:textColor="@color/color_text_muted"
+                android:textSize="12sp"
                 android:visibility="gone" />
 
             <TextView

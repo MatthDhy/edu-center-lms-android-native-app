@@ -50,6 +50,23 @@ public class SupabaseStorageService implements StorageService {
     }
 
     @Override
+    public String uploadBytes(byte[] data, String contentType, String ext, String folder, String originalName) {
+        String cleanExt = ext == null ? "" : ext.replaceFirst("^\\.", "").trim();
+        String safeExt = cleanExt.matches("[A-Za-z0-9]{1,8}") ? "." + cleanExt.toLowerCase() : "";
+        String path = folder + "/" + UUID.randomUUID() + safeExt;
+        try {
+            String type = (contentType != null && !contentType.isBlank()) ? contentType : "application/octet-stream";
+            http.post().uri(URI.create(objectBase + path))
+                .contentType(MediaType.parseMediaType(type))
+                .body(data)
+                .retrieve().toBodilessEntity();
+            return publicBase + path + "?name=" + encodeName(originalName);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Không thể lưu tệp");
+        }
+    }
+
+    @Override
     public void delete(String url) {
         if (url == null || !url.startsWith(publicBase)) return;
         try {

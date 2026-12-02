@@ -59,11 +59,11 @@ app:
     enabled: ${FIREBASE_ENABLED:true}
     credentials-path: ${FIREBASE_CREDENTIALS_PATH}
   bank:
-    id: ${BANK_ID:MB}                       # mã ngân hàng theo VietQR (MB, VCB, TCB, ACB...)
-    name: ${BANK_NAME:MB Bank}
-    account-number: ${BANK_ACCOUNT_NUMBER:0901433975}
-    account-name: ${BANK_ACCOUNT_NAME:DINH VO GIA HUY}
-    webhook-secret: ${BANK_WEBHOOK_SECRET:}
+    id: ${BANK_ID}                       # mã ngân hàng theo VietQR (MB, VCB, TCB, ACB...)
+    name: ${BANK_NAME}
+    account-number: ${BANK_ACCOUNT_NUMBER}
+    account-name: ${BANK_ACCOUNT_NAME}
+    webhook-secret: ${BANK_WEBHOOK_SECRET}
   makeup:
     max-class-size: ${MAKEUP_MAX_CLASS_SIZE:30}
 

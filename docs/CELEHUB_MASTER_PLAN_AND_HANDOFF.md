@@ -1,45 +1,38 @@
 # CeLeHub — Báo cáo Kiểm toán Toàn hệ thống, Thiết kế Kỹ thuật & Kế hoạch Phát triển
 
-> **Cập nhật lần cuối:** 01/12/2026 (rà soát trực tiếp toàn bộ `backend/`, `web-admin/`, `android/celehub/`)  
-> **Phạm vi tài liệu:** Tổng hợp hiện trạng thực tế 3 tầng (Đã làm / Đang làm / Dự định làm), các quyết định kiến trúc mới nhất của nhóm, thiết kế kỹ thuật (Quiz v2 + Upload đa định dạng Excel/LaTeX/PDF/Word + Kho Quiz, Thông báo 2 tab qua chuông Home, SePay + Web Admin CRUD, Academic Pastel UI), lộ trình 7 Milestone và **Bản đồ Luồng Code & Các File Ảnh hưởng nhau (Phần 7)** để cả team cùng theo dõi và tránh bỏ sót khi chỉnh sửa.
+> **Cập nhật lần cuối:** 02/12/2026 (đã hoàn thành P1–P7 cho Backend, Web Dual-Role Portal và nền tảng scale ảnh Android; đồng bộ tài liệu bàn giao cuối P6)  
+> **Phạm vi tài liệu:** Tổng hợp hiện trạng thực tế 3 tầng (Đã làm / Đang làm / Dự định làm), các quyết định kiến trúc mới nhất của nhóm, thiết kế kỹ thuật (Quiz v2 + Upload đa định dạng Excel/LaTeX/Word + Kho Quiz, Thông báo 2 tab qua chuông Home, SePay + Web Admin CRUD + Teacher Portal), lộ trình 7 Milestone, **Bản đồ Luồng Code & Các File Ảnh hưởng nhau (Phần 7)** và **Nhật ký Bàn giao Theo Phase (Phần 8)**.
 
 ---
 
 ## 0. Tổng quan Tiến độ & Quyết định Kiến trúc cho Team
 
-### 0.1 Các quyết định mới đã chốt (01/12/2026)
-1. **App Android là nền tảng ưu tiên chính — Đầy đủ tính năng cho cả Học viên & Giảng viên:** Dù Giảng viên có Web Teacher Portal để soạn đề nhanh trên màn hình lớn, **app Android vẫn phải có đầy đủ 100% tính năng của Giảng viên** (gồm cả Tạo/Sửa Quiz 3 dạng, Import `.xlsx`/`.tex`/`.docx` + Upload ảnh 2 bước, Preview KaTeX, Xuất bản, Kho Quiz clone-on-assign và Kết quả Quiz) dùng chung hoàn toàn API Backend với Web.
+### 0.1 Các quyết định mới đã chốt (cập nhật 02/12/2026)
+1. **App Android là nền tảng ưu tiên chính — Đầy đủ tính năng cho cả Học viên & Giảng viên:** Dù Giảng viên có Web Teacher Portal để soạn đề nhanh trên màn hình lớn, **app Android vẫn phải có đầy đủ 100% tính năng của Giảng viên** (gồm cả Tạo/Sửa Quiz 3 dạng thủ công, Upload ảnh lẻ `POST /api/quizzes/{id}/image`, Import file `.xlsx`/`.tex`/`.docx` từ điện thoại qua `ACTION_OPEN_DOCUMENT` + Upload ảnh/ZIP 2 bước `POST /api/quizzes/{id}/images`, Preview KaTeX, Xuất bản, Kho Quiz clone-on-assign và Kết quả Quiz) dùng chung hoàn toàn API Backend với Web.
 2. **Navigation Android giữ 4 tab đáy:** `[Trang chủ | Khóa học | Bài tập | Cá nhân]`, **bỏ tab Thông báo** khỏi thanh đáy (`bottom_nav_menu.xml`). Khi bấm **biểu tượng chuông ở tab Trang chủ** (và chuông ở các tab Khóa học / Bài tập) sẽ mở màn hình `NotificationFragment` (dạng child fragment có nút Back).
-3. **Upload đề Quiz triển khai 3 định dạng chính; PDF đưa vào Mở rộng sau:** Triển khai chính thức **Excel (`.xlsx`)**, **LaTeX (`.tex`)**, và **Word (`.docx`)** qua một pipeline parser thống nhất (`QuizFileParser`) + màn Preview/Edit câu hỏi trước khi lưu/xuất bản (dùng được từ cả Web lẫn Android GV). **Upload đề PDF (`.pdf`) chuyển sang Hướng mở rộng sau** khi có thời gian (tạm thời chưa làm).
-4. **Web Dual-Role (`ADMIN` vs `TEACHER`) tách biệt giao diện:** Dùng chung ứng dụng `web-admin` nhưng phân tách giao diện, điều hướng và quyền hạn rõ ràng giữa **Admin (Quản trị trung tâm)** và **Giảng viên (Teacher Portal)** — ưu tiên đầy đủ chức năng & nút bấm dễ dùng, bảng màu dịu mắt, chuyên nghiệp *(chi tiết design system/màu sắc sẽ tinh chỉnh theo skill/gợi ý thiết kế bổ sung sau)*.
-5. **Quy ước tài liệu team:** Tài liệu này sử dụng đường dẫn tương đối chuẩn của repo (`backend/`, `web-admin/`, `android/celehub/`, `docs/`) để cả team đọc chung; mọi file/cấu hình riêng cho công cụ AI không đưa vào repo chính.
+3. **Upload đề Quiz triển khai 3 định dạng chính; PDF đưa vào Mở rộng sau:** Đã triển khai hoàn chỉnh **Excel (`.xlsx` 14 cột)**, **LaTeX (`.tex` chuẩn `ex_test`)**, và **Word (`.docx` POI XWPF)** qua một pipeline parser thống nhất (`QuizFileParser`) + màn Preview/Edit câu hỏi trước khi lưu/xuất bản. **Upload đề PDF (`.pdf`) chuyển sang Hướng mở rộng sau** khi có thời gian (tạm thời chưa làm).
+4. **Web Dual-Role (`ADMIN` vs `TEACHER`) tách biệt giao diện:** Đã rebuild `web-admin` sang **TypeScript + Vite 6 + Tailwind CSS v4 + shadcn/ui + React Router v7 + TanStack Query v5**, phân tách hoàn toàn giao diện & điều hướng giữa **Admin (*Editorial Mono*: `#FAFAFA` / `#18181B`, Sidebar trái 248px)** và **Giảng viên (*Warm Studio*: `#F7F5F0` / `#0F5F57`, TopNav ngang)**.
+5. **Đánh số Flyway & Quy ước tài liệu team:** Các migration mới đã chốt cố định là `V7__bank_reconciliation.sql` (SePay unmatched), `V8__media_and_broadcast_logs.sql` (kích thước ảnh thông báo + lịch sử broadcast), `V9__quiz_v2.sql` (Quiz 3 dạng THPT + `quiz_shares`). Tài liệu sử dụng đường dẫn tương đối chuẩn của repo (`backend/`, `web-admin/`, `android/celehub/`, `docs/`); mọi file/cấu hình riêng cho AI không đưa vào repo chính.
 
-### 0.2 Bức tranh tổng thể 3 tầng hiện tại
-| Tầng | Mức độ hoàn thiện | Hiện trạng thực tế qua đối chiếu code (01/12/2026) | Điểm nghẽn / Tồn đọng lớn nhất |
+### 0.2 Bức tranh tổng thể 3 tầng hiện tại (02/12/2026)
+| Tầng | Mức độ hoàn thiện | Hiện trạng thực tế (sau P1–P7) | Phần còn lại / Hướng phát triển |
 |---|---|---|---|
-| **Backend (`backend/`)** | **~95% GĐ 1–7** | Đã có **22 Controllers / 117 HTTP mappings**, Flyway tới **V6** (`V6__attendance_leave_tuition_payroll.sql`). Đã tích hợp Supabase Storage, SMTP Mail, FCM (`firebase-admin:9.4.1`), SePay/VietQR, Excel POI. | 1. Quiz mới hỗ trợ MCQ 1 đáp án + Excel 7 cột (`V1`+`V5`), chưa có 3 dạng THPT, ảnh câu hỏi, Kho Quiz, parser `.tex`/`.pdf`/`.docx`.<br>2. SePay webhook có 4 lỗi logic/race-condition.<br>3. Thiếu `PUT /api/admin/users/{id}`, `DELETE /api/admin/courses/{id}`.<br>4. `V1` đặt `ON DELETE CASCADE` trên `courses` rất nguy hiểm nếu xóa lớp.<br>5. Chưa có thư mục `src/test/` (0 automated tests). |
-| **Web Admin (`web-admin/`)** | **~85% Admin** | Đã gọi **43/44** hàm trong `src/api/client.js` (riêng `authApi.getMe` chưa gọi). Đủ Dashboard, Users (+ Import Excel), Courses/Lessons/Roster/Materials, Timetable, Attendance (chỉ đọc), Leave (chỉ đọc), Assignments/Quiz Results (chỉ đọc), Finance, Payroll, Broadcast. | 1. Chặn `TEACHER` đăng nhập (`AuthContext.jsx:24`); chưa có Teacher Portal & Quiz Builder.<br>2. Bug mới phát hiện: `src/Modal.jsx` thừa; `CreateUserModal.jsx` stale `defaultRole` & đóng modal ngay khiến không hiện mật khẩu tạm; `DashboardPage.jsx:97` highlight chart lệch format; chuông `Header.jsx` tĩnh.<br>3. Lệch màu CSS (`index.html` xanh dương vs `index.css` nền tím `#F5F5FB`, thiếu token `ink` và `brand-200..400`).<br>4. Chưa có sửa User, xóa lớp, đổi GV rõ ràng; dùng `useState+useEffect` rời rạc & `alert()`. |
-| **Android (`android/celehub/`)** | **~45%** | Đã gọi đủ **36/36** hàm trong `ApiService.java`. **Đã bổ sung từ 26/11:** hoàn thiện **FCM client** (`firebase-messaging`, `CeLeHubMessagingService`, `POST_NOTIFICATIONS`, `POST/DELETE /api/devices`, deep-link cơ bản ở `MainActivity.handlePushIntent`), `Glide 4.16.0`, `NotificationItem` đủ 5 field, `NotificationDetailFragment` (ảnh Glide + nút mở bài tập). | 1. **3 Model còn thiếu field** (`AssignmentItem`, `HomeStudentResponse`, `HomeTeacherResponse`) + `AuthInterceptor` chưa bắt `403` ép đổi MK.<br>2. `NotificationFragment` vẫn là 1 list phẳng (chưa tách 2 tab `Chung | Lớp học`, chưa gọi `unread-count` & `DELETE`), thiếu `NotificationRouter` đầy đủ; chuông ở `CoursesFragment`, `AssignmentsFragment`, `TeacherAssignmentsFragment` & dòng Thông báo ở `ProfileFragment` vẫn Toast; `MainActivity` đổi tab chưa `popBackStack`.<br>3. Home còn **5 tile Toast** + item Quiz Toast.<br>4. **Chưa có UI** cho: Điểm danh QR/PIN, Học phí VietQR, Quiz Player, Lương GV, Xin nghỉ/học bù, Bảng điểm, Avatar upload. |
+| **Backend (`backend/`)** | **~100% MVP + Tests** | Đầy đủ module GĐ 1–7 + **P1, P4, P6**: Flyway **`V1`–`V9`**, vá 4 lỗi SePay + `bank_unmatched_transactions` + 3 API `/unmatched`, `PUT /api/admin/users/{id}`, `DELETE /api/admin/courses/{id}` (guard 8 bảng con), `ImageProcessor` (25MP, EXIF, không phóng to ảnh nhỏ, PNG/JPEG theo profile), `broadcast_logs` + `image_width`/`image_height`, **Quiz v2** (3 dạng THPT, `QuizScoring`, `ShortAnswerNormalizer`, `/image` + `/images` ZIP tuần tự, `QuizExcelParser` 14 cột, `QuizLatexParser` `.tex`, `QuizWordParser` `.docx`, Kho Quiz `QuizBankController` + `QuizShare`), SpringDoc `/v3/api-docs` OK, **40/40 JUnit5+Mockito tests PASS** across 12 classes. | 1. Cấu hình biến môi trường production HTTPS (`CORS_ORIGINS`, `BANK_WEBHOOK_SECRET`) khi deploy VPS.<br>2. Mở rộng sau: Upload đề PDF AI (Gemini 2.5 Flash + PDFBox). |
+| **Web Portal (`web-admin/`)** | **~100% Admin + Teacher** | Đã rebuild hoàn toàn sang **React 18 + TypeScript + Tailwind v4 + shadcn/ui + TanStack Query** (xóa `src_legacy/`). Đủ **11 module Admin** (`Dashboard` fix highlight chart, `Users` sửa + giữ modal `tempPassword`, `Courses` xóa 409 + Đổi GV, `Timetable`, `Attendance`, `Leave`, `Assessments` + `Kho Quiz` share/revoke + `QuizResultsModal` 3 dạng THPT, `Finance` 3 tab + `Unmatched` SePay + `Receipt`, `Payroll`, `Broadcasts` + `PhoneImagePreview` 360px + lịch sử) và **toàn bộ Teacher Portal** (`TeacherHome`, `TeacherCourses` + `ProjectorAttendanceDialog` QR/PIN 3s, `TeacherGrading` 2 cột, `QuizBuilder` Live KaTeX `Máy tính\|Điện thoại 360px` + upload `/image`, `QuizImportWizard` `.xlsx/.tex/.docx` + `/images` + `warnings`, `TeacherQuizBankPage` clone-on-assign, `TeacherLeave`, `TeacherSchedulePayroll`). `npm run build` xanh 0 lỗi. | 1. Kiểm thử E2E trên trình duyệt live khi nối PostgreSQL + Supabase.<br>2. Mở rộng sau: PDF Crop UI. |
+| **Android (`android/celehub/`)** | **~50% (Đã xong P7 Fix Scale Ảnh)** | Đã nối **36/36** hàm trong `ApiService.java`, hoàn thiện FCM client (`CeLeHubMessagingService`, `POST/DELETE /api/devices`), và hoàn thành **P7 (Fix Scale Ảnh & Zoom)**: `NotificationItem` thêm `imageWidth`/`imageHeight`, `ImageDisplay.java` (`bindFit` ngưỡng `1.0x * density` + `PREFER_ARGB_8888` + fallback `wrap_content`, quy chuẩn CSS KaTeX), `fragment_notification_detail.xml` (`fitCenter` + maxHeight 70%), `ImageViewerDialogFragment` (Glide `downloadOnly` + `SubsamplingScaleImageView`). Build `assembleDebug` PASS. | 1. **3 Model thiếu field** (`AssignmentItem`, `HomeStudentResponse`, `HomeTeacherResponse`) + `AuthInterceptor` `403` + `NotificationFragment` 2 tab & `NotificationRouter` + fix `popBackStack` 4 tab.<br>2. **Màn hình chưa có UI (cho 2 TV Android):** Điểm danh QR/PIN, Học phí VietQR, Lương GV, **Quiz Player (HV) & Quiz Builder/Import/Bank (GV)**, Xin nghỉ/Học bù, Bảng điểm, Upload Avatar.<br>3. Tắt `usesCleartextTraffic` khi lên HTTPS release. |
 
 ### 0.3 Tổng hợp Chức năng: Đã làm · Đang làm (Dở dang) · Dự định làm
 
 | Trạng thái | Nhóm chức năng | Backend (`backend/`) | Web (`web-admin/`) | Android (`android/celehub/`) |
 |---|---|---|---|---|
-| **ĐÃ LÀM** | **Auth, OTP & Đổi MK** | JWT, BCrypt, Login, Force change pw (`403` guard), Change pw, 3 bước OTP quên MK | Login Admin (chỉ `ADMIN`), lưu `localStorage` | Splash, Login, Quên MK + OTP, Ép đổi MK lần đầu, Đổi MK chủ động, 401 auto-logout |
-| **ĐÃ LÀM** | **Lớp học, Lịch học & Tài liệu** | CRUD lớp, xếp/rút HV, sinh lịch lặp + check trùng GV/phòng, tài liệu (Supabase/Local) | Quản lý lớp, Thời khóa biểu tuần (báo trùng lịch), Roster, Tài liệu | Tab Khóa học (tìm kiếm/lọc), Chi tiết lớp (tài liệu, DS HV), Đăng/Xóa tài liệu, Lịch học/dạy cá nhân + thêm Google Calendar |
-| **ĐÃ LÀM** | **Bài tập tự luận (Essay)** | Giao bài (kèm `graded`), sửa/xóa bài, nộp/nộp lại/xóa bài nộp, chấm điểm, nhắc nhở, feed gộp `assignments/mine` & `teacher/tasks` | Xem DS bài tập theo lớp & modal DS đã nộp/chưa nộp (chỉ đọc) | Luồng HV (4 tab lọc, nộp/xóa/xem điểm) & Luồng GV (Chờ chấm/Đã chấm/Quản lý, chấm tuần tự, sửa/xóa, nhắc nhở) |
-| **ĐÃ LÀM** | **FCM Push Backend & Client cơ bản** | `PushService` `@Async` batch 500 + tự dọn token chết, `DeviceController` (`/api/devices`), Cron nhắc hạn & digest sáng | Broadcast tin nhắn + ảnh `<=5MB` (`ALL`, `STUDENTS`, `TEACHER`, `COURSE`) | `CeLeHubMessagingService`, `POST_NOTIFICATIONS`, `POST/DELETE /api/devices` khi login/logout, deep-link `ASSIGNMENT` khi bấm push |
-| **ĐÃ LÀM** | **Lương GV (BE + Web)** | Đơn giá theo ngày hiệu lực, tính lương theo buổi đã điểm danh, duyệt kỳ lương | Trang Payroll: đặt đơn giá, tính lương tháng, xem chi tiết ca dạy, duyệt kỳ lương | Chưa có UI (`tileTuition` ở Home đang là Toast `"Lương"`) |
-| **ĐANG LÀM (DỞ DANG)** | **Thông báo (4 tab + Chuông)** | Đã đủ 2 loại `GENERAL`/`CLASS`, `unread-count`, `read-all?type=`, xóa 1 tin | Đã gửi broadcast ảnh; chưa có trang xem lịch sử đã gửi; chuông `Header.jsx` tĩnh | Đã có danh sách phẳng + màn chi tiết ảnh Glide + chuông ở Home; **còn thiếu** tách 2 tab `Chung\|Lớp học`, badge `unread-count`, vuốt xóa, `NotificationRouter` cho mọi `refType`, nối chuông ở 3 màn còn lại, giữ 4 tab đáy |
-| **ĐANG LÀM (DỞ DANG)** | **Hồ sơ & Quản trị User** | Đủ CRUD User (trừ sửa thông tin), import `.xlsx`, `/users/me/profile`, upload/xóa avatar | Đủ DS, khóa/mở, reset MK, xóa, import Excel; **còn thiếu** sửa User (`PUT`), lỗi `CreateUserModal` | Đã sửa tên/SĐT & đổi MK; **còn thiếu** upload Avatar, màn Hồ sơ & Bảng điểm (`PlaceholderFragment`), DisplayCode `HV0001` đang tự ghép |
-| **ĐANG LÀM (DỞ DANG)** | **Tài chính & SePay VietQR** | Đủ bill, VietQR URL, webhook SePay, giả lập, thu tiền mặt, biên lai, cron nhắc nợ; **cần vá 4 lỗi** (race condition `bank_txn_id`, log `UNMATCHED`, lock bill/overpaid, `txnId`) | Đủ Dashboard tài chính, biểu đồ 12 tháng, tạo bill, xác nhận tiền mặt, giả lập CK; cần sửa bug highlight chart & nâng HTTPS | Chưa có UI (`TuitionFragment`, `VietQrBottomSheet` quét/lưu ảnh/polling, Biên lai) |
-| **ĐANG LÀM (DỞ DANG)** | **Điểm danh QR/PIN** | Đủ tạo phiên QR xoay 30s + PIN 6 số, live polling, sửa tay, ma trận >20% vắng | Đủ xem ma trận chuyên cần theo lớp & ngày (chỉ đọc) | Chưa có UI (HV quét QR/nhập PIN, GV chiếu QR live 3s & sửa tay) |
-| **ĐANG LÀM (DỞ DANG)** | **Xin nghỉ & Học bù** | Đủ gợi ý lớp bù còn chỗ, gửi đơn, duyệt/từ chối, tự gộp buổi bù vào lịch học & check-in | Đủ xem danh sách đơn xin nghỉ & lọc trạng thái (chỉ đọc) | Chưa có UI (HV gửi đơn + chọn buổi bù, GV duyệt/từ chối đơn) |
-| **ĐANG LÀM (DỞ DANG)** | **Bảng điểm & Tài liệu tổng hợp** | Đã có `GET /api/me/grades` tổng hợp Quiz + Bài tập có chấm điểm | Xem phổ điểm từng bài ở `QuizResultsModal` | Chưa có UI (`tileGrades` & `tileDocs` Toast; Profile mở `PlaceholderFragment`) |
-| **DỰ ĐỊNH LÀM** | **Quiz v2 (3 dạng THPT) & Kho Quiz** | Migration `V7`, 3 dạng (`MCQ`, `TRUE_FALSE`, `SHORT_ANSWER`), trọng số THPT, ảnh câu hỏi/đáp án, Kho Quiz (share + clone-on-assign) | Mở **Web Teacher Portal** (giao diện riêng GV), màn tạo/sửa Quiz + Live Preview KaTeX, Kho Quiz | **Đầy đủ cả HV & GV:** **HV:** `QuizLobby`, `QuizPlayer` (KaTeX offline + 3 dạng + 4 ô Phần III), `QuizReview`. **GV:** `CreateEditQuizFragment` (tạo/sửa 3 dạng), Preview KaTeX, Publish, `QuizBankFragment` (clone), `QuizResultsFragment` |
-| **DỰ ĐỊNH LÀM** | **Upload đề Quiz 3 định dạng chính** | Nâng cấp Excel 14 cột + Upload ảnh/ZIP 2 bước; parser **LaTeX `.tex`** (`ex_test`); parser **Word `.docx`** (POI XWPF theo mẫu) | Form upload `.xlsx`/`.tex`/`.docx` + màn Preview/Edit câu hỏi trước khi lưu/publish | **Đầy đủ trên Android GV:** Chọn file `.xlsx`/`.tex`/`.docx` & upload ảnh/ZIP 2 bước qua `ActivityResultContracts.OpenDocument`, xem trước & sửa lỗi thiếu ảnh, Publish |
-| **DỰ ĐỊNH LÀM** | **Web Admin CRUD + Web Dual-Role UI + HTTPS** | `PUT /api/admin/users/{id}`, `DELETE /api/admin/courses/{id}` (guard chống cascade) | Áp dụng **UI dịu mắt tách biệt Admin vs Teacher** + Toast, cài `@tanstack/react-query`, form sửa User, xóa lớp, nút Đổi GV, tab Giao dịch chưa khớp SePay | Tắt cleartext HTTP khi lên domain HTTPS thật để bảo vệ đồ án |
-| **MỞ RỘNG SAU** | **Upload đề PDF + Crop hình & Lịch sử Broadcast** | `[Tạm chưa làm]` PDF AI Parser (Gemini 2.5 Flash) + `PDFBox` crop ảnh; bảng `broadcast_logs` + dọn ảnh mồ côi `existsByImageUrl` | `[Tạm chưa làm]` Upload `.pdf` + khoanh vùng crop hình vẽ trực tiếp trên Preview; trang Lịch sử thông báo đã gửi | `(Tùy chọn)` `BigPictureStyle` trên push FCM khi có ảnh |
+| **ĐÃ LÀM (BE+Web)** | **Auth, OTP & Đổi MK** | JWT, BCrypt, Login, Force change pw (`403` guard), Change pw, 3 bước OTP quên MK | Login `ADMIN` + `TEACHER`, chặn `STUDENT`, ép đổi MK lần đầu, Quên MK 3 bước | Splash, Login, Quên MK + OTP, Ép đổi MK lần đầu, Đổi MK chủ động, 401 auto-logout *(cần thêm bắt 403 ở `AuthInterceptor`)* |
+| **ĐÃ LÀM (BE+Web)** | **Quản trị User, Hồ sơ & Lớp học** | Đủ CRUD User (`PUT /api/admin/users/{id}`), `DELETE /api/admin/courses/{id}` guard 8 bảng, avatar qua `ImageProcessor.AVATAR`, lịch học, tài liệu | Đủ `UsersManagementPage` (tạo/sửa/giữ `tempPassword`/import/khóa/xóa), `Courses` + `CourseDetail` 5 tab + `ChangeTeacherDialog`, `Timetable`, Teacher Courses read-only + Tài liệu | Tab Khóa học, Chi tiết lớp (tài liệu, DS HV), Đăng/Xóa tài liệu, Lịch cá nhân; **còn thiếu** Upload Avatar, Bảng điểm `/api/me/grades`, Tab Lịch trình |
+| **ĐÃ LÀM (BE+Web)** | **Bài tập tự luận (Essay)** | Giao bài (kèm `graded`), sửa/xóa, nộp/chấm điểm, nhắc nhở, feed gộp `/assignments/mine` & `/teacher/tasks` | Admin xem tiến độ & `SubmissionsModal`; **Teacher** giao/sửa/xóa/nhắc + màn **Chấm bài 2 cột** (`Lưu & Chuyển tiếp`) | Luồng HV & GV cơ bản đã có; cần đồng bộ field `graded`, `maxScore` và `/api/teacher/tasks` |
+| **ĐÃ LÀM (BE+Web+P7)** | **Thông báo, Ảnh & FCM + Lịch sử Broadcast** | `PushService`, `DeviceController`, `V8` (`image_width`, `image_height`, `broadcast_logs`), `ImageProcessor.NOTIFICATION`, `GET /api/admin/notifications/broadcasts` | Admin `BroadcastsPage` có **`PhoneImagePreview` 360px** + tab Lịch sử; Teacher TopNav popover thông báo cá nhân; Admin header popover cảnh báo thật | Đã có FCM + **P7 hoàn thiện scale ảnh `fitCenter` + `ImageDisplay.bindFit` + `ImageViewerDialogFragment` zoom**; còn tách 2 tab `Chung\|Lớp học`, badge & `NotificationRouter` |
+| **ĐÃ LÀM (BE+Web)** | **Tài chính, SePay VietQR & Lương GV** | Vá 4 lỗi SePay + `V7` (`bank_unmatched_transactions`) + 3 API `/unmatched` + `overpaid` alert + Payroll | Admin `FinancePage` (3 tab + `Unmatched` đối soát + `ReceiptModal`), `PayrollPage`; **Teacher** xem phiếu lương cá nhân (`TeacherSchedulePayrollPage`) | Chưa có UI (`TuitionFragment`, `VietQrBottomSheet`, `PayrollFragment`) |
+| **ĐÃ LÀM (BE+Web)** | **Điểm danh QR/PIN & Xin nghỉ / Học bù** | Đủ phiên QR xoay 30s + PIN 6 số, live polling, sửa tay, ma trận >20% vắng, gợi ý bù & duyệt nghỉ | Admin xem ma trận & đơn nghỉ; **Teacher** có **Projector Mode QR/PIN (poll 3s)**, sửa tay, duyệt/từ chối đơn xin nghỉ | Chưa có UI (HV quét QR/PIN, GV chiếu QR live, Xin nghỉ/Duyệt) |
+| **ĐÃ LÀM (BE+Web)** | **Quiz v2 (3 dạng THPT), Import (`.xlsx`/`.tex`/`.docx`) & Kho Quiz** | `V9__quiz_v2.sql`, 3 dạng (`MCQ`, `TRUE_FALSE`, `SHORT_ANSWER`), `QuizScoring`, `/image` + `/images` ZIP tuần tự, `QuizExcelParser` (14 cột), `QuizLatexParser` (`.tex`), `QuizWordParser` (`.docx`), `QuizBankController` + `QuizShare` | **Teacher Portal:** `QuizBuilderPage` (2 cột + Live KaTeX `Máy tính\|360px` + upload `/image`), `QuizImportWizard` (`.xlsx/.tex/.docx` + `warnings` + `/images`), `TeacherQuizBankPage` (clone-on-assign), `QuizResultsDialog`; **Admin:** `QuizResultsModal` 3 dạng & tab `Kho Quiz` share/revoke | **Chưa làm (Android team tiếp nhận):** **HV:** `QuizLobby`, `QuizPlayer` (KaTeX offline + 3 dạng + 4 ô Phần III), `QuizReview`. **GV:** `CreateEditQuizFragment` (tạo/sửa 3 dạng + `/image`), Import `.xlsx`/`.tex`/`.docx` + `/images` qua `OpenDocument`, Preview KaTeX, `QuizBankFragment` (clone), `QuizResultsFragment` |
+| **MỞ RỘNG SAU** | **Upload đề PDF AI & Crop hình** | `[Tạm chưa làm]` PDF AI Parser (Gemini 2.5 Flash) + `PDFBox` crop ảnh | `[Tạm chưa làm]` Upload `.pdf` + khoanh vùng crop hình vẽ trên Preview | `(Tùy chọn)` `BigPictureStyle` trên push FCM khi có ảnh |
 
 ---
 
@@ -802,3 +795,186 @@ export function useDeleteCourse() {
 2. `docs/CELEHUB_CHECKLIST_AND_ROADMAP.xlsx` — Workbook Excel **7 sheet** (`1_Checklist_TinhNang`, `2_DoiChieu_API`, `3_Android_ManHinh_BoSung`, `4_Quiz_SePay_CRUD_UI`, `5_LoTrinh_Va_BanGiao`, `6_KeHoach_ThongBao_FCM`, `7_PhanChia_Android_Va_Web`) đã đồng bộ ngày **01/12/2026** khớp hoàn toàn với bản `.md` này.
 3. `docs/V5_CHANGES.md`, `docs/FIREBASE_GUIDE.md`, `docs/CELEHUB_VIVA_GUIDE.md`, `docs/api-requests.http` — Tài liệu kỹ thuật bổ trợ giữ lại trong `docs/`.
 4. Các tài liệu cũ không còn dùng đã được lưu trữ tách riêng ngoài repo chính (trong thư mục `old/` ở máy local).
+
+---
+
+## Phần 8 — Nhật ký Bàn giao Theo Phase (Handoff Log)
+
+### Phase P1 — Backend Tiền đề (`SePay` · `User/Course CRUD` · `Pipeline Ảnh` · `Broadcast Logs` · `Tests`) *(Đã kiểm chứng — 02/12/2026)*
+- **Đã xây dựng:**
+  - **Flyway & Đối soát SePay (`V7__bank_reconciliation.sql`):** Tạo bảng `bank_unmatched_transactions` (kèm index `idx_unmatched_status` & RLS). Vá 4 lỗi SePay webhook: `BankWebhookController` chuẩn hóa `txnId` (`SEPAY_<id>` / fallback `referenceCode`) và bắt `DataIntegrityViolationException` bên ngoài `@Transactional` để trả `{"success": true, "result": "DUPLICATE"}`; tách bean riêng `UnmatchedLogService` (`@Transactional(propagation = Propagation.REQUIRES_NEW)` + `insertIgnoreDuplicate` `ON CONFLICT (bank_txn_id) DO NOTHING`); `TuitionBillRepository` thêm `PESSIMISTIC_WRITE` (`findByTransferContentForUpdate`, `findByIdForUpdate`); `TuitionService.pay(...)` phát hiện `overpaid` và gửi thông báo cho học viên cùng toàn bộ `ADMIN`. Bổ sung 3 API đối soát tại `AdminFinanceController`: `GET /api/admin/tuition/unmatched`, `POST /api/admin/tuition/unmatched/{id}/resolve`, `POST /api/admin/tuition/unmatched/{id}/ignore`.
+  - **User & Course CRUD:** Thêm `PUT /api/admin/users/{id}` (`UpdateUserRequest`: cấm sửa `ADMIN` → `403`, kiểm tra trùng email `existsByEmailIgnoreCaseAndIdNot` → `409`, không đổi `role`) và `DELETE /api/admin/courses/{id}` có guard đếm 8 bảng con (`lessons`, `enrollments`, `materials`, `assignments`, `quizzes`, `tuition_bills`, `attendance_sessions`, `leave_requests`) trả `409 Conflict` kèm chi tiết số lượng dữ liệu nếu chưa rỗng.
+  - **Pipeline Xử lý Ảnh (`ImageProcessor`) & Storage:** Thêm `thumbnailator:0.4.20` và `imageio-webp:3.12.0` vào `pom.xml`, bổ sung `StorageService.uploadBytes(...)` ở `LocalStorageService` và `SupabaseStorageService`. Xây dựng `ImageProcessor` kiểm tra metadata `<= 25MP` trước khi decode, xử lý tuần tự, giữ đúng chiều EXIF, không phóng to ảnh nhỏ, xuất JPEG `0.85` cho ảnh không alpha (`NOTIFICATION`, `AVATAR`) và giữ PNG cho `QUIZ` (PNG hoặc WEBP có alpha). Tích hợp vào `AdminNotificationController.broadcastWithImage` và `UserService.updateAvatar`.
+  - **Broadcast Logs & Kích thước ảnh thông báo (`V8__media_and_broadcast_logs.sql`):** Thêm `image_width`, `image_height` vào `notifications` & `NotificationDto`; tạo bảng `broadcast_logs` (`BroadcastLog`, `BroadcastLogRepository`, `BroadcastLogDto`), lưu log mỗi lần Admin broadcast và mở `GET /api/admin/notifications/broadcasts?page=0&size=20`.
+  - **Bộ Test JUnit5 + Mockito (`src/test/`):** Khởi tạo 4 test suite (`BankWebhookAndTuitionTest`, `ImageProcessorTest`, `CourseDeleteGuardTest`, `UserUpdateTest`) — tổng 18 test cases, cấu hình `maven-dependency-plugin` + `maven-surefire-plugin` `-javaagent:${net.bytebuddy:byte-buddy-agent:jar}` cho Java 21.
+- **File chính đã tạo / sửa (`backend/`):**
+  - `pom.xml`, `Dockerfile`, `src/main/resources/application.yml`
+  - `src/main/resources/db/migration/V7__bank_reconciliation.sql`, `V8__media_and_broadcast_logs.sql` *(giữ nguyên `V1`..`V6`)*
+  - `tuition/`: `BankUnmatchedTransaction.java`, `BankUnmatchedTransactionRepository.java`, `UnmatchedStatus.java`, `UnmatchedTxnDto.java`, `UnmatchedLogService.java`, `BankWebhookController.java`, `TuitionBillRepository.java`, `TuitionDtos.java`, `TuitionService.java`, `AdminFinanceController.java`
+  - `user/`: `dto/UpdateUserRequest.java`, `UserRepository.java`, `UserService.java`, `AdminUserController.java`
+  - `course/`: `CourseService.java`, `AdminCourseController.java`, và thêm `countByCourseId` tại `AssignmentRepository`, `AttendanceSessionRepository`, `EnrollmentRepository`, `LessonRepository`, `MaterialRepository`, `LeaveRequestRepository`, `QuizRepository`, `TuitionBillRepository`
+  - `storage/`: `ImageProcessor.java`, `StorageService.java`, `LocalStorageService.java`, `SupabaseStorageService.java`
+  - `notification/`: `Notification.java`, `dto/NotificationDto.java`, `BroadcastLog.java`, `BroadcastLogRepository.java`, `dto/BroadcastLogDto.java`, `NotificationService.java`, `AdminNotificationController.java`
+  - `src/test/java/com/celehub/backend/`: `tuition/BankWebhookAndTuitionTest.java`, `storage/ImageProcessorTest.java`, `course/CourseDeleteGuardTest.java`, `user/UserUpdateTest.java`
+- **Kết quả kiểm tra độc lập:**
+  - `mvn -o -q -DskipTests "-Daether.syncContext.named.factory=rwlock-local" package` exit 0.
+  - `mvn -o "-Daether.syncContext.named.factory=rwlock-local" test` PASS 18/18 (`CourseDeleteGuardTest` 2, `ImageProcessorTest` 7, `BankWebhookAndTuitionTest` 6, `UserUpdateTest` 3; 0 failures, 0 errors, 0 skipped).
+  - Xác nhận `V1`..`V6` không bị sửa đổi và không có file agent lọt vào `repo-ai/`.
+- **Ghi chú bàn giao cho P3, P4, P5 & P7:**
+  - **Mở khóa P7 (Android fix scale ảnh):** `NotificationDto` đã trả thêm `imageWidth`, `imageHeight` (nullable — Android xử lý `fitCenter` kèm fallback khi null với ảnh cũ).
+  - **Mở khóa P4 (Backend Quiz v2):** Flyway kế tiếp bắt buộc là `V9__quiz_v2.sql`; tái sử dụng `ImageProcessor.ImageProfile.QUIZ` và `StorageService.uploadBytes(...)` cho ảnh câu hỏi/đáp án.
+  - **Lưu ý hợp đồng DTO cho Web P3 (`web-admin/src/api/types.ts`):** Backend thực tế trả `UnmatchedTxnDto.resolvedById` (không phải `resolvedBy`) và `BroadcastLogDto.sentById` (không phải `sentBy`). Khi port `FinancePage` & `BroadcastPage` ở P3 cần đồng bộ lại 2 tên field này trong `types.ts`.
+
+### Phase P2 — Nền tảng Web Portal Mới (`TypeScript` + `shadcn/ui` + `TanStack Query` + `2 Portal`) *(Đã kiểm chứng — 02/12/2026)*
+- **Đã xây dựng:**
+  - Bảo tồn mã nguồn cũ tại `web-admin/src_legacy/` (đã exclude khỏi `tsconfig.app.json`) để phục vụ đối chiếu khi port ở P3; xóa bỏ Tailwind CDN & Google Fonts CDN trong `web-admin/index.html`, chuyển sang `@fontsource-variable/inter`, `@fontsource-variable/plus-jakarta-sans`, `@fontsource/be-vietnam-pro`.
+  - Dựng nền tảng React 18.3.1 + TypeScript 5.7 + Vite 6 + Tailwind CSS v4 (`@tailwindcss/vite`) + TanStack Query v5 + React Router v7 + React Hook Form + Zod + KaTeX + Recharts + `qrcode.react`.
+  - Thiết lập 2 bộ design token tách biệt trong `src/styles/globals.css`: `[data-portal="admin"]` (*Editorial Mono*: nền `#FAFAFA`, primary `#18181B`, font Plus Jakarta Sans / Inter) và `[data-portal="teacher"]` (*Warm Studio*: nền `#F7F5F0`, primary `#0F5F57`, font Be Vietnam Pro) kèm `@media (prefers-reduced-motion: reduce)`.
+  - Hoàn thiện tầng API (`src/api/http.ts`, `src/api/types.ts`, `src/api/query-keys.ts`, 10 module trong `src/api/endpoints/`): tự động gắn Bearer token, điều hướng `/login` khi `401`, điều hướng `/change-password?forced=1` khi `403` chứa `"đổi mật khẩu"`.
+  - Hoàn thiện xác thực & phân quyền (`src/auth/AuthProvider.tsx`, `RequireRole.tsx`, `LoginPage.tsx`, `ChangePasswordPage.tsx`, `ForgotPasswordPage.tsx`): chặn `STUDENT` đăng nhập web với thông báo tiếng Việt, ép đổi mật khẩu tạm lần đầu, điều hướng đúng portal `ADMIN` (`/admin`) vs `TEACHER` (`/teacher`).
+  - Dựng 2 layout riêng biệt (`AdminLayout` + `AdminSidebar` 248px + marquee/popover cảnh báo thật; `TeacherLayout` + `TeacherTopNav` ngang 6 mục + badge thông báo) cùng 28 component `src/components/ui/*`, 12 component dùng chung `src/components/shared/*` (gồm `PhoneImagePreview` khung 360px `object-contain` và `MathText` KaTeX), và các route placeholder sẵn sàng cho P3/P5.
+- **File chính đã tạo / sửa (`web-admin/`):**
+  - `index.html`, `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `tsconfig.app.json`, `tsconfig.node.json`, `components.json`, `.gitignore`
+  - `src_legacy/**` (di chuyển từ `src/**` cũ)
+  - `src/main.tsx`, `src/vite-env.d.ts`, `src/styles/globals.css`, `src/lib/{cn,format,month}.ts`
+  - `src/app/{providers,query-client,router}.tsx`
+  - `src/api/{http,types,query-keys}.ts`, `src/api/endpoints/{auth,users,courses,finance,payroll,attendance,leave,assessments,notifications,teacher}.ts`
+  - `src/auth/{AuthProvider,RequireRole,LoginPage,ChangePasswordPage,ForgotPasswordPage}.tsx`
+  - `src/components/ui/*` (28 primitives), `src/components/shared/{ConfirmDialog,DataTable,DateText,EmptyState,ErrorState,FileDropzone,MathText,MoneyText,PageHeader,PhoneImagePreview,StatCard,StatusBadge}.tsx`
+  - `src/portals/admin/{AdminLayout,AdminSidebar,nav}.ts[x]`, `src/portals/admin/pages/AdminPlaceholderPage.tsx`
+  - `src/portals/teacher/{TeacherLayout,TeacherTopNav,nav}.ts[x]`, `src/portals/teacher/pages/TeacherPlaceholderPage.tsx`
+- **Kết quả kiểm tra độc lập:**
+  - `npm --prefix repo-ai\web-admin run build` (`tsc -b && vite build`) pass 0 lỗi (exit code 0, `dist/` built trong 5.58s).
+  - Không có `TODO`, `alert()`, `confirm()` trong `web-admin/src/`, không có file agent nào lọt vào `repo-ai/`.
+  - *Lưu ý:* Chưa kiểm thử runtime `npm run dev` với backend live (sẽ kiểm thử end-to-end khi ghép các trang thật ở P3/P5).
+- **Ghi chú bàn giao cho P3 & P5:**
+  - P3 port toàn bộ trang Admin vào `src/portals/admin/pages/` (tham khảo logic cũ ở `src_legacy/`, xóa `src_legacy/` sau khi hoàn tất P3) và gắn route thật vào `src/app/router.tsx`.
+  - P5 dựng Teacher Portal vào `src/portals/teacher/pages/` tái sử dụng `MathText`, `PhoneImagePreview`, `DataTable`, `ConfirmDialog` và các hook/endpoints đã khai báo sẵn trong `src/api/endpoints/teacher.ts` & `assessments.ts`.
+
+### Phase P7 — Fix Scale Ảnh & Zoom trên Android (`android/celehub`) *(Đã kiểm chứng — 02/12/2026)*
+- **Đã xây dựng:**
+  - Cập nhật `NotificationItem.java` thêm 2 field nullable `imageWidth`, `imageHeight` (+ getters) khớp `NotificationDto` từ P1; cập nhật `NotificationDetailFragment.java` truyền `ARG_IMAGE_W` / `ARG_IMAGE_H` (`-1` nếu null), giới hạn `maxHeight` 70% chiều cao màn hình, gọi `ImageDisplay.bindFit(...)` và gắn sự kiện chạm mở `ImageViewerDialogFragment` (trên cả ảnh và `tvZoomHint`).
+  - Sửa `fragment_notification_detail.xml`: đổi `scaleType="centerCrop"` → `scaleType="fitCenter"`, giữ `layout_height="wrap_content"` + `adjustViewBounds="true"`, thêm `tvZoomHint` `"Chạm vào ảnh để phóng to"`.
+  - Tạo `Util/ImageDisplay.java`: `bindFit(...)` với ngưỡng `1.0f * density` chống mờ công thức nhỏ, `DecodeFormat.PREFER_ARGB_8888`, placeholder/error drawables, fallback an toàn `MATCH_PARENT` + `WRAP_CONTENT` + `FIT_CENTER` khi thiếu kích thước; `bindThumbnail(...)` dành riêng cho lưới `4:3`/`16:9`; và hằng số/helper chuẩn CSS WebView KaTeX (`KATEX_VIEWPORT_META`, `KATEX_WEBVIEW_CSS`, `katexImgTag` dùng `width: min(${naturalW}px, 100%); height: auto;`).
+  - Thêm `com.davemorrissey.labs:subsampling-scale-image-view-androidx:3.10.0` (Maven Central) vào `app/build.gradle.kts`; tạo `Fragment/ImageViewerDialogFragment.java` + `res/layout/dialog_image_viewer.xml` dùng `Glide.downloadOnly()` lấy file local truyền vào `SubsamplingScaleImageView` (`ORIENTATION_USE_EXIF`, hỗ trợ pinch/double-tap zoom, ProgressBar, thông báo lỗi, nút Đóng `X` theo window insets).
+- **File chính đã tạo / sửa (`android/celehub/`):**
+  - `app/build.gradle.kts`
+  - `app/src/main/java/com/example/celehub/Model/NotificationItem.java`
+  - `app/src/main/java/com/example/celehub/Fragment/NotificationDetailFragment.java`
+  - `app/src/main/java/com/example/celehub/Fragment/ImageViewerDialogFragment.java` *(mới)*
+  - `app/src/main/java/com/example/celehub/Util/ImageDisplay.java` *(mới)*
+  - `app/src/main/res/layout/fragment_notification_detail.xml`, `res/layout/dialog_image_viewer.xml` *(mới)*
+  - `app/src/main/res/drawable/{bg_image_placeholder,bg_image_error,bg_viewer_close,ic_broken_image,ic_close}.xml` *(mới)*
+- **Kết quả kiểm tra độc lập:**
+  - `.\gradlew.bat assembleDebug` tại `repo-ai/android/celehub` PASS (`BUILD SUCCESSFUL`, 36 tasks, exit code 0).
+  - Không có file agent nào lọt vào `repo-ai/`.
+  - *Lưu ý:* Kiểm tra hiển thị trực quan 5 mẫu ảnh trên máy ảo/thiết bị `360dp` và `411dp` thực hiện khi test app với backend live.
+- **Ghi chú bàn giao cho Milestone Quiz Android & Teammate:**
+  - `ImageDisplay.bindFit(...)`, `ImageDisplay.bindThumbnail(...)`, `ImageDisplay.katexImgTag(...)`, và `ImageViewerDialogFragment` đã sẵn sàng để tái sử dụng cho `QuizPlayerFragment`, `QuizReviewFragment`, `AssignmentDetailFragment` và `GeneralNewsAdapter` (tab `Chung` tỷ lệ `4:3`).
+  - Khi nối DTO Quiz từ P4, map thêm `imageWidth`/`imageHeight` trên câu hỏi & đáp án để truyền vào `ImageDisplay.bindFit` hoặc `ImageDisplay.katexImgTag`.
+
+### Phase P4 — Backend Quiz v2 Phần Lõi (`3 dạng THPT` · `Ảnh & Kích thước` · `Excel 14 cột`) *(Đã kiểm chứng — 02/12/2026)*
+- **Đã xây dựng:**
+  - **Flyway & Schema (`V9__quiz_v2.sql`):** Mở rộng `quizzes` (`course_id` nullable, `created_by`, `grade_level`, `subject`, `is_template`, `source_quiz_id`, `scoring_config JSONB`), tạo bảng `quiz_shares` (+ RLS cho P6), mở rộng `questions` (`type`, `points`, `image_url`, `image_width`, `image_height`, `pending_image`, `correct_answer`), `question_options` (`content` nullable, `label`, `image_*`, `pending_image`), `student_answers` (`answer_text`, `bool_value`, `option_id` + 2 partial unique index `uq_sa_question_single` & `uq_sa_question_option`).
+  - **Entities, Repositories & Chống lộ Đề mẫu:** Tạo `QuestionType`, `ScoringConfig`; cập nhật `Quiz` (`@JdbcTypeCode(SqlTypes.JSON)` cho `scoringConfig` tương thích `ddl-auto: validate`), `Question`, `QuestionOption`, `StudentAnswer`. Rà soát `QuizRepository`, `QuizAttemptRepository`, `GradesService`, `HomeService`, `TeacherTaskService` đảm bảo filter `is_template = false` và `LEFT JOIN FETCH q.course`.
+  - **Pure Scoring & Normalizer:** Tách `ShortAnswerNormalizer` (chuẩn hóa dấu trừ Unicode `−/–/—`, dấu `,` → `.`, khoảng trắng, nhiều đáp án `|`, so khớp `BigDecimal.compareTo == 0`) và `QuizScoring` (3 dạng THPT, hệ số Đúng/Sai `0.1/0.25/0.5/1.0`, bỏ qua ý `null`, `normalizeToTen`).
+  - **DTO & `QuizService` / `QuizController`:**
+    - `/start` dùng `StudentQuestionDto` & `PublicOptionDto` (không rò rỉ `correct`, `correctAnswer`, `explanation`) và `SavedAnswerDto` (`selectedOptionId`, `tfChoices`, `answerText`).
+    - `QuizQuestionInput` & `QuizOptionInput` mang đủ `imageUrl`, `imageWidth`, `imageHeight`, `pendingImage`; `replaceQuestions`/`saveQuestions` bảo toàn metadata ảnh; `delete` chỉ xóa DB, **không** xóa file ảnh trên Storage; `publish` trả `409 Conflict` nếu còn `pendingImage`.
+    - Mở `POST /api/quizzes/{id}/image` (upload 1 ảnh lẻ → `UploadedImageDto(url, width, height)`) và `POST /api/quizzes/{id}/images` (batch ảnh hoặc `.zip` tuần tự qua `ImageProcessor.ImageProfile.QUIZ`, chống Zip Bomb `<= 50MB`, `<= 100` ảnh, `<= 2MB/ảnh`, khớp `pendingImage` case-insensitive).
+  - **Pipeline Parser & Excel 14 cột:** Tạo `QuizFileParser`, `QuizParseResult`, `QuizExcelParser` (thay `QuizExcelService`): `GET /api/quizzes/template` trả file `.xlsx` 14 cột + sheet `Huong_dan`; `POST /api/courses/{courseId}/quizzes/import` trả `QuizImportResponse(quiz, warnings, missingImages)`.
+  - **Unit Tests (`src/test/java/com/celehub/backend/quiz/`):** Bổ sung 4 suite (15 test cases): `ShortAnswerNormalizerTest` (4), `QuizScoringTest` (2), `QuizExcelParserTest` (3), `QuizServiceContractTest` (6).
+- **File chính đã tạo / sửa (`backend/`):**
+  - `src/main/resources/db/migration/V9__quiz_v2.sql` *(giữ nguyên `V1`..`V8`)*
+  - `quiz/`: `QuestionType.java`, `ScoringConfig.java`, `QuizParseResult.java`, `QuizFileParser.java`, `QuizExcelParser.java` *(thay `QuizExcelService.java`)*, `ShortAnswerNormalizer.java`, `QuizScoring.java`, `Quiz.java`, `Question.java`, `QuestionOption.java`, `StudentAnswer.java`, `QuizRepository.java`, `QuestionRepository.java`, `QuizAttemptRepository.java`, `StudentAnswerRepository.java`, `QuizDtos.java`, `QuizService.java`, `QuizController.java`
+  - `grades/GradesService.java`
+  - `src/test/java/com/celehub/backend/quiz/`: `ShortAnswerNormalizerTest.java`, `QuizScoringTest.java`, `QuizExcelParserTest.java`, `QuizServiceContractTest.java`
+- **Kết quả kiểm tra độc lập:**
+  - `mvn -o -q -DskipTests "-Daether.syncContext.named.factory=rwlock-local" package` exit 0.
+  - `mvn -o "-Daether.syncContext.named.factory=rwlock-local" test` PASS 33/33 (P1 18 + P4 15; 0 failures, 0 errors, 0 skipped).
+- **Ghi chú bàn giao cho P5 (Web Teacher), P6 & Android Quiz:**
+  - **Hợp đồng DTO Quiz v2 cho Web (P5) & Android:** Chú ý `QuizDtos.QuestionDto` và `StudentQuestionDto` dùng tên field **`type`** (`'MCQ' | 'TRUE_FALSE' | 'SHORT_ANSWER'`), **`correctAnswer`**, **`imageUrl`**, **`imageWidth`**, **`imageHeight`**, **`pendingImage`**; `QuizSessionDto` dùng **`answers: Map<Long, SavedAnswerDto>`** (`selectedOptionId`, `tfChoices`, `answerText`) thay cho `selected` cũ; `QuizDetailDto.quiz` có thêm `scoringConfig`, `gradeLevel`, `subject`, `template`.
+  - **P6:** Bổ sung `QuizLatexParser` (`.tex`), `QuizWordParser` (`.docx`), và Kho Quiz (`QuizShare`, `save-to-bank`, `clone`, `shares`) dựa trên bảng `quiz_shares` và interface `QuizFileParser` đã có sẵn từ P4.
+
+### Phase P3 — Toàn bộ Các Trang Web Admin (`ADMIN` · *Editorial Mono*) *(Đã kiểm chứng — 02/12/2026)*
+- **Đã xây dựng:**
+  - Port & nâng cấp trọn vẹn 11 module nghiệp vụ của Admin Portal trong `src/portals/admin/pages/` và `src/portals/admin/components/`, gắn router thật tại `src/app/router.tsx`:
+    - `DashboardPage.tsx`: 4 KPI cards, lịch dạy hôm nay, bảng học viên mới / chưa đổi MK, biểu đồ 12 tháng sửa bug highlight (`entry.rawMonth === fin?.month`), danh sách việc cần xử lý thật (quá hạn, SePay chưa khớp, đơn nghỉ, chưa đổi MK, bị khóa, lớp chưa có lịch/HV), broadcast gần đây và nút thao tác nhanh.
+    - `UsersManagementPage.tsx` + `UserFormModal.tsx` + `ImportUsersModal.tsx` + `ResetPasswordModal.tsx`: dùng chung cho `/admin/students` & `/admin/teachers`, sửa bug stale `defaultRole`, giữ dialog mở sau khi tạo user kèm nút tạo/sao chép `tempPassword`, hỗ trợ `PUT /api/admin/users/{id}`, khóa/mở, xóa có xử lý lỗi `409`.
+    - `CoursesPage.tsx` + `CourseDetailPage.tsx` + `CourseFormModal.tsx` + `ChangeTeacherDialog.tsx` + `LessonFormModal.tsx` + `GenerateLessonsModal.tsx` + `EnrollStudentsModal.tsx` + `MaterialFormModal.tsx`: đủ 5 tab (`Tổng quan`, `Buổi học`, `Học viên`, `Bài tập & Quiz`, `Tài liệu`), nút `[Đổi giảng viên]` riêng, và `[Xóa lớp]` hiển thị nguyên thông báo `409 Conflict` từ Backend.
+    - `TimetablePage.tsx`, `AttendancePage.tsx`, `LeavePage.tsx`: lưới thời khóa biểu tuần theo phòng & cảnh báo trùng lịch, ma trận chuyên cần tô đỏ HV vắng `>20%`, danh sách đơn xin nghỉ.
+    - `AssessmentsPage.tsx` + `SubmissionsModal.tsx` + `QuizResultsModal.tsx`: 3 tab `Bài tập tự luận` | `Bài Quiz` | `Kho Quiz` (tab `Kho Quiz` khóa với tooltip `"Sắp có (P6)"`).
+    - `FinancePage.tsx` + `CreateBillsModal.tsx` + `ResolveUnmatchedModal.tsx` + `ReceiptModal.tsx`: đủ 3 tab (`Tổng quan` + Drawer lớp, `Hóa đơn` + biên lai + giả lập CK + thu tiền mặt, `Giao dịch chưa khớp` SePay đối soát/bỏ qua).
+    - `PayrollPage.tsx`: đặt đơn giá/giờ, tính lương tháng, Drawer chi tiết ca dạy, duyệt bảng lương qua `ConfirmDialog`.
+    - `BroadcastsPage.tsx`: 2 tab `Gửi thông báo mới` (kèm `PhoneImagePreview` 360px bên phải) và `Lịch sử đã gửi` phân trang + lightbox xem ảnh.
+  - Đồng bộ `types.ts` và `courses.ts` khớp 100% Backend (`LessonStatus = 'SCHEDULED' | 'DONE' | 'CANCELED'`, `UnmatchedTxnDto.resolvedById`, `BroadcastLogDto.sentById`) và xóa hoàn toàn `web-admin/src_legacy/`.
+- **Kết quả kiểm tra độc lập:**
+  - `web-admin/src_legacy/` đã xóa (`Test-Path` = `False`); quét toàn bộ `web-admin/src/` không còn `TODO`, `FIXME`, `src_legacy`, `alert()`, hay `confirm()`.
+  - `npm --prefix repo-ai\web-admin run build` (`tsc -b && vite build`) pass 0 lỗi (exit code 0, `dist/` built trong 10.17s).
+  - Không có file agent nào lọt vào `repo-ai/`.
+  - *Lưu ý:* Kiểm thử giao diện trực tiếp tại 375/768/1280px trên trình duyệt với backend live thực hiện khi ghép full stack ở cuối P5/P6.
+- **Ghi chú bàn giao cho P5 & P6:**
+  - `src_legacy/` đã dọn sạch; P5 có thể bắt đầu xây các trang `src/portals/teacher/pages/` ngay và P6 sẽ mở khóa tab `Kho Quiz` trong `AssessmentsPage.tsx` (Admin) cũng như `/teacher/quizzes/bank`.
+
+### Phase P6 (Backend) — Quiz Nâng cao (`.tex` · Kho Quiz · `.docx`) *(Đã kiểm chứng — 02/12/2026)*
+- **Đã xây dựng:**
+  - **`QuizLatexParser.java` (`.tex` chuẩn `ex_test`):** Implements `QuizFileParser` (`supports("tex")`) bằng state machine / regex thuần; hỗ trợ `\begin{ex}...\end{ex}`, `\choice`, `\choiceTF`, `\shortans`, `\True`, `\loigiai`, `\immini`, `\includegraphics` (cắt tên file ảnh vào `pendingImage` + `missingImages`), chuẩn hóa `\dfrac`/`\hoac`/`\heva` giữ `$...$`/`$$...$$` cho KaTeX.
+  - **Kho Quiz Backend (`QuizShare`, `QuizShareRepository`, `QuizBankDtos`, `QuizBankService`, `QuizBankController`):**
+    - Teacher: `GET /api/quizzes/bank?scope=mine|shared&gradeLevel=&subject=`, `POST /api/quizzes/{id}/save-to-bank` (`is_template = true`, `course_id = null`), `POST /api/quizzes/{id}/clone` (clone sâu giữ `imageUrl`/`imageWidth`/`imageHeight`, đặt `sourceQuizId`, `published = false`, `template = false`).
+    - Admin: `GET /api/admin/quizzes/bank?gradeLevel=&subject=`, `POST /api/admin/quizzes/{id}/shares` (`teacherIds`), `DELETE /api/admin/quizzes/{id}/shares/{teacherId}`.
+    - Cập nhật `QuizService.loadReadable` cho phép xem trước đề được share; giữ nguyên chính sách `delete` không xóa ảnh trên Storage.
+  - **`QuizWordParser.java` (`.docx` bằng Apache POI XWPF):** Implements `QuizFileParser` (`supports("docx")`), duyệt tuần tự `doc.getBodyElements()` (giữ đúng thứ tự đoạn văn & bảng 2×2/1×4), hỗ trợ 3 phần THPT, nhận diện đáp án qua `Đáp án:` hoặc gạch chân/tô đỏ, trích xuất PNG/JPEG/WEBP tuần tự qua `ImageProcessor.process(..., ImageProfile.QUIZ)` + `StorageService.uploadBytes`, và cảnh báo WMF/EMF (`pendingImage`) + OMML (`oMath`) trong `warnings[]`.
+  - **Unit Tests:** Thêm `QuizLatexParserTest` (1), `QuizWordParserTest` (1), `QuizBankServiceTest` (4) — nâng tổng số test Backend lên **39 test cases / 11 test classes**.
+- **File chính đã tạo / sửa (`backend/src/.../quiz/`):**
+  - `QuizLatexParser.java`, `QuizWordParser.java`, `QuizShare.java`, `QuizShareRepository.java`, `QuizBankDtos.java`, `QuizBankService.java`, `QuizBankController.java`, `QuizRepository.java`, `QuizService.java`
+  - `src/test/java/com/celehub/backend/quiz/{QuizLatexParserTest,QuizWordParserTest,QuizBankServiceTest}.java`
+- **Kết quả kiểm tra độc lập:**
+  - `mvn -o -q -DskipTests "-Daether.syncContext.named.factory=rwlock-local" package` exit 0.
+  - `mvn -o "-Daether.syncContext.named.factory=rwlock-local" test` PASS 39/39 (0 failures, 0 errors, 0 skipped).
+- **Ghi chú bàn giao cho P6 (Web & Docs cuối):**
+  - Backend `.tex`, `.docx` và toàn bộ endpoint Kho Quiz đã sẵn sàng cho `P6 Web` mở khóa `QuizImportWizard` (`.xlsx, .tex, .docx` + hiển thị `warnings`), `TeacherQuizBankPage`, và tab `Kho Quiz` của Admin (`AssessmentsPage`).
+  - *Lưu ý hợp đồng DTO Kho Quiz cho Web:* `QuizBankItemDto` dùng `id, title, description, durationMinutes, questionCount, scoringConfig, gradeLevel, subject, createdById, createdByName, sharedWith: SharedTeacherDto[], createdAt` (`SharedTeacherDto`: `teacherId, fullName, email, grantedAt`).
+  - Việc kiểm tra `/v3/api-docs` runtime và đồng bộ hoàn chỉnh §0.2/§0.3 + `CELEHUB_CHECKLIST_AND_ROADMAP.xlsx` sẽ thực hiện sau khi hoàn tất P5 & P6 Web.
+
+### Phase P5 — Cổng Giảng viên (`TEACHER` · *Warm Studio*) & Kết quả Quiz Admin *(Đã kiểm chứng — 02/12/2026)*
+- **Đã xây dựng:**
+  - **Đồng bộ API & DTO Quiz v2 (`src/api/types.ts`, `endpoints/assessments.ts`, `endpoints/attendance.ts`):** Bổ sung `ScoringConfigDto`, `QuizImportResponseDto`, `BatchImagesUploadResponseDto`, `UploadedImageDto`, `OptionStatDto`, `uploadQuizImage` (`/image`), `uploadQuizImages` (`/images`).
+  - **6 Màn hình Cổng Giảng viên (`src/portals/teacher/`):**
+    - `TeacherHomePage.tsx` (`/teacher`): 3 thẻ số liệu nhanh, lịch dạy hôm nay kèm nút mở nhanh Điểm danh QR/PIN, hộp việc cần xử lý (bài chờ chấm, đơn nghỉ chờ, quiz nháp), danh sách lớp phụ trách.
+    - `TeacherCoursesPage.tsx` & `TeacherCourseDetailPage.tsx` (`/teacher/courses`, `/teacher/courses/:id`): chỉ đọc thông tin lớp (không tạo/sửa/xóa lớp), 6 tab (`Buổi học`, `Học viên`, `Điểm danh` + `ProjectorAttendanceDialog` dùng `QRCodeSVG` + PIN 6 số + poll 3s có `clearInterval` cleanup, `Tài liệu`, `Bài tập tự luận` + `AssignmentFormModal`, `Bài Quiz`).
+    - `TeacherGradingPage.tsx` (`/teacher/grading`): Master–Detail 2 cột (`Chờ chấm` | `Đã chấm`), xem ảnh `object-contain` + phóng to, nút `[Lưu & Chuyển bài kế tiếp]`.
+    - `TeacherQuizzesPage.tsx` + `QuizImportWizard.tsx` + `QuizBuilderPage.tsx` + `QuizResultsDialog.tsx`: danh sách Quiz, import `.xlsx` 14 cột + bước 2 upload batch/ZIP `/images`, Quiz Builder 2 cột (3 dạng THPT, upload ảnh lẻ `/image` giữ `url`/`width`/`height` khi lưu `replaceQuestions`, cấu hình trọng số THPT, Live KaTeX Preview debounce `300ms` với chuyển chế độ `[Máy tính]` | `[Điện thoại 360px]`, chặn Publish `409`), biểu đồ phổ điểm Warm Studio `#0F5F57` + chi tiết từng ý a–d.
+    - `TeacherLeavePage.tsx` (`/teacher/leave`): duyệt (`ConfirmDialog`) và từ chối (nhập `rejectReason`) đơn xin nghỉ/học bù.
+    - `TeacherSchedulePayrollPage.tsx` (`/teacher/schedule`): lịch dạy tuần và phiếu lương cá nhân theo tháng.
+  - **Khóa tính năng P6:** Toàn bộ điểm Kho Quiz (`/teacher/quizzes/bank`, `[Kho Quiz dùng chung]`, `[Lấy từ Kho Quiz]`, `[Lưu vào Kho Quiz]`) và `.tex`/`.docx` hiển thị trạng thái khóa `"Sắp có (P6)"`.
+  - **Nâng cấp Admin `QuizResultsModal.tsx`:** Hiển thị thống kê cho đủ 3 dạng THPT kèm `optionStats` cho câu Đúng/Sai.
+- **Kết quả kiểm tra độc lập:**
+  - `Select-String` toàn bộ `web-admin/src/` xác nhận 0 `alert()`, 0 `confirm()`, 0 `TODO`, 0 `src_legacy`.
+  - `npm --prefix repo-ai\web-admin run build` (`tsc -b && vite build`) pass 0 lỗi (exit code 0, `dist/` built trong 10.13s).
+  - Không có file agent nào lọt vào `repo-ai/`.
+- **Ghi chú bàn giao cho P6 (Web):**
+  - Toàn bộ UI Teacher Portal lõi đã sẵn sàng; P6 Web chỉ cần mở khóa `TeacherQuizBankPage.tsx` (thay `TeacherQuizBankPlaceholderPage.tsx`), mở khóa tab `Kho Quiz` bên Admin `AssessmentsPage.tsx` + các nút `[Kho Quiz]`/`[Lưu vào Kho Quiz]`, và mở rộng `QuizImportWizard.tsx` nhận `.xlsx, .tex, .docx` + hiển thị `warnings[]`.
+
+### Phase P6 (Web, OpenAPI/HTTPS & Tài liệu) — Hoàn thiện Kho Quiz, Import đa định dạng & Bàn giao
+- **Ngày hoàn thành & kiểm tra:** `02/12/2026`
+- **Những gì đã xây dựng (P6 Web & OpenAPI/HTTPS):**
+  - **Mở khóa Kho Quiz Web Teacher & Admin:**
+    - Tạo `TeacherQuizBankPage.tsx` (`/teacher/quizzes/bank`, thay thế `TeacherQuizBankPlaceholderPage.tsx` đã xóa) và `QuizPreviewDialog.tsx` hỗ trợ xem trước đủ 3 dạng THPT + ảnh + clone trực tiếp vào khóa học qua `POST /api/quizzes/{id}/clone`.
+    - Mở khóa `[Lưu vào Kho Quiz]` trên `QuizBuilderPage.tsx` (`POST /api/quizzes/{id}/save-to-bank`), nút `[Kho Quiz]` trên `TeacherQuizzesPage.tsx` và `TeacherCourseDetailPage.tsx`.
+    - Mở khóa tab `Kho Quiz` trong Admin `AssessmentsPage.tsx` cho phép xem đề trong kho, gán/thu hồi quyền chia sẻ cho GV (`GET /api/admin/quizzes/bank`, `POST /api/admin/quizzes/{id}/shares`, `DELETE /api/admin/quizzes/{id}/shares/{teacherId}`) và clone sang khóa học bất kỳ.
+  - **Import đa định dạng (`.xlsx`, `.tex`, `.docx`) & Cảnh báo:**
+    - Nâng cấp `QuizImportWizard.tsx` chấp nhận `.xlsx, .tex, .docx`, truyền danh sách `warnings[]` từ parser về `QuizBuilderPage.tsx` để hiển thị banner cảnh báo (`importWarnings`) cho GV rà soát các mục công thức/ảnh đặc biệt (ví dụ WMF/EMF/OMML trong `.docx`).
+  - **OpenAPI / Swagger & Production HTTPS Readiness (Step 5):**
+    - Kiểm tra `SecurityConfig.java`, `OpenApiConfig.java`, `application.yml` (`server.forward-headers-strategy: framework`, `CORS_ORIGINS`, public `/v3/api-docs/**`, `/swagger-ui/**`, `/api/webhooks/**`).
+    - Bổ sung `OpenApiContractTest.java` xác nhận `GET /v3/api-docs` trả `200`, đủ endpoint P1/P4/P6 và không trùng schema.
+    - Checklist cấu hình Production HTTPS khi deploy VPS:
+      1. Reverse proxy (Nginx / Caddy / Cloudflare) terminate TLS/SSL và forward `X-Forwarded-Proto` / `X-Forwarded-For` (`forward-headers-strategy: framework` đã bật).
+      2. Đặt env `CORS_ORIGINS` đúng domain Web Portal (`https://<domain-web>`).
+      3. Cấu hình SePay Webhook URL `https://<domain-api>/api/webhooks/bank` kèm header `Authorization: Apikey <BANK_WEBHOOK_SECRET>`.
+      4. Khi build Android release: đổi `BASE_URL` sang `https://<domain-api>/` và tắt `android:usesCleartextTraffic="false"` trong `AndroidManifest.xml`.
+  - **Đồng bộ tài liệu:** Cập nhật `CELEHUB_MASTER_PLAN_AND_HANDOFF.md` (§0.1–§0.3 + Phần 8) và `CELEHUB_CHECKLIST_AND_ROADMAP.xlsx` (cập nhật trạng thái BE/Web, thêm 4 cột quản lý, làm sạch tham chiếu dòng ở `2_DoiChieu_API`).
+- **Kết quả kiểm tra độc lập:**
+  - Backend: `mvn -o -q -DskipTests "-Daether.syncContext.named.factory=rwlock-local" package` exit 0; `mvn -o "-Daether.syncContext.named.factory=rwlock-local" test` PASS **40/40** test cases across 12 test classes (`OpenApiContractTest`, `QuizLatexParserTest`, `QuizWordParserTest`, `QuizServiceV2Test`, v.v.).
+  - Web: `Select-String` trên `web-admin/src/` xác nhận 0 `"Sắp có"`, 0 `alert()`, 0 `confirm()`, 0 `TODO`, 0 `src_legacy`; `npm --prefix repo-ai\web-admin run build` (`tsc -b && vite build`) exit 0 (`2230 modules`, `10.41s`).
+  - Android (P7): `.\gradlew.bat assembleDebug` pass (`BUILD SUCCESSFUL`, 36 tasks).
+  - Không có file agent nào lọt vào `repo-ai/`.

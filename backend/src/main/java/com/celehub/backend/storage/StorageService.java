@@ -10,5 +10,7 @@ public interface StorageService {
     /** @param folder vd "submissions", "materials", "avatars" — trả về URL để lưu vào DB */
     String upload(MultipartFile file, String folder);
 
+    String uploadBytes(byte[] data, String contentType, String ext, String folder, String originalName);
+
     void delete(String url);
 }

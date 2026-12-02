@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.celehub.backend.common.ApiResponse;
 import com.celehub.backend.user.dto.CreateUserRequest;
 import com.celehub.backend.user.dto.UpdateStatusRequest;
+import com.celehub.backend.user.dto.UpdateUserRequest;
 import com.celehub.backend.user.dto.UserDto;
 
 import jakarta.validation.Valid;
@@ -41,6 +43,11 @@ public class AdminUserController {
     @PostMapping
     public ApiResponse<UserDto> create(@Valid @RequestBody CreateUserRequest req) {
         return ApiResponse.success("Đã tạo tài khoản và gửi mật khẩu tạm qua email", userService.createUser(req));
+    }
+
+    @PutMapping("/{id}")
+    public ApiResponse<UserDto> update(@PathVariable Long id, @Valid @RequestBody UpdateUserRequest req) {
+        return ApiResponse.success("Đã cập nhật tài khoản", userService.updateUser(id, req));
     }
 
     @PatchMapping("/{id}/status")

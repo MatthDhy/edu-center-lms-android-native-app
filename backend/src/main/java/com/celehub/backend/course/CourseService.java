@@ -2,18 +2,24 @@ package com.celehub.backend.course;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.celehub.backend.assignment.AssignmentRepository;
+import com.celehub.backend.attendance.AttendanceSessionRepository;
 import com.celehub.backend.common.AppException;
 import com.celehub.backend.course.dto.CourseDto;
 import com.celehub.backend.course.dto.CreateCourseRequest;
 import com.celehub.backend.course.dto.UpdateCourseRequest;
+import com.celehub.backend.leave.LeaveRequestRepository;
 import com.celehub.backend.notification.NotificationService;
+import com.celehub.backend.quiz.QuizRepository;
 import com.celehub.backend.security.AuthUser;
+import com.celehub.backend.tuition.TuitionBillRepository;
 import com.celehub.backend.user.Role;
 import com.celehub.backend.user.User;
 import com.celehub.backend.user.UserRepository;
@@ -25,15 +31,30 @@ public class CourseService {
     private final UserRepository userRepository;
     private final EnrollmentRepository enrollmentRepository;
     private final LessonRepository lessonRepository;
+    private final MaterialRepository materialRepository;
+    private final AssignmentRepository assignmentRepository;
+    private final QuizRepository quizRepository;
+    private final TuitionBillRepository tuitionBillRepository;
+    private final AttendanceSessionRepository attendanceSessionRepository;
+    private final LeaveRequestRepository leaveRequestRepository;
     private final NotificationService notificationService;
 
     public CourseService(CourseRepository courseRepository, UserRepository userRepository,
                          EnrollmentRepository enrollmentRepository, LessonRepository lessonRepository,
-                         NotificationService notificationService) {
+                         MaterialRepository materialRepository, AssignmentRepository assignmentRepository,
+                         QuizRepository quizRepository, TuitionBillRepository tuitionBillRepository,
+                         AttendanceSessionRepository attendanceSessionRepository,
+                         LeaveRequestRepository leaveRequestRepository, NotificationService notificationService) {
         this.courseRepository = courseRepository;
         this.userRepository = userRepository;
         this.enrollmentRepository = enrollmentRepository;
         this.lessonRepository = lessonRepository;
+        this.materialRepository = materialRepository;
+        this.assignmentRepository = assignmentRepository;
+        this.quizRepository = quizRepository;
+        this.tuitionBillRepository = tuitionBillRepository;
+        this.attendanceSessionRepository = attendanceSessionRepository;
+        this.leaveRequestRepository = leaveRequestRepository;
         this.notificationService = notificationService;
     }
 
@@ -90,6 +111,36 @@ public class CourseService {
             notificationService.create(t.getId(), "Bạn được phân công lớp mới", c.getCourseName());
         }
         return toDto(c);
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        Course c = load(id);
+        long lessons = lessonRepository.countByCourseId(id);
+        long enrollments = enrollmentRepository.countByCourseId(id);
+        long materials = materialRepository.countByCourseId(id);
+        long assignments = assignmentRepository.countByCourseId(id);
+        long quizzes = quizRepository.countByCourseId(id);
+        long bills = tuitionBillRepository.countByCourseId(id);
+        long attendanceSessions = attendanceSessionRepository.countByCourseId(id);
+        long leaveRequests = leaveRequestRepository.countByCourseId(id);
+
+        List<String> parts = new ArrayList<>();
+        if (lessons > 0) parts.add(lessons + " buổi học");
+        if (enrollments > 0) parts.add(enrollments + " học viên");
+        if (materials > 0) parts.add(materials + " tài liệu");
+        if (assignments > 0) parts.add(assignments + " bài tập");
+        if (quizzes > 0) parts.add(quizzes + " bài kiểm tra");
+        if (bills > 0) parts.add(bills + " khoản học phí");
+        if (attendanceSessions > 0) parts.add(attendanceSessions + " phiên điểm danh");
+        if (leaveRequests > 0) parts.add(leaveRequests + " đơn xin nghỉ");
+
+        if (!parts.isEmpty()) {
+            throw new AppException(HttpStatus.CONFLICT,
+                    "Không thể xóa lớp vì đã có dữ liệu (" + String.join(", ", parts)
+                            + "). Hãy chuyển trạng thái lớp sang Đã đóng (CLOSED).");
+        }
+        courseRepository.delete(c);
     }
 
     // ===================== STUDENT / TEACHER =====================

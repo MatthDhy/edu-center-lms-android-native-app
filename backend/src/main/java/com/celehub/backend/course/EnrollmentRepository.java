@@ -12,6 +12,8 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
     /** Sĩ số một lớp. */
     long countByCourseIdAndStatus(Long courseId, String status);
 
+    long countByCourseId(Long courseId);
+
     /** Số lớp ĐANG học của học viên (cả enrollment và lớp đều ACTIVE). */
     @Query("SELECT COUNT(e) FROM Enrollment e WHERE e.student.id = :studentId AND e.status = 'ACTIVE' AND e.course.status = 'ACTIVE'")
     long countActiveCoursesOfStudent(@Param("studentId") Long studentId);

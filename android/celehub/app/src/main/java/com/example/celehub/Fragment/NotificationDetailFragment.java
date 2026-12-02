@@ -1,6 +1,7 @@
 package com.example.celehub.Fragment;
 
 import android.os.Bundle;
+import android.util.DisplayMetrics;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -11,13 +12,12 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
-import com.bumptech.glide.Glide;
-
 import com.example.celehub.Data.SessionManager;
 import com.example.celehub.Model.NotificationItem;
 import com.example.celehub.R;
 import com.example.celehub.Util.ChildHeader;
 import com.example.celehub.Util.HomeFormat;
+import com.example.celehub.Util.ImageDisplay;
 
 /**
  * Chi tiết một thông báo: tiêu đề, thời gian, loại, ảnh (nếu có), nội dung đầy đủ.
@@ -30,6 +30,8 @@ public class NotificationDetailFragment extends Fragment {
     private static final String ARG_TIME = "time";
     private static final String ARG_TYPE = "type";
     private static final String ARG_IMAGE = "image";
+    private static final String ARG_IMAGE_W = "image_w";
+    private static final String ARG_IMAGE_H = "image_h";
     private static final String ARG_REF_TYPE = "ref_type";
     private static final String ARG_REF_ID = "ref_id";
 
@@ -41,6 +43,8 @@ public class NotificationDetailFragment extends Fragment {
         args.putString(ARG_TIME, n.getCreatedAt());
         args.putString(ARG_TYPE, n.getType());
         args.putString(ARG_IMAGE, n.getImageUrl());
+        args.putInt(ARG_IMAGE_W, n.getImageWidth() == null ? -1 : n.getImageWidth());
+        args.putInt(ARG_IMAGE_H, n.getImageHeight() == null ? -1 : n.getImageHeight());
         args.putString(ARG_REF_TYPE, n.getRefType());
         args.putLong(ARG_REF_ID, n.getRefId() == null ? -1 : n.getRefId());
         f.setArguments(args);
@@ -70,8 +74,28 @@ public class NotificationDetailFragment extends Fragment {
         String imageUrl = a.getString(ARG_IMAGE);
         if (imageUrl != null && !imageUrl.isEmpty()) {
             ImageView img = view.findViewById(R.id.imgNotice);
+            View zoomHint = view.findViewById(R.id.tvZoomHint);
             img.setVisibility(View.VISIBLE);
-            Glide.with(this).load(imageUrl).into(img);
+            zoomHint.setVisibility(View.VISIBLE);
+
+            int rawW = a.getInt(ARG_IMAGE_W, -1);
+            int rawH = a.getInt(ARG_IMAGE_H, -1);
+            Integer naturalW = rawW > 0 ? rawW : null;
+            Integer naturalH = rawH > 0 ? rawH : null;
+
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            int horizontalPaddingPx = Math.round(40f * dm.density); // padding 20dp hai bên
+            int containerWidthPx = Math.max(1, dm.widthPixels - horizontalPaddingPx);
+            int maxH = Math.round(dm.heightPixels * 0.70f);
+
+            img.setMaxHeight(maxH);
+            ImageDisplay.bindFit(img, imageUrl, naturalW, naturalH, containerWidthPx, maxH);
+
+            View.OnClickListener openViewer = v ->
+                    ImageViewerDialogFragment.newInstance(imageUrl)
+                            .show(getParentFragmentManager(), "image_viewer");
+            img.setOnClickListener(openViewer);
+            zoomHint.setOnClickListener(openViewer);
         }
 
         bindRelatedButton(view, a.getString(ARG_REF_TYPE), a.getLong(ARG_REF_ID, -1));

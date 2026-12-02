@@ -45,6 +45,12 @@ public class Notification {
     @Column(name = "image_url", length = 500)
     private String imageUrl;
 
+    @Column(name = "image_width")
+    private Integer imageWidth;
+
+    @Column(name = "image_height")
+    private Integer imageHeight;
+
     @Column(name = "ref_type", length = 20)
     private String refType;
 
@@ -64,10 +70,18 @@ public class Notification {
 
     public Notification(User user, String title, String content, NotificationType type,
                         Long courseId, String imageUrl, String refType, Long refId) {
+        this(user, title, content, type, courseId, imageUrl, null, null, refType, refId);
+    }
+
+    public Notification(User user, String title, String content, NotificationType type,
+                        Long courseId, String imageUrl, Integer imageWidth, Integer imageHeight,
+                        String refType, Long refId) {
         this(user, title, content);
         this.type = type == null ? NotificationType.CLASS : type;
         this.courseId = courseId;
         this.imageUrl = imageUrl;
+        this.imageWidth = imageWidth;
+        this.imageHeight = imageHeight;
         this.refType = refType;
         this.refId = refId;
     }
@@ -81,6 +95,8 @@ public class Notification {
     public NotificationType getType() { return type; }
     public Long getCourseId() { return courseId; }
     public String getImageUrl() { return imageUrl; }
+    public Integer getImageWidth() { return imageWidth; }
+    public Integer getImageHeight() { return imageHeight; }
     public String getRefType() { return refType; }
     public Long getRefId() { return refId; }
     public LocalDateTime getCreatedAt() { return createdAt; }

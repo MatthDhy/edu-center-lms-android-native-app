@@ -58,7 +58,7 @@ public class QuizController {
     /** multipart: title, description?, durationMinutes, startTime?, endTime?, file (.xlsx) */
     @PostMapping(value = "/courses/{courseId}/quizzes/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('TEACHER')")
-    public ApiResponse<QuizDto> importExcel(
+    public ApiResponse<QuizImportResponse> importFile(
             @AuthenticationPrincipal AuthUser me, @PathVariable Long courseId,
             @RequestParam String title,
             @RequestParam(required = false) String description,
@@ -67,7 +67,7 @@ public class QuizController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endTime,
             @RequestPart("file") MultipartFile file) {
         return ApiResponse.success("Đã nhập quiz từ file (bản nháp)",
-                quizService.importExcel(me, courseId, title, description, durationMinutes, startTime, endTime, file));
+                quizService.importFile(me, courseId, title, description, durationMinutes, startTime, endTime, file));
     }
 
     @GetMapping("/courses/{courseId}/quizzes")
@@ -95,6 +95,26 @@ public class QuizController {
     public ApiResponse<QuizDetailDto> replaceQuestions(@AuthenticationPrincipal AuthUser me, @PathVariable Long id,
                                                        @Valid @RequestBody ReplaceQuestionsRequest req) {
         return ApiResponse.success("Đã cập nhật câu hỏi", quizService.replaceQuestions(me, id, req.questions()));
+    }
+
+    /** Upload 1 ảnh lẻ cho Quiz Builder -> { url, width, height }. */
+    @PostMapping(value = "/quizzes/{id}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
+    public ApiResponse<UploadedImageDto> uploadSingleImage(@AuthenticationPrincipal AuthUser me,
+                                                           @PathVariable Long id,
+                                                           @RequestParam("file") MultipartFile file) {
+        return ApiResponse.success("Đã tải ảnh lên", quizService.uploadSingleImage(me, id, file));
+    }
+
+    /** Upload nhiều ảnh hoặc file .zip khớp pendingImage -> { matched, unmatchedUploaded, stillMissing }. */
+    @PostMapping(value = "/quizzes/{id}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
+    public ApiResponse<BatchImagesUploadResponse> uploadBatchImages(
+            @AuthenticationPrincipal AuthUser me,
+            @PathVariable Long id,
+            @RequestParam(value = "files", required = false) List<MultipartFile> files,
+            @RequestParam(value = "zip", required = false) MultipartFile zip) {
+        return ApiResponse.success("Đã xử lý gói ảnh đính kèm", quizService.uploadBatchImages(me, id, files, zip));
     }
 
     @PostMapping("/quizzes/{id}/publish")

@@ -10,6 +10,8 @@ public class NotificationItem {
     private String type;        // GENERAL | CLASS
     private Long courseId;
     private String imageUrl;
+    private Integer imageWidth;
+    private Integer imageHeight;
     private String refType;     // ASSIGNMENT | QUIZ | LESSON | TUITION | MATERIAL
     private Long refId;
 
@@ -21,6 +23,8 @@ public class NotificationItem {
     public String getType() { return type; }
     public Long getCourseId() { return courseId; }
     public String getImageUrl() { return imageUrl; }
+    public Integer getImageWidth() { return imageWidth; }
+    public Integer getImageHeight() { return imageHeight; }
     public String getRefType() { return refType; }
     public Long getRefId() { return refId; }
     public void markRead() { this.read = true; }

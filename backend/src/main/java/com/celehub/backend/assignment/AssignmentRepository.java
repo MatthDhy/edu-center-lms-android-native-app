@@ -50,4 +50,6 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
             WHERE c.teacher.id = :teacherId AND (:courseId = 0L OR c.id = :courseId)
             ORDER BY a.createdAt DESC""")
     List<Assignment> findForTeacher(@Param("teacherId") Long teacherId, @Param("courseId") long courseId);
+
+    long countByCourseId(Long courseId);
 }

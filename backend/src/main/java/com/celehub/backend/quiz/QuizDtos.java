@@ -12,17 +12,31 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-/** Toàn bộ request/response của Quiz. JSON camelCase. */
+/** Toàn bộ request/response của Quiz v2. JSON camelCase. */
 public final class QuizDtos {
     private QuizDtos() {}
 
     // ---------- request (giảng viên) ----------
-    public record QuizOptionInput(String content, boolean correct) {}
+    public record QuizOptionInput(
+            String label,
+            String content,
+            boolean correct,
+            String imageUrl,
+            Integer imageWidth,
+            Integer imageHeight,
+            String pendingImage) {}
 
     public record QuizQuestionInput(
+            QuestionType type,
+            BigDecimal points,
             @NotBlank(message = "Nội dung câu hỏi không được để trống") String content,
             String explanation,
-            @NotNull(message = "Câu hỏi phải có đáp án") List<@Valid QuizOptionInput> options) {}
+            String imageUrl,
+            Integer imageWidth,
+            Integer imageHeight,
+            String pendingImage,
+            String correctAnswer,
+            List<@Valid QuizOptionInput> options) {}
 
     public record CreateQuizRequest(
             @NotBlank(message = "Tên đề không được để trống") @Size(max = 200, message = "Tên đề tối đa 200 ký tự") String title,
@@ -32,6 +46,9 @@ public final class QuizDtos {
             @Max(value = 600, message = "Thời gian làm bài tối đa 600 phút") Integer durationMinutes,
             LocalDateTime startTime,
             LocalDateTime endTime,
+            ScoringConfig scoringConfig,
+            String gradeLevel,
+            String subject,
             List<@Valid QuizQuestionInput> questions) {}
 
     /** Trường nào null thì giữ nguyên. */
@@ -41,23 +58,74 @@ public final class QuizDtos {
             @Min(value = 1, message = "Thời gian làm bài tối thiểu 1 phút")
             @Max(value = 600, message = "Thời gian làm bài tối đa 600 phút") Integer durationMinutes,
             LocalDateTime startTime,
-            LocalDateTime endTime) {}
+            LocalDateTime endTime,
+            ScoringConfig scoringConfig,
+            String gradeLevel,
+            String subject) {}
 
     public record ReplaceQuestionsRequest(@NotNull(message = "Thiếu danh sách câu hỏi") List<@Valid QuizQuestionInput> questions) {}
 
     // ---------- request (học viên) ----------
-    /** optionId = null nghĩa là bỏ chọn. */
-    public record AnswerRequest(@NotNull(message = "Thiếu questionId") Long questionId, Long optionId) {}
+    /**
+     * MCQ: optionId (null = bỏ chọn).
+     * TRUE_FALSE: optionId + boolValue (null = bỏ chọn ý).
+     * SHORT_ANSWER: answerText (null/blank = xóa).
+     */
+    public record AnswerRequest(
+            @NotNull(message = "Thiếu questionId") Long questionId,
+            Long optionId,
+            Boolean boolValue,
+            String answerText) {}
 
     // ---------- response chung ----------
-    public record QuizDto(Long id, Long courseId, String courseName, String title, String description,
-                          Integer durationMinutes, LocalDateTime startTime, LocalDateTime endTime,
-                          boolean published, long questionCount, LocalDateTime createdAt) {}
+    public record QuizDto(
+            Long id,
+            Long courseId,
+            String courseName,
+            String title,
+            String description,
+            Integer durationMinutes,
+            LocalDateTime startTime,
+            LocalDateTime endTime,
+            boolean published,
+            long questionCount,
+            ScoringConfig scoringConfig,
+            String gradeLevel,
+            String subject,
+            boolean template,
+            LocalDateTime createdAt) {}
+
+    // ---------- upload ảnh & import ----------
+    public record UploadedImageDto(String url, int width, int height) {}
+
+    public record QuizImportResponse(QuizDto quiz, List<String> warnings, List<String> missingImages) {}
+
+    public record BatchImagesUploadResponse(int matched, List<String> unmatchedUploaded, List<String> stillMissing) {}
 
     // ---------- giảng viên: xem trước (có đáp án đúng) ----------
-    public record OptionDto(Long id, String content, boolean correct) {}
+    public record OptionDto(
+            Long id,
+            String label,
+            String content,
+            boolean correct,
+            String imageUrl,
+            Integer imageWidth,
+            Integer imageHeight,
+            String pendingImage) {}
 
-    public record QuestionDto(Long id, int orderIndex, String content, String explanation, List<OptionDto> options) {}
+    public record QuestionDto(
+            Long id,
+            int orderIndex,
+            QuestionType type,
+            BigDecimal points,
+            String content,
+            String explanation,
+            String imageUrl,
+            Integer imageWidth,
+            Integer imageHeight,
+            String pendingImage,
+            String correctAnswer,
+            List<OptionDto> options) {}
 
     public record QuizDetailDto(QuizDto quiz, List<QuestionDto> questions) {}
 
@@ -67,9 +135,18 @@ public final class QuizDtos {
                                    int exitCount, boolean autoSubmitted, LocalDateTime startedAt,
                                    LocalDateTime submittedAt, Long durationSeconds) {}
 
+    public record OptionStatDto(Long optionId, String label, long answeredCount, long correctCount, Double correctRate) {}
+
     /** correctRate: % học viên đã nộp trả lời đúng câu này (bỏ trống tính là sai); null nếu chưa ai nộp. */
-    public record QuestionStatDto(Long questionId, int orderIndex, String content, long answeredCount,
-                                  long correctCount, Double correctRate) {}
+    public record QuestionStatDto(
+            Long questionId,
+            int orderIndex,
+            QuestionType type,
+            String content,
+            long answeredCount,
+            long correctCount,
+            Double correctRate,
+            List<OptionStatDto> optionStats) {}
 
     /** histogram: 10 phần tử, [0] = điểm [0,1), ..., [9] = điểm [9,10]. */
     public record QuizResultsDto(QuizDto quiz, int totalStudents, int submittedCount, int inProgressCount,
@@ -78,26 +155,73 @@ public final class QuizDtos {
                                  List<QuestionStatDto> questionStats) {}
 
     // ---------- học viên: làm bài ----------
-    public record PublicOptionDto(Long id, String content) {}
+    /** KHÔNG bao gồm correct để tránh lộ đáp án khi đang làm bài. */
+    public record PublicOptionDto(
+            Long id,
+            String label,
+            String content,
+            String imageUrl,
+            Integer imageWidth,
+            Integer imageHeight) {}
 
-    public record StudentQuestionDto(Long id, int orderIndex, String content, List<PublicOptionDto> options) {}
+    /** KHÔNG bao gồm correctAnswer hay explanation để tránh lộ đáp án khi đang làm bài. */
+    public record StudentQuestionDto(
+            Long id,
+            int orderIndex,
+            QuestionType type,
+            BigDecimal points,
+            String content,
+            String imageUrl,
+            Integer imageWidth,
+            Integer imageHeight,
+            List<PublicOptionDto> options) {}
+
+    public record SavedAnswerDto(Long selectedOptionId, Map<Long, Boolean> tfChoices, String answerText) {}
 
     /**
      * Trả về từ POST /api/quizzes/{id}/start.
-     * finished = false: đang làm → có questions, selected (questionId → optionId đã chọn), remainingSeconds, exitCount.
+     * finished = false: đang làm → có questions, answers (questionId → SavedAnswerDto), remainingSeconds, exitCount.
      * finished = true : bài đã được tự nộp (hết giờ / quá số lần thoát) → có score, correctCount, totalQuestions.
      */
-    public record QuizSessionDto(boolean finished, boolean autoSubmitted, Long attemptId, Long quizId, String title,
-                                 Integer durationMinutes, long remainingSeconds, int exitCount, int maxExits,
-                                 LocalDateTime endsAt, List<StudentQuestionDto> questions, Map<Long, Long> selected,
-                                 BigDecimal score, Integer correctCount, Integer totalQuestions) {}
+    public record QuizSessionDto(
+            boolean finished,
+            boolean autoSubmitted,
+            Long attemptId,
+            Long quizId,
+            String title,
+            Integer durationMinutes,
+            long remainingSeconds,
+            int exitCount,
+            int maxExits,
+            LocalDateTime endsAt,
+            List<StudentQuestionDto> questions,
+            Map<Long, SavedAnswerDto> answers,
+            BigDecimal score,
+            Integer correctCount,
+            Integer totalQuestions) {}
 
     public record QuizResultDto(Long attemptId, Long quizId, BigDecimal score, int correctCount, int totalQuestions,
                                 boolean autoSubmitted, LocalDateTime submittedAt) {}
 
     /** correct: true/false, null nếu bỏ trống. */
-    public record ReviewQuestionDto(Long id, int orderIndex, String content, String explanation,
-                                    List<OptionDto> options, Long selectedOptionId, Boolean correct) {}
+    public record ReviewQuestionDto(
+            Long id,
+            int orderIndex,
+            QuestionType type,
+            BigDecimal points,
+            String content,
+            String explanation,
+            String imageUrl,
+            Integer imageWidth,
+            Integer imageHeight,
+            String pendingImage,
+            String correctAnswer,
+            List<OptionDto> options,
+            Long selectedOptionId,
+            Map<Long, Boolean> tfChoices,
+            String answerText,
+            BigDecimal earnedPoints,
+            Boolean correct) {}
 
     public record QuizReviewDto(QuizResultDto summary, String title, int exitCount, List<ReviewQuestionDto> questions) {}
 }

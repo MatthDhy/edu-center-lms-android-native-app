@@ -6,6 +6,7 @@ import java.security.MessageDigest;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -43,15 +44,31 @@ public class BankWebhookController {
         Object type = body.get("transferType");
         if (type != null && !"in".equalsIgnoreCase(String.valueOf(type))) return Map.of("success", true);   // bỏ qua tiền ra
 
-        String txn = firstNonNull(body.get("id"), body.get("referenceCode"));
+        String txn = normalizeTxnId(body.get("id"), body.get("referenceCode"));
         String content = firstNonNull(body.get("content"), body.get("description"));
         BigDecimal amount = null;
         Object a = body.get("transferAmount") != null ? body.get("transferAmount") : body.get("amount");
         if (a != null) {
             try { amount = new BigDecimal(String.valueOf(a)); } catch (NumberFormatException ignored) { }
         }
-        String result = tuitionService.processBank(txn, content, amount);
-        return Map.of("success", true, "result", result);
+        try {
+            String result = tuitionService.processBank(txn, content, amount);
+            return Map.of("success", true, "result", result);
+        } catch (DataIntegrityViolationException ex) {
+            return Map.of("success", true, "result", "DUPLICATE");
+        }
+    }
+
+    private static String normalizeTxnId(Object id, Object referenceCode) {
+        if (id != null) {
+            String s = String.valueOf(id).trim();
+            if (!s.isEmpty() && !"null".equalsIgnoreCase(s)) return "SEPAY_" + s;
+        }
+        if (referenceCode != null) {
+            String ref = String.valueOf(referenceCode).trim();
+            if (!ref.isEmpty() && !"null".equalsIgnoreCase(ref)) return ref;
+        }
+        return null;
     }
 
     private static String firstNonNull(Object a, Object b) {

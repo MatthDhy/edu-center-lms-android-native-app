@@ -101,6 +101,8 @@ public interface LessonRepository extends JpaRepository<Lesson, Long> {
     @Query("SELECT COUNT(l) FROM Lesson l WHERE l.course.id = :courseId AND l.status <> :canceled")
     long countActiveByCourse(@Param("courseId") Long courseId, @Param("canceled") LessonStatus canceled);
 
+    long countByCourseId(Long courseId);
+
     @Query("SELECT COUNT(l) FROM Lesson l WHERE l.course.id = :courseId AND l.status <> :canceled AND l.endTime < :now")
     long countHeldByCourse(@Param("courseId") Long courseId, @Param("now") LocalDateTime now,
                            @Param("canceled") LessonStatus canceled);

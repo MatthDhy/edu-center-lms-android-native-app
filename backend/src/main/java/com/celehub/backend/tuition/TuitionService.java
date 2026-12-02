@@ -16,11 +16,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.celehub.backend.common.AppException;
+import com.celehub.backend.common.PageResponse;
 import com.celehub.backend.course.Course;
 import com.celehub.backend.course.CourseService;
 import com.celehub.backend.course.EnrollmentRepository;
@@ -42,6 +45,8 @@ public class TuitionService {
 
     private final TuitionBillRepository billRepository;
     private final TuitionPaymentRepository paymentRepository;
+    private final BankUnmatchedTransactionRepository unmatchedRepository;
+    private final UnmatchedLogService unmatchedLogService;
     private final UserRepository userRepository;
     private final EnrollmentRepository enrollmentRepository;
     private final CourseService courseService;
@@ -52,6 +57,7 @@ public class TuitionService {
     private final String accountName;
 
     public TuitionService(TuitionBillRepository billRepository, TuitionPaymentRepository paymentRepository,
+                          BankUnmatchedTransactionRepository unmatchedRepository, UnmatchedLogService unmatchedLogService,
                           UserRepository userRepository, EnrollmentRepository enrollmentRepository,
                           CourseService courseService, NotificationService notificationService,
                           @Value("${app.bank.id:MB}") String bankId,
@@ -60,6 +66,8 @@ public class TuitionService {
                           @Value("${app.bank.account-name:TRUNG TAM CELEHUB}") String accountName) {
         this.billRepository = billRepository;
         this.paymentRepository = paymentRepository;
+        this.unmatchedRepository = unmatchedRepository;
+        this.unmatchedLogService = unmatchedLogService;
         this.userRepository = userRepository;
         this.enrollmentRepository = enrollmentRepository;
         this.courseService = courseService;
@@ -135,15 +143,87 @@ public class TuitionService {
     @Transactional
     public String processBank(String txnId, String content, BigDecimal amount) {
         if (txnId != null && !txnId.isBlank() && paymentRepository.findByBankTxnId(txnId).isPresent()) return "DUPLICATE";
-        if (content == null || amount == null || amount.signum() <= 0) return "UNMATCHED";
+        if (content == null || content.isBlank() || amount == null || amount.signum() <= 0) {
+            unmatchedLogService.logUnmatched(txnId, amount, content, "INVALID_PAYLOAD");
+            return "UNMATCHED";
+        }
         Matcher m = TOKEN.matcher(content.toUpperCase());
+        TuitionBill alreadyPaidBill = null;
         while (m.find()) {
-            TuitionBill b = billRepository.findByTransferContentDetail(m.group()).orElse(null);
-            if (b == null || b.getStatus() == TuitionStatus.PAID) continue;
+            TuitionBill b = billRepository.findByTransferContentForUpdate(m.group()).orElse(null);
+            if (b == null) continue;
+            if (b.getStatus() == TuitionStatus.PAID) {
+                if (alreadyPaidBill == null) alreadyPaidBill = b;
+                continue;
+            }
             pay(b, amount, PaymentMethod.VIETQR, txnId, null);
             return "MATCHED";
         }
+        if (alreadyPaidBill != null) {
+            unmatchedLogService.logUnmatched(txnId, amount, content, "ALREADY_PAID:" + alreadyPaidBill.getId());
+        } else {
+            unmatchedLogService.logUnmatched(txnId, amount, content, "NO_MATCHING_BILL");
+        }
         return "UNMATCHED";
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<UnmatchedTxnDto> listUnmatched(String status, int page, int size) {
+        PageRequest pr = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100));
+        Page<BankUnmatchedTransaction> result;
+        if (status == null || status.isBlank()) {
+            result = unmatchedRepository.findAllWithDetails(pr);
+        } else {
+            UnmatchedStatus parsed;
+            try {
+                parsed = UnmatchedStatus.valueOf(status.trim().toUpperCase());
+            } catch (IllegalArgumentException ex) {
+                throw new AppException(HttpStatus.BAD_REQUEST, "Trạng thái đối soát không hợp lệ");
+            }
+            result = unmatchedRepository.findByStatusWithDetails(parsed, pr);
+        }
+        return PageResponse.from(result, UnmatchedTxnDto::from);
+    }
+
+    @Transactional
+    public UnmatchedTxnDto resolveUnmatched(AuthUser admin, Long id, ResolveUnmatchedRequest req) {
+        BankUnmatchedTransaction txn = unmatchedRepository.findById(id)
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "Không tìm thấy giao dịch cần đối soát"));
+        if (txn.getStatus() != UnmatchedStatus.PENDING) {
+            throw new AppException(HttpStatus.CONFLICT, "Giao dịch này đã được xử lý trước đó");
+        }
+        if (txn.getAmount() == null || txn.getAmount().signum() <= 0) {
+            throw new AppException(HttpStatus.BAD_REQUEST, "Giao dịch không có số tiền hợp lệ để đối soát");
+        }
+        TuitionBill b = billRepository.findByIdForUpdate(req.billId())
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "Không tìm thấy khoản học phí"));
+        if (b.getStatus() == TuitionStatus.PAID) {
+            throw new AppException(HttpStatus.CONFLICT, "Khoản học phí này đã thanh toán");
+        }
+        if (txn.getBankTxnId() != null && !txn.getBankTxnId().isBlank()
+                && paymentRepository.findByBankTxnId(txn.getBankTxnId()).isPresent()) {
+            throw new AppException(HttpStatus.CONFLICT, "Mã giao dịch ngân hàng này đã được ghi nhận thanh toán");
+        }
+        User adminUser = userRepository.findById(admin.id())
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "Không tìm thấy quản trị viên"));
+        pay(b, txn.getAmount(), PaymentMethod.VIETQR, txn.getBankTxnId(), adminUser);
+        txn.resolve(b, adminUser, blankToNull(req.note()));
+        unmatchedRepository.save(txn);
+        return UnmatchedTxnDto.from(txn);
+    }
+
+    @Transactional
+    public UnmatchedTxnDto ignoreUnmatched(AuthUser admin, Long id, IgnoreUnmatchedRequest req) {
+        BankUnmatchedTransaction txn = unmatchedRepository.findById(id)
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "Không tìm thấy giao dịch cần đối soát"));
+        if (txn.getStatus() != UnmatchedStatus.PENDING) {
+            throw new AppException(HttpStatus.CONFLICT, "Giao dịch này đã được xử lý trước đó");
+        }
+        User adminUser = userRepository.findById(admin.id())
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "Không tìm thấy quản trị viên"));
+        txn.ignore(adminUser, req == null ? null : blankToNull(req.note()));
+        unmatchedRepository.save(txn);
+        return UnmatchedTxnDto.from(txn);
     }
 
     private TuitionPayment pay(TuitionBill b, BigDecimal amount, PaymentMethod method, String txnId, User confirmedBy) {
@@ -151,9 +231,24 @@ public class TuitionService {
         BigDecimal total = paymentRepository.sumByBill(b.getId());
         if (total.compareTo(b.getAmount()) >= 0) {
             b.markPaid();
-            notificationService.create(b.getStudent().getId(), "Đã nhận học phí",
-                    b.getTitle() + " - " + b.getCourse().getCourseName() + ": " + money(b.getAmount().longValue()),
-                    b.getCourse().getId(), REF, b.getId());
+            if (total.compareTo(b.getAmount()) > 0) {
+                BigDecimal overpaid = total.subtract(b.getAmount());
+                notificationService.create(b.getStudent().getId(), "Đã nhận học phí (chuyển thừa)",
+                        b.getTitle() + " - " + b.getCourse().getCourseName() + ": đã nhận " + money(total.longValue())
+                                + " (chuyển thừa " + money(overpaid.longValue()) + ", liên hệ trung tâm để đối soát)",
+                        b.getCourse().getId(), REF, b.getId());
+                List<Long> adminIds = userRepository.findIdsByRolesAndStatus(List.of(Role.ADMIN), UserStatus.ACTIVE);
+                if (!adminIds.isEmpty()) {
+                    notificationService.createForUsers(adminIds, "Học viên chuyển thừa học phí",
+                            b.getStudent().getFullName() + " (" + b.getCourse().getCourseName() + " - " + b.getTitle()
+                                    + ") chuyển thừa " + money(overpaid.longValue()) + ". Cần đối soát.",
+                            b.getCourse().getId(), REF, b.getId());
+                }
+            } else {
+                notificationService.create(b.getStudent().getId(), "Đã nhận học phí",
+                        b.getTitle() + " - " + b.getCourse().getCourseName() + ": " + money(b.getAmount().longValue()),
+                        b.getCourse().getId(), REF, b.getId());
+            }
         } else {
             notificationService.create(b.getStudent().getId(), "Đã nhận một phần học phí",
                     b.getTitle() + ": nhận " + money(amount.longValue()) + ", còn thiếu "
@@ -235,5 +330,11 @@ public class TuitionService {
 
     public static String money(long v) {
         return String.format("%,d", v).replace(',', '.') + " đ";
+    }
+
+    private static String blankToNull(String s) {
+        if (s == null) return null;
+        String t = s.trim();
+        return t.isEmpty() ? null : t;
     }
 }
