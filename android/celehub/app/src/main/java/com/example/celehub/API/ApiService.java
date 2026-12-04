@@ -27,10 +27,12 @@ import com.example.celehub.Model.ForceChangePasswordRequest;
 import com.example.celehub.Model.ChangePasswordRequest;
 import com.example.celehub.Model.MaterialItem;
 import com.example.celehub.Model.NotificationPage;
+import com.example.celehub.Model.ReceiptResponse;
 import com.example.celehub.Model.RegisterDeviceRequest;
 import com.example.celehub.Model.StudentItem;
 import com.example.celehub.Model.SubmissionItem;
 import com.example.celehub.Model.SubmissionsOverview;
+import com.example.celehub.Model.TuitionBillItem;
 import com.example.celehub.Model.UpdateAssignmentBody;
 import com.example.celehub.Model.UserDto;
 import com.example.celehub.Model.ForgotPasswordRequest;
@@ -38,6 +40,7 @@ import com.example.celehub.Model.VerifyOtpRequest;
 import com.example.celehub.Model.VerifyOtpResponse;
 import com.example.celehub.Model.ResetPasswordRequest;
 import com.example.celehub.Model.UpdateProfileRequest;
+import com.example.celehub.Model.VietQrResponse;
 
 import java.util.List;
 import java.util.Map;
@@ -172,4 +175,13 @@ public interface ApiService {
     /** Hủy đăng ký khi đăng xuất, để máy dùng chung không nhận thông báo của người cũ. */
     @DELETE("api/devices")
     Call<ApiResponse<Void>> unregisterDevice(@Query("token") String token);
+    // === TUITION ===
+    @GET("api/tuition/bills")
+    Call<ApiResponse<List<TuitionBillItem>>> getTuitionBills();
+
+    @GET("api/tuition/bills/{id}/vietqr")
+    Call<ApiResponse<VietQrResponse>> getVietQr(@Path("id") long billId);
+
+    @GET("api/tuition/receipts/{paymentId}")
+    Call<ApiResponse<ReceiptResponse>> getReceipt(@Path("paymentId") long paymentId);
 }

@@ -131,4 +131,19 @@ public final class HomeFormat {
     public static String studentCode(Long id) {
         return id == null ? "" : String.format(Locale.US, "HV%04d", id);
     }
+    /** 1250000 -> "1.250.000 ₫" */
+    public static String money(long v) {
+        return java.text.NumberFormat.getInstance(new Locale("vi", "VN")).format(v) + " ₫";
+    }
+
+    /** "2026-11-20" -> "20/11/2026" (backend trả LocalDate không có giờ) */
+    public static String dateOnly(String iso) {
+        if (iso == null || iso.length() < 10) return "";
+        return iso.substring(8, 10) + "/" + iso.substring(5, 7) + "/" + iso.substring(0, 4);
+    }
+    /** "2026-10-10T09:24:00" -> "Tháng 10/2026" */
+    public static String monthLabel(String iso) {
+        if (iso == null || iso.length() < 7) return "";
+        return "Tháng " + iso.substring(5, 7) + "/" + iso.substring(0, 4);
+    }
 }

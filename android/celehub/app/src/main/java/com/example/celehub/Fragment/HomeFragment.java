@@ -300,7 +300,11 @@ public class HomeFragment extends Fragment {
         root.findViewById(R.id.btnNotification).setOnClickListener(v -> openChild(new NotificationFragment()));
 
         bindToast(root, R.id.tileAttendance, "Điểm danh");
-        bindToast(root, R.id.tileTuition, isTeacher ? "Lương" : "Học phí");
+        if (isTeacher) {
+            bindToast(root, R.id.tileTuition, "Lương");   // làm ở bước Lương GV
+        } else {
+            root.findViewById(R.id.tileTuition).setOnClickListener(v -> openChild(new TuitionFragment()));
+        }
         bindToast(root, R.id.tileQuiz, "Quiz");
         bindToast(root, R.id.tileGrades, "Hồ sơ & Bảng điểm");
         root.findViewById(R.id.tileSchedule).setOnClickListener(v -> openChild(new ScheduleFragment()));
