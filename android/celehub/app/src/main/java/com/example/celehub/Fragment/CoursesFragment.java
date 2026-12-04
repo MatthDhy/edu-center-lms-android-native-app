@@ -33,6 +33,8 @@ import com.example.celehub.Data.SessionManager;
 import com.example.celehub.Model.ApiResponse;
 import com.example.celehub.Model.CourseItem;
 import com.example.celehub.Model.HomeTeacherResponse;
+import com.example.celehub.Model.UnreadCountResponse;
+import com.example.celehub.Util.NotificationBadge;
 import com.example.celehub.R;
 
 /** Tab Khóa học, dùng chung cho học viên và giảng viên (giảng viên có thêm 3 ô thống kê). */
@@ -49,6 +51,7 @@ public class CoursesFragment extends Fragment {
 
     private CourseAdapter adapter;
     private TextView[] tabViews;
+    private Call<ApiResponse<UnreadCountResponse>> badgeCall;
 
     @Nullable
     @Override
@@ -66,8 +69,8 @@ public class CoursesFragment extends Fragment {
         text(view, R.id.tvListTitle).setText(isTeacher ? "Lớp của tôi" : "Khóa học của bạn");
         view.findViewById(R.id.llStats).setVisibility(isTeacher ? View.VISIBLE : View.GONE);
 
-        view.findViewById(R.id.btnNotification).setOnClickListener(v ->
-                Toast.makeText(requireContext(), "Thông báo", Toast.LENGTH_SHORT).show());
+        NotificationBadge.bindBell(this, view);
+        badgeCall = NotificationBadge.refreshBadge(this, view.findViewById(R.id.tvBadge));
 
         // Danh sách
         adapter = new CourseAdapter(course -> {
@@ -216,6 +219,15 @@ public class CoursesFragment extends Fragment {
         }
         text(view, R.id.tvStatClasses).setText(String.valueOf(classes));
         text(view, R.id.tvStatStudents).setText(String.valueOf(students));
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (badgeCall != null) {
+            badgeCall.cancel();
+            badgeCall = null;
+        }
+        super.onDestroyView();
     }
 
     private void showEmpty(String message) {

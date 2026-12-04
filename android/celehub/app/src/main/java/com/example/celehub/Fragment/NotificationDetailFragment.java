@@ -11,6 +11,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
 
 import com.example.celehub.Data.SessionManager;
 import com.example.celehub.Model.NotificationItem;
@@ -18,10 +19,11 @@ import com.example.celehub.R;
 import com.example.celehub.Util.ChildHeader;
 import com.example.celehub.Util.HomeFormat;
 import com.example.celehub.Util.ImageDisplay;
+import com.example.celehub.Util.NotificationRouter;
 
 /**
  * Chi tiết một thông báo: tiêu đề, thời gian, loại, ảnh (nếu có), nội dung đầy đủ.
- * Thông báo về bài tập có thêm nút nhảy tới bài đó.
+ * Nút mở đối tượng liên quan ủy quyền cho {@link NotificationRouter}.
  */
 public class NotificationDetailFragment extends Fragment {
 
@@ -91,9 +93,12 @@ public class NotificationDetailFragment extends Fragment {
             img.setMaxHeight(maxH);
             ImageDisplay.bindFit(img, imageUrl, naturalW, naturalH, containerWidthPx, maxH);
 
-            View.OnClickListener openViewer = v ->
-                    ImageViewerDialogFragment.newInstance(imageUrl)
-                            .show(getParentFragmentManager(), "image_viewer");
+            View.OnClickListener openViewer = v -> {
+                FragmentManager fm = getParentFragmentManager();
+                if (!fm.isStateSaved()) {
+                    ImageViewerDialogFragment.newInstance(imageUrl).show(fm, "image_viewer");
+                }
+            };
             img.setOnClickListener(openViewer);
             zoomHint.setOnClickListener(openViewer);
         }
@@ -102,21 +107,12 @@ public class NotificationDetailFragment extends Fragment {
         return view;
     }
 
-    /** Hiện nút đi tới màn liên quan. Hiện mới hỗ trợ bài tập (các loại khác chưa có màn tương ứng). */
     private void bindRelatedButton(View view, @Nullable String refType, long refId) {
-        if (!"ASSIGNMENT".equals(refType) || refId <= 0) return;
+        SessionManager session = SessionManager.get(requireContext());
+        if (!NotificationRouter.canOpenRelated(refType, refId, session.isTeacher())) return;
 
         view.findViewById(R.id.bottomBar).setVisibility(View.VISIBLE);
-        view.findViewById(R.id.btnOpenRelated).setOnClickListener(v -> {
-            boolean teacher = "TEACHER".equals(SessionManager.get(requireContext()).getRole());
-            Fragment target = teacher
-                    ? TeacherAssignmentDetailFragment.newInstance(refId)
-                    : AssignmentDetailFragment.newInstance(refId);
-            getParentFragmentManager()
-                    .beginTransaction()
-                    .replace(R.id.fragmentContainer, target)
-                    .addToBackStack(null)
-                    .commit();
-        });
+        view.findViewById(R.id.btnOpenRelated).setOnClickListener(v ->
+                NotificationRouter.route(requireActivity(), session, refType, refId, null));
     }
 }

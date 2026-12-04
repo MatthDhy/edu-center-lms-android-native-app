@@ -18,6 +18,7 @@ import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
 
 import com.example.celehub.API.ApiClient;
 import com.example.celehub.Activity.LoginActivity;
@@ -26,7 +27,11 @@ import com.example.celehub.Model.ApiResponse;
 import com.example.celehub.Model.UserDto;
 import com.example.celehub.R;
 import com.example.celehub.Service.CeLeHubMessagingService;
+import com.example.celehub.Util.ImageDisplay;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -34,7 +39,9 @@ import retrofit2.Response;
 
 public class ProfileFragment extends Fragment {
 
+    private final List<Call<?>> activeCalls = new ArrayList<>();
     private SessionManager session;
+    private ImageView ivAvatar;
     private TextView tvInitials, tvName, tvMeta, tvEmail, tvPhone;
 
     @Nullable
@@ -45,6 +52,7 @@ public class ProfileFragment extends Fragment {
         View view = inflater.inflate(R.layout.fragment_profile, container, false);
         session = SessionManager.get(requireContext());
 
+        ivAvatar = view.findViewById(R.id.ivProfileAvatar);
         tvInitials = view.findViewById(R.id.tvProfileInitials);
         tvName = view.findViewById(R.id.tvProfileName);
         tvMeta = view.findViewById(R.id.tvProfileMeta);
@@ -59,10 +67,25 @@ public class ProfileFragment extends Fragment {
 
         // 1) Hiện ngay dữ liệu đã lưu lúc đăng nhập (không phải chờ mạng)
         bindUser();
-        // 2) Rồi hỏi server lấy dữ liệu mới nhất (ví dụ admin vừa đổi số điện thoại)
+        // 2) Rồi hỏi server lấy dữ liệu mới nhất (ví dụ admin vừa đổi số điện thoại hoặc avatar)
         refreshFromServer();
 
         return view;
+    }
+
+    @Override
+    public void onDestroyView() {
+        for (Call<?> c : activeCalls) {
+            c.cancel();
+        }
+        activeCalls.clear();
+        ivAvatar = null;
+        tvInitials = null;
+        tvName = null;
+        tvMeta = null;
+        tvEmail = null;
+        tvPhone = null;
+        super.onDestroyView();
     }
 
     // ------------------------------------------------------------------
@@ -71,7 +94,9 @@ public class ProfileFragment extends Fragment {
 
     /** Đổ dữ liệu trong SessionManager lên khối tím. */
     private void bindUser() {
+        if (tvInitials == null) return;
         tvInitials.setText(session.getInitials());
+        ImageDisplay.bindAvatar(ivAvatar, tvInitials, session.getAvatarUrl());
         tvName.setText(session.getFullName());
         tvMeta.setText(session.getDisplayCode() + " • " + session.getRoleLabel());
         tvEmail.setText(session.getEmail());
@@ -82,27 +107,29 @@ public class ProfileFragment extends Fragment {
 
     /** Gọi GET /api/users/me để làm mới thông tin. Lỗi mạng thì giữ nguyên dữ liệu cũ. */
     private void refreshFromServer() {
-        ApiClient.get(requireContext()).getMe().enqueue(new Callback<ApiResponse<UserDto>>() {
+        Call<ApiResponse<UserDto>> call = ApiClient.get(requireContext()).getMe();
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<UserDto>>() {
             @Override
-            public void onResponse(Call<ApiResponse<UserDto>> call,
+            public void onResponse(Call<ApiResponse<UserDto>> c,
                                    Response<ApiResponse<UserDto>> response) {
-                if (!isAdded()) return;
+                activeCalls.remove(c);
+                if (c.isCanceled() || !isAdded() || getView() == null) return;
                 if (response.isSuccessful() && response.body() != null
                         && response.body().getData() != null) {
                     session.saveUser(response.body().getData());
                     bindUser();
                 }
-                // 401 đã được AuthInterceptor xử lý (tự đưa về Login), các lỗi khác bỏ qua
             }
 
             @Override
-            public void onFailure(Call<ApiResponse<UserDto>> call, Throwable t) {
-                // Mất mạng: vẫn hiện dữ liệu đã lưu
+            public void onFailure(Call<ApiResponse<UserDto>> c, Throwable t) {
+                activeCalls.remove(c);
             }
         });
     }
 
-    /** "0987654321" -> "0987 654 321" (đúng như Figma). Số khác độ dài thì giữ nguyên. */
+    /** "0987654321" -> "0987 654 321". Số khác độ dài thì giữ nguyên. */
     private static String formatPhone(String phone) {
         if (phone.length() == 10) {
             return phone.substring(0, 4) + " " + phone.substring(4, 7) + " " + phone.substring(7);
@@ -128,7 +155,7 @@ public class ProfileFragment extends Fragment {
         addRow(group, R.drawable.ic_language, "Ngôn ngữ", "Tiếng Việt", true,
                 () -> toast("Ngôn ngữ"));
         addRow(group, R.drawable.ic_nav_notifications, "Thông báo", null, true,
-                () -> toast("Thông báo"));
+                () -> openChild(new NotificationFragment()));
         addSwitchRow(group, R.drawable.ic_security, "Xác thực sinh trắc học", true);
     }
 
@@ -181,8 +208,9 @@ public class ProfileFragment extends Fragment {
 
     /** Mở màn con trong vùng nội dung của MainActivity (thanh dưới vẫn còn). */
     private void openChild(Fragment fragment) {
-        getParentFragmentManager()
-                .beginTransaction()
+        FragmentManager fm = getParentFragmentManager();
+        if (fm.isStateSaved()) return;
+        fm.beginTransaction()
                 .replace(R.id.fragmentContainer, fragment)
                 .addToBackStack(null)
                 .commit();
@@ -192,14 +220,12 @@ public class ProfileFragment extends Fragment {
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle("Đăng xuất")
                 .setMessage("Bạn có chắc chắn muốn đăng xuất không?")
-                .setNegativeButton("Hủy", null)
+                .setNegativeButton(R.string.common_cancel, null)
                 .setPositiveButton("Đăng xuất", (dialog, which) -> logout())
                 .show();
     }
 
     private void logout() {
-        // Thứ tự: hủy đăng ký máy (cần token) → báo server đăng xuất → xóa token ở máy.
-        // Dù thành công hay lỗi mạng đều đăng xuất ở máy.
         Context app = requireContext().getApplicationContext();
         CeLeHubMessagingService.unregisterCurrentToken(app, () ->
                 ApiClient.get(app).logout().enqueue(new Callback<ApiResponse<Void>>() {
@@ -218,7 +244,6 @@ public class ProfileFragment extends Fragment {
     private static void finishLogout(Context app) {
         SessionManager.get(app).clear();
         Intent intent = new Intent(app, LoginActivity.class);
-        // Xóa toàn bộ các màn trước đó, để bấm Back không quay lại được vào app
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         app.startActivity(intent);
     }

@@ -23,6 +23,7 @@ import com.example.celehub.R;
 import com.example.celehub.Util.ChildHeader;
 import com.example.celehub.Util.FileUtils;
 import com.example.celehub.Util.HomeFormat;
+import com.example.celehub.Util.NotificationRouter;
 import com.example.celehub.Util.StatusChip;
 
 /** Học viên xem chi tiết bài tập. Từ đây bấm nút dưới cùng để sang màn nộp bài. */
@@ -31,6 +32,7 @@ public class AssignmentDetailFragment extends Fragment {
     private static final String ARG_ID = "assignment_id";
 
     private long assignmentId;
+    private Call<ApiResponse<AssignmentItem>> loadCall;
 
     public static AssignmentDetailFragment newInstance(long assignmentId) {
         AssignmentDetailFragment f = new AssignmentDetailFragment();
@@ -52,28 +54,43 @@ public class AssignmentDetailFragment extends Fragment {
         return view;
     }
 
-    private void load() {
-        ApiClient.get(requireContext()).getAssignment(assignmentId)
-                .enqueue(new Callback<ApiResponse<AssignmentItem>>() {
-                    @Override
-                    public void onResponse(Call<ApiResponse<AssignmentItem>> call,
-                                           Response<ApiResponse<AssignmentItem>> res) {
-                        if (!isAdded() || getView() == null) return;
-                        if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
-                            bind(res.body().getData());
-                        } else {
-                            Toast.makeText(requireContext(),
-                                    ApiErrors.messageOf(res, "Không tải được bài tập"),
-                                    Toast.LENGTH_SHORT).show();
-                        }
-                    }
+    @Override
+    public void onDestroyView() {
+        if (loadCall != null) {
+            loadCall.cancel();
+            loadCall = null;
+        }
+        super.onDestroyView();
+    }
 
-                    @Override
-                    public void onFailure(Call<ApiResponse<AssignmentItem>> call, Throwable t) {
-                        if (!isAdded() || getView() == null) return;
-                        Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
+    private void load() {
+        if (loadCall != null) loadCall.cancel();
+        loadCall = ApiClient.get(requireContext()).getAssignment(assignmentId);
+        loadCall.enqueue(new Callback<ApiResponse<AssignmentItem>>() {
+            @Override
+            public void onResponse(Call<ApiResponse<AssignmentItem>> call,
+                                   Response<ApiResponse<AssignmentItem>> res) {
+                if (call.isCanceled() || !isAdded() || getView() == null) return;
+                if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
+                    bind(res.body().getData());
+                } else if (NotificationRouter.isNotFound(res)) {
+                    Toast.makeText(requireContext(), NotificationRouter.NOT_FOUND_MESSAGE, Toast.LENGTH_LONG).show();
+                    if (!getParentFragmentManager().isStateSaved()) {
+                        getParentFragmentManager().popBackStack();
                     }
-                });
+                } else {
+                    Toast.makeText(requireContext(),
+                            ApiErrors.messageOf(res, "Không tải được bài tập"),
+                            Toast.LENGTH_SHORT).show();
+                }
+            }
+
+            @Override
+            public void onFailure(Call<ApiResponse<AssignmentItem>> call, Throwable t) {
+                if (call.isCanceled() || !isAdded() || getView() == null) return;
+                Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void bind(AssignmentItem a) {
@@ -85,10 +102,8 @@ public class AssignmentDetailFragment extends Fragment {
         text(v, R.id.tvCourse).setText(a.getCourseName());
         text(v, R.id.tvDeadline).setText("Hạn nộp: " + HomeFormat.dateTime(a.getDeadline()));
 
-        TextView teacher = text(v, R.id.tvTeacher);
-        boolean hasTeacher = a.getTeacherName() != null && !a.getTeacherName().isEmpty();
-        teacher.setVisibility(hasTeacher ? View.VISIBLE : View.GONE);
-        if (hasTeacher) teacher.setText("Giáo viên giao bài: " + a.getTeacherName());
+        // Backend AssignmentDto không trả teacherName (dùng chung cho mọi role)
+        text(v, R.id.tvTeacher).setVisibility(View.GONE);
 
         // Mô tả
         boolean hasDesc = a.getDescription() != null && !a.getDescription().trim().isEmpty();
@@ -120,11 +135,14 @@ public class AssignmentDetailFragment extends Fragment {
         button.setText(a.isGraded() ? "Xem bài đã chấm"
                 : a.isSubmitted() ? "Sửa bài nộp" : "Nộp bài");
         v.findViewById(R.id.bottomBar).setVisibility(View.VISIBLE);
-        button.setOnClickListener(x -> getParentFragmentManager()
-                .beginTransaction()
-                .replace(R.id.fragmentContainer, AssignmentSubmitFragment.newInstance(assignmentId, false))
-                .addToBackStack(null)
-                .commit());
+        button.setOnClickListener(x -> {
+            if (getParentFragmentManager().isStateSaved()) return;
+            getParentFragmentManager()
+                    .beginTransaction()
+                    .replace(R.id.fragmentContainer, AssignmentSubmitFragment.newInstance(assignmentId, false))
+                    .addToBackStack(null)
+                    .commit();
+        });
     }
 
     private TextView text(View root, int id) {

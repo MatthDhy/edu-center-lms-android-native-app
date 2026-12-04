@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Cấu hình cho phép cleartext HTTP khi phát triển / chạy thử cục bộ -->
+<!-- Chặn cleartext mặc định, chỉ cho phép HTTP tới IP VPS của hệ thống -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="false" />
     <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="true">10.0.2.2</domain>
-        <domain includeSubdomains="true">127.0.0.1</domain>
-        <domain includeSubdomains="true">localhost</domain>
+        <domain includeSubdomains="false">129.221.134.7</domain>
     </domain-config>
 </network-security-config>

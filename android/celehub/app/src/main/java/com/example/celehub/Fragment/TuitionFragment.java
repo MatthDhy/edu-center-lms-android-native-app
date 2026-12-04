@@ -38,6 +38,7 @@ public class TuitionFragment extends Fragment {
 
     private final List<TuitionBillItem> all = new ArrayList<>();
     private int tab = TAB_DUE;
+    private boolean isLoading;
     private TextView[] tabViews;
     private Call<ApiResponse<List<TuitionBillItem>>> loading;
 
@@ -56,21 +57,26 @@ public class TuitionFragment extends Fragment {
             tabViews[i].setOnClickListener(v -> {
                 tab = index;
                 styleTabs();
-                render();
+                if (!isLoading) render();
             });
         }
         styleTabs();
 
         view.findViewById(R.id.btnRetry).setOnClickListener(v -> load());
-        load();
         return view;
     }
 
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        load();
+    }
 
     @Override
     public void onDestroyView() {
         if (loading != null) loading.cancel();
         loading = null;
+        isLoading = false;
         tabViews = null;
         super.onDestroyView();
     }
@@ -81,7 +87,12 @@ public class TuitionFragment extends Fragment {
         View v = getView();
         if (v == null) return;
         if (loading != null) loading.cancel();
+        isLoading = true;
         v.findViewById(R.id.progressLoading).setVisibility(View.VISIBLE);
+        v.findViewById(R.id.cardSummary).setVisibility(View.GONE);
+        v.findViewById(R.id.tvSectionTitle).setVisibility(View.GONE);
+        v.findViewById(R.id.tvHistoryHint).setVisibility(View.GONE);
+        ((LinearLayout) v.findViewById(R.id.llList)).removeAllViews();
         v.findViewById(R.id.btnRetry).setVisibility(View.GONE);
         v.findViewById(R.id.tvEmpty).setVisibility(View.GONE);
 
@@ -90,6 +101,7 @@ public class TuitionFragment extends Fragment {
             @Override
             public void onResponse(Call<ApiResponse<List<TuitionBillItem>>> call,
                                    Response<ApiResponse<List<TuitionBillItem>>> res) {
+                isLoading = false;
                 View view = getView();
                 if (call.isCanceled() || !isAdded() || view == null) return;
                 view.findViewById(R.id.progressLoading).setVisibility(View.GONE);
@@ -99,17 +111,16 @@ public class TuitionFragment extends Fragment {
                     render();
                 } else {
                     showError(ApiErrors.messageOf(res, "Không tải được học phí"));
-                    
                 }
             }
 
             @Override
             public void onFailure(Call<ApiResponse<List<TuitionBillItem>>> call, Throwable t) {
+                isLoading = false;
                 View view = getView();
                 if (call.isCanceled() || !isAdded() || view == null) return;
                 view.findViewById(R.id.progressLoading).setVisibility(View.GONE);
                 showError(ApiErrors.NETWORK_ERROR);
-                
             }
         });
     }
@@ -225,7 +236,7 @@ public class TuitionFragment extends Fragment {
 
     private View historyRow(LayoutInflater inflater, ViewGroup parent, TuitionBillItem b) {
         View row = inflater.inflate(R.layout.item_tuition_history, parent, false);
-        int idx = b.getCourseId() == null ? 0 : (int) (b.getCourseId() % HISTORY_TINTS.length);
+        int idx = b.getCourseId() == null ? 0 : Math.floorMod(b.getCourseId().intValue(), HISTORY_TINTS.length);
         ((MaterialCardView) row).setCardBackgroundColor(HISTORY_TINTS[idx]);
 
         text(row, R.id.tvHisTitle).setText(b.getCourseName());
@@ -242,6 +253,12 @@ public class TuitionFragment extends Fragment {
     private void showError(String message) {
         View v = getView();
         if (v == null) return;
+        if (all.isEmpty()) {
+            v.findViewById(R.id.cardSummary).setVisibility(View.GONE);
+            v.findViewById(R.id.tvSectionTitle).setVisibility(View.GONE);
+            v.findViewById(R.id.tvHistoryHint).setVisibility(View.GONE);
+            ((LinearLayout) v.findViewById(R.id.llList)).removeAllViews();
+        }
         TextView empty = text(v, R.id.tvEmpty);
         empty.setText(message);
         empty.setVisibility(View.VISIBLE);
@@ -249,6 +266,7 @@ public class TuitionFragment extends Fragment {
     }
 
     private void openChild(Fragment fragment) {
+        if (!isAdded() || getParentFragmentManager().isStateSaved()) return;
         getParentFragmentManager()
                 .beginTransaction()
                 .replace(R.id.fragmentContainer, fragment)

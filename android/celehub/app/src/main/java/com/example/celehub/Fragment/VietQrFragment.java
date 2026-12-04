@@ -30,10 +30,10 @@ import com.bumptech.glide.request.target.CustomTarget;
 import com.bumptech.glide.request.transition.Transition;
 
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -63,7 +63,8 @@ public class VietQrFragment extends Fragment {
     private static final String BANK_PACKAGE = "com.mbmobile";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final List<Call<?>> calls = new ArrayList<>();
+    private Call<ApiResponse<VietQrResponse>> qrCall;
+    private Call<ApiResponse<List<TuitionBillItem>>> pollCall;
     private long billId;
     private VietQrResponse qr;
     private boolean paidDetected;
@@ -108,17 +109,23 @@ public class VietQrFragment extends Fragment {
     @Override
     public void onDestroyView() {
         handler.removeCallbacksAndMessages(null);
-        for (Call<?> c : calls) c.cancel();
-        calls.clear();
+        if (qrCall != null) {
+            qrCall.cancel();
+            qrCall = null;
+        }
+        if (pollCall != null) {
+            pollCall.cancel();
+            pollCall = null;
+        }
         super.onDestroyView();
     }
 
     // ===================== Tải mã QR =====================
 
     private void loadQr() {
-        Call<ApiResponse<VietQrResponse>> call = ApiClient.get(requireContext()).getVietQr(billId);
-        calls.add(call);
-        call.enqueue(new Callback<ApiResponse<VietQrResponse>>() {
+        if (qrCall != null) qrCall.cancel();
+        qrCall = ApiClient.get(requireContext()).getVietQr(billId);
+        qrCall.enqueue(new Callback<ApiResponse<VietQrResponse>>() {
             @Override
             public void onResponse(Call<ApiResponse<VietQrResponse>> c,
                                    Response<ApiResponse<VietQrResponse>> res) {
@@ -198,8 +205,15 @@ public class VietQrFragment extends Fragment {
             @Override
             public void onResourceReady(@NonNull Bitmap bmp, @Nullable Transition<? super Bitmap> t) {
                 if (!isAdded()) return;
-                toast(MediaSaver.saveImage(requireContext(), bmp, "CeLeHub_QR_" + billId)
-                        ? "Đã lưu mã QR vào Thư viện" : "Không lưu được ảnh QR");
+                final android.content.Context appCtx = requireContext().getApplicationContext();
+                final String fileName = "CeLeHub_QR_" + billId;
+                new Thread(() -> {
+                    boolean saved = MediaSaver.saveImage(appCtx, bmp, fileName);
+                    handler.post(() -> {
+                        if (!isAdded()) return;
+                        toast(saved ? "Đã lưu mã QR vào Thư viện" : "Không lưu được ảnh QR");
+                    });
+                }).start();
             }
 
             @Override
@@ -217,8 +231,10 @@ public class VietQrFragment extends Fragment {
         if (v == null) return;
 
         TextView waiting = text(v, R.id.tvQrWaiting);
+        SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.US);
+        hm.setTimeZone(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
         waiting.setText("Đang chờ xác nhận • Đã mở app ngân hàng lúc "
-                + new SimpleDateFormat("HH:mm", Locale.US).format(new Date())
+                + hm.format(new Date())
                 + ". Màn hình sẽ tự cập nhật khi nhận được tiền.");
         waiting.setVisibility(View.VISIBLE);
         ((TextView) v.findViewById(R.id.btnOpenBank)).setText("Đang xác nhận");
@@ -240,9 +256,9 @@ public class VietQrFragment extends Fragment {
 
     private void pollOnce() {
         if (paidDetected || !isAdded()) return;
-        Call<ApiResponse<List<TuitionBillItem>>> call = ApiClient.get(requireContext()).getTuitionBills();
-        calls.add(call);
-        call.enqueue(new Callback<ApiResponse<List<TuitionBillItem>>>() {
+        if (pollCall != null) pollCall.cancel();
+        pollCall = ApiClient.get(requireContext()).getTuitionBills();
+        pollCall.enqueue(new Callback<ApiResponse<List<TuitionBillItem>>>() {
             @Override
             public void onResponse(Call<ApiResponse<List<TuitionBillItem>>> c,
                                    Response<ApiResponse<List<TuitionBillItem>>> res) {

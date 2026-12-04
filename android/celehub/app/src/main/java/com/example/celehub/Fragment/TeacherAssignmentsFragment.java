@@ -36,7 +36,9 @@ import com.example.celehub.Model.CourseItem;
 import com.example.celehub.Model.GradeRow;
 import com.example.celehub.Model.SubmissionItem;
 import com.example.celehub.Model.SubmissionsOverview;
+import com.example.celehub.Model.UnreadCountResponse;
 import com.example.celehub.R;
+import com.example.celehub.Util.NotificationBadge;
 
 /** Tab Bài tập của giảng viên: Chờ chấm, Đã chấm và Quản lý, theo từng lớp. */
 public class TeacherAssignmentsFragment extends Fragment {
@@ -63,6 +65,7 @@ public class TeacherAssignmentsFragment extends Fragment {
     private AssignmentAdapter assignmentAdapter;
     private SubmissionAdapter submissionAdapter;
     private TextView[] tabViews;
+    private Call<ApiResponse<UnreadCountResponse>> badgeCall;
 
     @Nullable
     @Override
@@ -72,8 +75,8 @@ public class TeacherAssignmentsFragment extends Fragment {
         View view = inflater.inflate(R.layout.fragment_teacher_assignments, container, false);
 
         applyStatusBarInset(view.findViewById(R.id.headerContainer));
-        view.findViewById(R.id.btnNotification).setOnClickListener(v ->
-                Toast.makeText(requireContext(), "Thông báo", Toast.LENGTH_SHORT).show());
+        NotificationBadge.bindBell(this, view);
+        badgeCall = NotificationBadge.refreshBadge(this, view.findViewById(R.id.tvBadge));
 
         // Tab Quản lý: danh sách bài đã giao
         assignmentAdapter = new AssignmentAdapter(true, a ->
@@ -394,6 +397,15 @@ public class TeacherAssignmentsFragment extends Fragment {
                 .replace(R.id.fragmentContainer, CreateAssignmentFragment.newInstance(ids, names, selected))
                 .addToBackStack(null)
                 .commit();
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (badgeCall != null) {
+            badgeCall.cancel();
+            badgeCall = null;
+        }
+        super.onDestroyView();
     }
 
     private void showEmpty(String message) {

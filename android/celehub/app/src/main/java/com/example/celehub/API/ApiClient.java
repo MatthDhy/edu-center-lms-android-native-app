@@ -9,20 +9,14 @@ import okhttp3.logging.HttpLoggingInterceptor;
 import retrofit2.Retrofit;
 import retrofit2.converter.gson.GsonConverterFactory;
 
+import com.example.celehub.BuildConfig;
 import com.example.celehub.Data.SessionManager;
 
 /** Tạo Retrofit một lần duy nhất cho cả app. Dùng: ApiClient.get(context).login(...) */
 public final class ApiClient {
 
-    /**
-     * Địa chỉ backend:
-     * - Dùng "http://127.0.0.1:8080/" kết hợp lệnh máy tính:
-     *     adb reverse tcp:8080 tcp:8080
-     *   (Khuyên dùng trên Windows khi chạy Docker Desktop/WSL2 để tránh bị Firewall hoặc ảo hóa mạng chặn).
-     * - Nếu dùng AVD không qua adb reverse: "http://10.0.2.2:8080/"
-     * - Nếu dùng điện thoại thật kết nối cùng Wi-Fi: "http://192.168.100.249:8080/"
-     */
-    public static final String BASE_URL = "http://129.221.134.7:8080/";
+    /** Đọc từ BuildConfig.API_BASE_URL (cấu hình trong local.properties: api.base.url=...). */
+    public static final String BASE_URL = BuildConfig.API_BASE_URL;
 
     private static ApiService service;
 
@@ -32,20 +26,21 @@ public final class ApiClient {
         if (service == null) {
             Context appContext = context.getApplicationContext();
 
-            // BASIC chỉ ghi dòng "POST /api/auth/login 200", KHÔNG ghi nội dung (tránh lộ mật khẩu vào log)
-            HttpLoggingInterceptor logging = new HttpLoggingInterceptor();
-            logging.setLevel(HttpLoggingInterceptor.Level.BASIC);
-
-            OkHttpClient client = new OkHttpClient.Builder()
+            OkHttpClient.Builder clientBuilder = new OkHttpClient.Builder()
                     .addInterceptor(new AuthInterceptor(appContext, SessionManager.get(appContext)))
-                    .addInterceptor(logging)
                     .connectTimeout(15, TimeUnit.SECONDS)
-                    .readTimeout(15, TimeUnit.SECONDS)
-                    .build();
+                    .readTimeout(15, TimeUnit.SECONDS);
+
+            if (BuildConfig.DEBUG) {
+                // BASIC chỉ ghi dòng "POST /api/auth/login 200", KHÔNG ghi nội dung (tránh lộ mật khẩu vào log)
+                HttpLoggingInterceptor logging = new HttpLoggingInterceptor();
+                logging.setLevel(HttpLoggingInterceptor.Level.BASIC);
+                clientBuilder.addInterceptor(logging);
+            }
 
             Retrofit retrofit = new Retrofit.Builder()
                     .baseUrl(BASE_URL)
-                    .client(client)
+                    .client(clientBuilder.build())
                     .addConverterFactory(GsonConverterFactory.create())
                     .build();
 

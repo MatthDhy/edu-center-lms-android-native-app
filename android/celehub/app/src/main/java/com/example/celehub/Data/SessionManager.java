@@ -2,17 +2,23 @@ package com.example.celehub.Data;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.util.Log;
+
+import androidx.security.crypto.EncryptedSharedPreferences;
+import androidx.security.crypto.MasterKey;
 
 import com.example.celehub.Model.AuthResponse;
 import com.example.celehub.Model.UserDto;
 
 /**
  * Lưu token và thông tin người dùng sau khi đăng nhập, để lần sau mở app khỏi đăng nhập lại.
- * Dữ liệu nằm trong SharedPreferences riêng của app (app khác không đọc được).
+ * Dữ liệu được mã hóa bằng EncryptedSharedPreferences (AES256-GCM).
  */
 public class SessionManager {
 
-    private static final String PREFS_NAME = "celehub_session";
+    private static final String TAG = "SessionManager";
+    private static final String PREFS_NAME = "celehub_session_enc";
+    private static final String LEGACY_PREFS_NAME = "celehub_session";
     private static final String KEY_TOKEN = "token";
     private static final String KEY_ROLE = "role";
     private static final String KEY_MUST_CHANGE = "must_change_password";
@@ -20,13 +26,30 @@ public class SessionManager {
     private static final String KEY_FULL_NAME = "full_name";
     private static final String KEY_EMAIL = "email";
     private static final String KEY_PHONE = "phone";
+    private static final String KEY_AVATAR_URL = "avatar_url";
 
     private static SessionManager instance;
     private final SharedPreferences prefs;
 
     private SessionManager(Context context) {
-        prefs = context.getApplicationContext()
-                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        Context appContext = context.getApplicationContext();
+        SharedPreferences resolved;
+        try {
+            MasterKey masterKey = new MasterKey.Builder(appContext)
+                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                    .build();
+            resolved = EncryptedSharedPreferences.create(
+                    appContext,
+                    PREFS_NAME,
+                    masterKey,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
+            appContext.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply();
+        } catch (Exception e) {
+            Log.w(TAG, "Không khởi tạo được EncryptedSharedPreferences, dùng fallback", e);
+            resolved = appContext.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE);
+        }
+        prefs = resolved;
     }
 
     public static synchronized SessionManager get(Context context) {
@@ -55,6 +78,7 @@ public class SessionManager {
                 .putString(KEY_FULL_NAME, user.getFullName())
                 .putString(KEY_EMAIL, user.getEmail())
                 .putString(KEY_PHONE, user.getPhone())
+                .putString(KEY_AVATAR_URL, user.getAvatarUrl())
                 .apply();
     }
 
@@ -102,6 +126,10 @@ public class SessionManager {
         return value == null ? "" : value;
     }
 
+    public String getAvatarUrl() {
+        return prefs.getString(KEY_AVATAR_URL, null);
+    }
+
     /** "Gia Huy" -> "GH", "Nguyễn Minh Nhật" -> "MN" (chữ cái đầu của từ tên đệm và tên chính). */
     public String getInitials() {
         String name = getFullName().trim();
@@ -115,20 +143,18 @@ public class SessionManager {
         return (middle + last).toUpperCase();
     }
 
-    /**
-     * Mã học viên hiển thị, ví dụ "HV0248".
-     * TẠM THỜI: backend chưa có trường mã học viên nên mã này được tạo từ id người dùng.
-     * Khi backend thêm trường studentCode vào UserDto thì đổi hàm này trả về giá trị đó.
-     */
     public boolean isTeacher() {
         return "TEACHER".equals(getRole());
     }
+
     public String getRoleLabel() {
         return isTeacher() ? "Giảng viên" : "Học viên";
     }
+
     public String getCodeLabel() {
         return isTeacher() ? "Mã giảng viên (không thể thay đổi)" : "Mã học viên (không thể thay đổi)";
     }
+
     public String getDisplayCode() {
         long id = getUserId();
         if (id < 0) return "";

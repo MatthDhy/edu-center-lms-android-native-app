@@ -31,8 +31,10 @@ import com.example.celehub.Adapter.AssignmentAdapter;
 import com.example.celehub.Model.ApiResponse;
 import com.example.celehub.Model.AssignmentItem;
 import com.example.celehub.Model.CourseItem;
+import com.example.celehub.Model.UnreadCountResponse;
 import com.example.celehub.R;
 import com.example.celehub.Util.HomeFormat;
+import com.example.celehub.Util.NotificationBadge;
 
 /** Tab Bài tập của học viên: banner, tab lọc theo trạng thái, danh sách bài tập. */
 public class AssignmentsFragment extends Fragment {
@@ -46,6 +48,7 @@ public class AssignmentsFragment extends Fragment {
     private int tab = TAB_ALL;
     private AssignmentAdapter adapter;
     private TextView[] tabViews;
+    private Call<ApiResponse<UnreadCountResponse>> badgeCall;
 
     @Nullable
     @Override
@@ -56,8 +59,8 @@ public class AssignmentsFragment extends Fragment {
 
         applyStatusBarInset(view.findViewById(R.id.headerContainer));
         text(view, R.id.tvToday).setText(HomeFormat.todayLabel());
-        view.findViewById(R.id.btnNotification).setOnClickListener(v ->
-                Toast.makeText(requireContext(), "Thông báo", Toast.LENGTH_SHORT).show());
+        NotificationBadge.bindBell(this, view);
+        badgeCall = NotificationBadge.refreshBadge(this, view.findViewById(R.id.tvBadge));
 
         adapter = new AssignmentAdapter(a -> {
             if (a.getId() == null) return;
@@ -206,6 +209,15 @@ public class AssignmentsFragment extends Fragment {
         text(view, R.id.tvBanner).setText(pending > 0
                 ? "Bạn còn " + pending + " bài tập cần hoàn thành."
                 : "Bạn đã hoàn thành hết bài tập!");
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (badgeCall != null) {
+            badgeCall.cancel();
+            badgeCall = null;
+        }
+        super.onDestroyView();
     }
 
     private void showEmpty(String message) {

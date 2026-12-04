@@ -13,6 +13,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.view.ViewCompat;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
 
 import com.example.celehub.API.ApiClient;
 import com.example.celehub.API.ApiErrors;
@@ -27,6 +28,9 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
@@ -38,6 +42,7 @@ public class ChangePasswordFragment extends Fragment {
     private static final String[] STRENGTH_COLORS =
             {"#E5E7EB", "#EF4444", "#7B61F0", "#2563EB", "#16A34A"};
 
+    private final List<Call<?>> activeCalls = new ArrayList<>();
     private TextInputLayout tilCurrent, tilNew, tilConfirm;
     private TextInputEditText etCurrent, etNew, etConfirm;
     private MaterialButton btnSave;
@@ -80,7 +85,7 @@ public class ChangePasswordFragment extends Fragment {
                 updateStrength(text);
                 updateConfirmState();
                 FormErrors.clear(tilNew);
-                FormErrors.clear(tilConfirm); // mật khẩu mới đổi thì lỗi "không khớp" cũ không còn đúng
+                FormErrors.clear(tilConfirm);
             }
         });
         etConfirm.addTextChangedListener(new SimpleTextWatcher() {
@@ -94,6 +99,27 @@ public class ChangePasswordFragment extends Fragment {
         updateStrength("");
         btnSave.setOnClickListener(v -> save());
         return view;
+    }
+
+    @Override
+    public void onDestroyView() {
+        for (Call<?> c : activeCalls) {
+            c.cancel();
+        }
+        activeCalls.clear();
+        tilCurrent = null;
+        tilNew = null;
+        tilConfirm = null;
+        etCurrent = null;
+        etNew = null;
+        etConfirm = null;
+        btnSave = null;
+        for (int i = 0; i < segments.length; i++) segments[i] = null;
+        tvStrength = null;
+        tvReqLength = null;
+        tvReqUpper = null;
+        tvReqLower = null;
+        super.onDestroyView();
     }
 
     // ------------------------------------------------------------------
@@ -183,46 +209,50 @@ public class ChangePasswordFragment extends Fragment {
 
         setSaving(true);
 
-        ApiClient.get(requireContext())
-                .changePassword(new ChangePasswordRequest(current, newPass))
-                .enqueue(new Callback<ApiResponse<Void>>() {
-                    @Override
-                    public void onResponse(Call<ApiResponse<Void>> call,
-                                           Response<ApiResponse<Void>> response) {
-                        if (!isAdded()) return;
-                        setSaving(false);
+        Call<ApiResponse<Void>> call = ApiClient.get(requireContext())
+                .changePassword(new ChangePasswordRequest(current, newPass));
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<Void>>() {
+            @Override
+            public void onResponse(Call<ApiResponse<Void>> c, Response<ApiResponse<Void>> response) {
+                activeCalls.remove(c);
+                if (c.isCanceled() || !isAdded() || getView() == null) return;
+                setSaving(false);
 
-                        if (response.isSuccessful()) {
-                            Toast.makeText(requireContext(), "Đổi mật khẩu thành công",
-                                    Toast.LENGTH_SHORT).show();
-                            getParentFragmentManager().popBackStack();
+                if (response.isSuccessful()) {
+                    Toast.makeText(requireContext(), "Đổi mật khẩu thành công",
+                            Toast.LENGTH_SHORT).show();
+                    FragmentManager fm = getParentFragmentManager();
+                    if (!fm.isStateSaved()) {
+                        fm.popBackStack();
+                    }
+                } else {
+                    String message = ApiErrors.messageOf(response, "Đổi mật khẩu thất bại");
+                    if (response.code() == 400) {
+                        if (message.contains("hiện tại không đúng")) {
+                            tilCurrent.setError(message);
                         } else {
-                            String message = ApiErrors.messageOf(response, "Đổi mật khẩu thất bại");
-                            if (response.code() == 400) {
-                                if (message.contains("hiện tại không đúng")) {
-                                    tilCurrent.setError(message);   // sai mật khẩu hiện tại
-                                } else {
-                                    tilNew.setError(message);       // luật mật khẩu mới, hoặc trùng mật khẩu cũ
-                                }
-                            } else {
-                                Toast.makeText(requireContext(), message,
-                                        Toast.LENGTH_LONG).show();
-                            }
+                            tilNew.setError(message);
                         }
+                    } else {
+                        Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show();
                     }
+                }
+            }
 
-                    @Override
-                    public void onFailure(Call<ApiResponse<Void>> call, Throwable t) {
-                        if (!isAdded()) return;
-                        setSaving(false);
-                        Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR,
-                                Toast.LENGTH_LONG).show();
-                    }
-                });
+            @Override
+            public void onFailure(Call<ApiResponse<Void>> c, Throwable t) {
+                activeCalls.remove(c);
+                if (c.isCanceled() || !isAdded() || getView() == null) return;
+                setSaving(false);
+                Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     /** Đang gọi server: khóa nút để không bấm nhiều lần. */
     private void setSaving(boolean saving) {
+        if (btnSave == null) return;
         btnSave.setEnabled(!saving);
         btnSave.setText(saving ? "Đang lưu..." : "Lưu mật khẩu mới");
     }

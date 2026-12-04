@@ -36,7 +36,7 @@ import com.example.celehub.R;
 /**
  * Nhận thông báo đẩy từ Firebase.
  *  - App đóng hoặc chạy nền: hệ thống tự hiện thông báo (backend gửi kèm khối "notification").
- *  - App đang mở: FCM không tự hiện, nên onMessageReceived tự dựng thông báo.
+ *  - App đang mở hoặc payload chỉ có data: onMessageReceived tự dựng thông báo.
  */
 public class CeLeHubMessagingService extends FirebaseMessagingService {
 
@@ -55,15 +55,24 @@ public class CeLeHubMessagingService extends FirebaseMessagingService {
     @Override
     public void onMessageReceived(@NonNull RemoteMessage message) {
         RemoteMessage.Notification n = message.getNotification();
-        if (n == null) return;   // tin chỉ có dữ liệu, không có nội dung để hiện
+        Map<String, String> data = message.getData();
+
+        String title = n != null && n.getTitle() != null ? n.getTitle() : data.get("title");
+        String body = n != null && n.getBody() != null ? n.getBody() : data.get("body");
+        if ((title == null || title.isEmpty()) && (body == null || body.isEmpty())) {
+            return;
+        }
+        if (title == null || title.isEmpty()) {
+            title = getString(R.string.app_name);
+        }
 
         ensureChannel(this);
 
         Intent open = new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         open.putExtra(EXTRA_FROM_PUSH, true);
-        for (Map.Entry<String, String> e : message.getData().entrySet()) {
-            open.putExtra(e.getKey(), e.getValue());   // type, courseId, refType, refId
+        for (Map.Entry<String, String> e : data.entrySet()) {
+            open.putExtra(e.getKey(), e.getValue());   // type, courseId, refType, refId, notificationId
         }
         PendingIntent pending = PendingIntent.getActivity(this,
                 (int) (System.currentTimeMillis() & 0x0FFFFFFF), open,
@@ -71,9 +80,9 @@ public class CeLeHubMessagingService extends FirebaseMessagingService {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_nav_notifications)
-                .setContentTitle(n.getTitle())
-                .setContentText(n.getBody())
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(n.getBody()))
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(pending);
@@ -114,10 +123,16 @@ public class CeLeHubMessagingService extends FirebaseMessagingService {
         ApiClient.get(app).registerDevice(new RegisterDeviceRequest(token))
                 .enqueue(new Callback<ApiResponse<Void>>() {
                     @Override
-                    public void onResponse(Call<ApiResponse<Void>> call, Response<ApiResponse<Void>> res) { }
+                    public void onResponse(Call<ApiResponse<Void>> call, Response<ApiResponse<Void>> res) {
+                        if (!res.isSuccessful()) {
+                            Log.w(TAG, "Đăng ký FCM token thất bại: HTTP " + res.code());
+                        }
+                    }
 
                     @Override
-                    public void onFailure(Call<ApiResponse<Void>> call, Throwable t) { }
+                    public void onFailure(Call<ApiResponse<Void>> call, Throwable t) {
+                        Log.w(TAG, "Không gửi được FCM token lên server", t);
+                    }
                 });
     }
 

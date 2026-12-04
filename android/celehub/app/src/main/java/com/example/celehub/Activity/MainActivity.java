@@ -3,9 +3,9 @@ package com.example.celehub.Activity;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
-import android.graphics.Rect;
 import android.view.View;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -13,27 +13,26 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
+import androidx.fragment.app.FragmentManager;
 
 import com.example.celehub.Data.SessionManager;
-import com.example.celehub.Fragment.AssignmentDetailFragment;
 import com.example.celehub.Fragment.AssignmentsFragment;
 import com.example.celehub.Fragment.CoursesFragment;
 import com.example.celehub.Fragment.HomeFragment;
-import com.example.celehub.Fragment.NotificationFragment;
-import com.example.celehub.Fragment.PlaceholderFragment;
 import com.example.celehub.Fragment.ProfileFragment;
-import com.example.celehub.Fragment.TeacherAssignmentDetailFragment;
 import com.example.celehub.Fragment.TeacherAssignmentsFragment;
 import com.example.celehub.R;
 import com.example.celehub.Service.CeLeHubMessagingService;
+import com.example.celehub.Util.NotificationRouter;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 
 public class MainActivity extends AppCompatActivity {
 
+    private Intent pendingPushIntent;
+
     private final ActivityResultLauncher<String> notificationPermission =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> { });
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -70,18 +69,27 @@ public class MainActivity extends AppCompatActivity {
         bottomNav.setOnItemSelectedListener(item -> {
             Fragment fragment = fragmentFor(item.getItemId());
             if (fragment == null) return false;
+            FragmentManager fm = getSupportFragmentManager();
+            if (fm.isStateSaved()) return false;
 
-            getSupportFragmentManager()
-                    .beginTransaction()
+            fm.popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE);
+            fm.beginTransaction()
                     .replace(R.id.fragmentContainer, fragment)
                     .commit();
             return true;
         });
 
+        bottomNav.setOnItemReselectedListener(item -> {
+            FragmentManager fm = getSupportFragmentManager();
+            if (!fm.isStateSaved() && fm.getBackStackEntryCount() > 0) {
+                fm.popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE);
+            }
+        });
+
         // Mở app lần đầu thì chọn sẵn tab Trang chủ
         if (savedInstanceState == null) {
             bottomNav.setSelectedItemId(R.id.nav_home);
-            handlePushIntent(getIntent());   // app mở từ việc bấm thông báo
+            queuePushIntent(getIntent());   // app mở từ việc bấm thông báo
             askNotificationPermission();
         }
 
@@ -94,7 +102,17 @@ public class MainActivity extends AppCompatActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        handlePushIntent(intent);   // đang mở sẵn mà bấm thông báo
+        queuePushIntent(intent);   // đang mở sẵn mà bấm thông báo
+    }
+
+    @Override
+    protected void onResumeFragments() {
+        super.onResumeFragments();
+        if (pendingPushIntent != null) {
+            Intent intent = pendingPushIntent;
+            pendingPushIntent = null;
+            handlePushIntent(intent);
+        }
     }
 
     private void askNotificationPermission() {
@@ -105,50 +123,42 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /**
-     * Bấm thông báo đẩy: bài tập thì mở thẳng bài đó (đúng theo vai trò),
-     * còn lại mở màn Thông báo. Mở app bình thường (không từ thông báo) thì bỏ qua.
-     */
-    private void handlePushIntent(Intent intent) {
-        if (intent == null) return;
-        boolean fromPush = intent.getBooleanExtra(CeLeHubMessagingService.EXTRA_FROM_PUSH, false)
-                || intent.hasExtra("google.message_id");   // thông báo do hệ thống tự hiện
-        if (!fromPush) return;
-
-        String refType = intent.getStringExtra("refType");
-        String refId = intent.getStringExtra("refId");
-        intent.removeExtra(CeLeHubMessagingService.EXTRA_FROM_PUSH);   // tránh mở lại khi Activity bị tạo lại
-        intent.removeExtra("google.message_id");
-
-        Fragment target = null;
-        if ("ASSIGNMENT".equals(refType) && refId != null) {
-            try {
-                long id = Long.parseLong(refId);
-                boolean teacher = "TEACHER".equals(SessionManager.get(this).getRole());
-                target = teacher ? TeacherAssignmentDetailFragment.newInstance(id)
-                        : AssignmentDetailFragment.newInstance(id);
-            } catch (NumberFormatException ignored) {
-                // refId không hợp lệ thì rơi xuống màn Thông báo
-            }
+    private void queuePushIntent(Intent intent) {
+        if (isPushIntent(intent)) {
+            pendingPushIntent = intent;
         }
-        if (target == null) target = new NotificationFragment();
-
-        getSupportFragmentManager()
-                .beginTransaction()
-                .replace(R.id.fragmentContainer, target)
-                .addToBackStack(null)
-                .commit();
     }
 
+    public static boolean isPushIntent(Intent intent) {
+        if (intent == null) return false;
+        return intent.getBooleanExtra(CeLeHubMessagingService.EXTRA_FROM_PUSH, false)
+                || intent.hasExtra("google.message_id")
+                || intent.hasExtra("refType");
+    }
 
-    /** Mỗi tab tương ứng một Fragment. Tab nào làm xong thì thay PlaceholderFragment bằng Fragment thật. */
+    /** Điều hướng khi mở từ thông báo đẩy; an toàn với lifecycle nhờ gọi trong onResumeFragments. */
+    private void handlePushIntent(Intent intent) {
+        if (!isPushIntent(intent)) return;
+
+        String refType = intent.getStringExtra("refType");
+        Long refId = NotificationRouter.parseRefId(intent.getStringExtra("refId"));
+        intent.removeExtra(CeLeHubMessagingService.EXTRA_FROM_PUSH);
+        intent.removeExtra("google.message_id");
+        intent.removeExtra("refType");
+        intent.removeExtra("refId");
+        intent.removeExtra("notificationId");
+
+        NotificationRouter.route(this, SessionManager.get(this), refType, refId, null);
+    }
+
+    /** Mỗi tab tương ứng một Fragment. */
     private Fragment fragmentFor(int menuId) {
         if (menuId == R.id.nav_home) {
             return new HomeFragment();
         } else if (menuId == R.id.nav_courses) {
-        return new CoursesFragment();
+            return new CoursesFragment();
         } else if (menuId == R.id.nav_assignments) {
-            boolean teacher = "TEACHER".equals(SessionManager.get(this).getRole());
+            boolean teacher = SessionManager.get(this).isTeacher();
             return teacher ? new TeacherAssignmentsFragment() : new AssignmentsFragment();
         } else if (menuId == R.id.nav_profile) {
             return new ProfileFragment();

@@ -35,17 +35,30 @@
                 android:paddingTop="18dp"
                 android:paddingBottom="12dp">
 
-                <TextView
-                    android:layout_width="60dp"
-                    android:layout_height="60dp"
-                    android:background="@drawable/bg_circle"
-                    android:backgroundTint="#EDE7FB"
-                    android:fontFamily="@font/inter_bold"
-                    android:gravity="center"
-                    android:id="@+id/tvAvatarInitials"
-                    android:text="GH"
-                    android:textColor="#3B2A78"
-                    android:textSize="20sp" />
+                <FrameLayout
+                    android:layout_width="68dp"
+                    android:layout_height="68dp">
+
+                    <TextView
+                        android:id="@+id/tvAvatarInitials"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/bg_circle"
+                        android:backgroundTint="#EDE7FB"
+                        android:fontFamily="@font/inter_bold"
+                        android:gravity="center"
+                        android:text="GH"
+                        android:textColor="#3B2A78"
+                        android:textSize="22sp" />
+
+                    <ImageView
+                        android:id="@+id/ivAvatar"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@string/profile_avatar_dialog_title"
+                        android:scaleType="centerCrop"
+                        android:visibility="gone" />
+                </FrameLayout>
 
                 <TextView
                     android:id="@+id/tvChangeAvatar"

@@ -1,5 +1,46 @@
 <resources>
     <string name="app_name">CeLeHub</string>
-    <!-- TODO: Remove or change this placeholder text -->
-    <string name="hello_blank_fragment">Hello blank fragment</string>
+
+    <!-- Dùng chung -->
+    <string name="common_loading">Đang tải…</string>
+    <string name="common_retry">Thử lại</string>
+    <string name="common_not_found">Nội dung không còn tồn tại hoặc đã bị xóa</string>
+    <string name="common_cancel">Hủy</string>
+
+    <!-- Đăng nhập -->
+    <string name="login_welcome_title">Chào mừng trở lại</string>
+    <string name="login_welcome_subtitle">Đăng nhập để tiếp tục học tập</string>
+    <string name="login_email_hint">Email</string>
+    <string name="login_password_hint">Mật khẩu</string>
+
+    <!-- Thông báo -->
+    <string name="notif_title">Thông báo</string>
+    <string name="notif_tab_general">Chung</string>
+    <string name="notif_tab_class">Lớp học</string>
+    <string name="notif_read_all">Đọc tất cả</string>
+    <string name="notif_load_more">Xem thêm</string>
+    <string name="notif_empty_general">Chưa có tin tức chung nào.</string>
+    <string name="notif_empty_class">Chưa có thông báo lớp học nào.</string>
+    <string name="notif_all_read">Bạn đã đọc hết thông báo</string>
+    <string name="notif_deleted">Đã xóa thông báo</string>
+    <string name="notif_delete_failed">Không xóa được thông báo</string>
+    <string name="notif_delete_error">Không thể xóa thông báo</string>
+    <string name="notif_load_error">Không tải được thông báo</string>
+    <string name="notif_mark_read_error">Không thể đánh dấu đã đọc</string>
+    <string name="notif_not_found">Nội dung không còn tồn tại hoặc đã bị xóa</string>
+
+    <!-- Hồ sơ & Ảnh đại diện -->
+    <string name="profile_change_avatar">Đổi ảnh đại diện</string>
+    <string name="profile_choose_avatar">Chọn ảnh mới</string>
+    <string name="profile_remove_avatar">Xóa ảnh đại diện</string>
+    <string name="profile_avatar_dialog_title">Ảnh đại diện</string>
+    <string name="profile_avatar_choose">Chọn ảnh mới</string>
+    <string name="profile_avatar_delete">Xóa ảnh đại diện</string>
+    <string name="profile_avatar_updated">Đã cập nhật ảnh đại diện</string>
+    <string name="profile_avatar_removed">Đã xóa ảnh đại diện</string>
+    <string name="profile_avatar_deleted">Đã xóa ảnh đại diện</string>
+    <string name="profile_avatar_too_large">Ảnh đại diện tối đa 5 MB</string>
+    <string name="profile_avatar_error">Không tải lên được ảnh đại diện</string>
+    <string name="profile_avatar_read_error">Không đọc được tệp ảnh đã chọn</string>
+    <string name="profile_avatar_upload_error">Không tải được ảnh đại diện</string>
 </resources>

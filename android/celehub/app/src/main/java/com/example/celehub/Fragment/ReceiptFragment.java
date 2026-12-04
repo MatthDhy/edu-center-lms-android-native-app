@@ -134,6 +134,7 @@ public class ReceiptFragment extends Fragment {
     }
 
     private void download() {
+        if (!isAdded()) return;
         File pdf = makePdf();
         if (pdf == null) return;
         String where = MediaSaver.saveToDownloads(requireContext(), pdf, "application/pdf");
@@ -141,6 +142,7 @@ public class ReceiptFragment extends Fragment {
     }
 
     private void share() {
+        if (!isAdded()) return;
         File pdf = makePdf();
         if (pdf == null) return;
         Uri uri = FileProvider.getUriForFile(requireContext(),
@@ -154,6 +156,8 @@ public class ReceiptFragment extends Fragment {
     }
 
     private void toast(String message) {
-        Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show();
+        if (isAdded()) {
+            Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show();
+        }
     }
 }

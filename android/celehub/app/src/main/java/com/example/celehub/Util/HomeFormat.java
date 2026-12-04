@@ -5,16 +5,19 @@ import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
+import java.util.TimeZone;
 
 import com.example.celehub.Model.LessonSummary;
-import com.example.celehub.Model.TaskItem;
 import com.example.celehub.Model.NotificationItem;
+import com.example.celehub.Model.TaskItem;
 
 /**
- * Biến dữ liệu thô từ API thành chữ hiển thị trên Home.
- * minSdk = 24 nên dùng SimpleDateFormat thay cho java.time (cần API 26).
+ * Biến dữ liệu thô từ API thành chữ hiển thị trên Home và các màn con.
+ * minSdk = 24 nên dùng SimpleDateFormat với múi giờ Asia/Ho_Chi_Minh.
  */
 public final class HomeFormat {
+
+    private static final TimeZone VN_TZ = TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
 
     private HomeFormat() { }
 
@@ -22,18 +25,22 @@ public final class HomeFormat {
     public static Date parse(String iso) {
         if (iso == null || iso.length() < 19) return null;
         try {
-            return new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).parse(iso.substring(0, 19));
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
+            sdf.setTimeZone(VN_TZ);
+            return sdf.parse(iso.substring(0, 19));
         } catch (ParseException e) {
             return null;
         }
     }
 
     private static String fmt(Date d, String pattern) {
-        return new SimpleDateFormat(pattern, Locale.US).format(d);
+        SimpleDateFormat sdf = new SimpleDateFormat(pattern, Locale.US);
+        sdf.setTimeZone(VN_TZ);
+        return sdf.format(d);
     }
 
     private static String weekday(Date d) {
-        Calendar c = Calendar.getInstance();
+        Calendar c = Calendar.getInstance(VN_TZ);
         c.setTime(d);
         int day = c.get(Calendar.DAY_OF_WEEK);   // CHỦ NHẬT = 1 ... THỨ BẢY = 7
         return day == Calendar.SUNDAY ? "Chủ nhật" : "Thứ " + day;
@@ -75,6 +82,7 @@ public final class HomeFormat {
         if (m < 24 * 60) return "Còn " + (m / 60) + " giờ";
         return "Còn " + (m / (24 * 60)) + " ngày";
     }
+
     /** "Quiz Chương 1 đã mở • 15 phút trước" */
     public static String notification(NotificationItem n) {
         String ago = ago(n.getCreatedAt());
@@ -92,11 +100,13 @@ public final class HomeFormat {
         if (minutes < 7 * 24 * 60) return (minutes / (24 * 60)) + " ngày trước";
         return fmt(d, "dd/MM/yyyy");
     }
+
     /** "2026-11-01T09:30:00" -> "01/11/2026" */
     public static String date(String iso) {
         Date d = parse(iso);
         return d == null ? "" : fmt(d, "dd/MM/yyyy");
     }
+
     /** "2026-10-15T23:59:00" -> "15/10/2026, 23:59" */
     public static String dateTime(String iso) {
         Date d = parse(iso);
@@ -112,6 +122,7 @@ public final class HomeFormat {
     public static String score(double v) {
         return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
     }
+
     /** "2026-10-15T20:15:00" -> "15/10, 20:15" */
     public static String shortDateTime(String iso) {
         Date d = parse(iso);
@@ -131,6 +142,7 @@ public final class HomeFormat {
     public static String studentCode(Long id) {
         return id == null ? "" : String.format(Locale.US, "HV%04d", id);
     }
+
     /** 1250000 -> "1.250.000 ₫" */
     public static String money(long v) {
         return java.text.NumberFormat.getInstance(new Locale("vi", "VN")).format(v) + " ₫";
@@ -141,6 +153,7 @@ public final class HomeFormat {
         if (iso == null || iso.length() < 10) return "";
         return iso.substring(8, 10) + "/" + iso.substring(5, 7) + "/" + iso.substring(0, 4);
     }
+
     /** "2026-10-10T09:24:00" -> "Tháng 10/2026" */
     public static String monthLabel(String iso) {
         if (iso == null || iso.length() < 7) return "";

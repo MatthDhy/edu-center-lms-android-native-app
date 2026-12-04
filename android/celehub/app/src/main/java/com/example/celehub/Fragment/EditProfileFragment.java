@@ -1,41 +1,68 @@
 package com.example.celehub.Fragment;
 
+import android.content.ContentResolver;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
-
-import retrofit2.Call;
-import retrofit2.Callback;
-import retrofit2.Response;
+import androidx.fragment.app.FragmentManager;
 
 import com.example.celehub.API.ApiClient;
 import com.example.celehub.API.ApiErrors;
-import com.example.celehub.Model.ApiResponse;
-
 import com.example.celehub.Data.SessionManager;
+import com.example.celehub.Model.ApiResponse;
 import com.example.celehub.Model.UpdateProfileRequest;
 import com.example.celehub.Model.UserDto;
 import com.example.celehub.R;
 import com.example.celehub.Util.ChildHeader;
 import com.example.celehub.Util.FormErrors;
+import com.example.celehub.Util.ImageDisplay;
 import com.example.celehub.Util.SimpleTextWatcher;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+import okhttp3.MediaType;
+import okhttp3.MultipartBody;
+import okhttp3.RequestBody;
+import retrofit2.Call;
+import retrofit2.Callback;
+import retrofit2.Response;
+
 public class EditProfileFragment extends Fragment {
 
+    private static final int MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
-    private static final boolean UPDATE_SUPPORTED = true;
-    private View btnSave;
+    private final List<Call<?>> activeCalls = new ArrayList<>();
+    private SessionManager session;
+    private View btnSave, tvChangeAvatar;
+    private ImageView ivAvatar;
+    private TextView tvInitials;
     private TextInputLayout tilName, tilPhone;
     private TextInputEditText etName, etPhone;
+
+    private final ActivityResultLauncher<String> pickAvatarLauncher =
+            registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
+                if (uri != null && isAdded()) {
+                    uploadAvatar(uri);
+                }
+            });
 
     @Nullable
     @Override
@@ -43,9 +70,9 @@ public class EditProfileFragment extends Fragment {
                              @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_edit_profile, container, false);
-        ChildHeader.bind(this, view, UPDATE_SUPPORTED ? "Sửa thông tin" : "Thông tin cá nhân");
+        ChildHeader.bind(this, view, "Sửa thông tin");
 
-        SessionManager session = SessionManager.get(requireContext());
+        session = SessionManager.get(requireContext());
 
         tilName = view.findViewById(R.id.tilName);
         tilPhone = view.findViewById(R.id.tilPhone);
@@ -54,24 +81,17 @@ public class EditProfileFragment extends Fragment {
         btnSave = view.findViewById(R.id.btnSave);
         TextInputEditText etEmail = view.findViewById(R.id.etEmail);
         TextInputEditText etStudentCode = view.findViewById(R.id.etStudentCode);
-        TextView tvInitials = view.findViewById(R.id.tvAvatarInitials);
-        View tvChangeAvatar = view.findViewById(R.id.tvChangeAvatar);
+        ivAvatar = view.findViewById(R.id.ivAvatar);
+        tvInitials = view.findViewById(R.id.tvAvatarInitials);
+        tvChangeAvatar = view.findViewById(R.id.tvChangeAvatar);
 
         // Dữ liệu thật của người dùng đang đăng nhập
-        tvInitials.setText(session.getInitials());
+        bindAvatar();
         etName.setText(session.getFullName());
         etPhone.setText(session.getPhone());
         etEmail.setText(session.getEmail());
         etStudentCode.setText(session.getDisplayCode());
         ((TextView) view.findViewById(R.id.tvCodeLabel)).setText(session.getCodeLabel());
-
-        if (!UPDATE_SUPPORTED) {
-            etName.setEnabled(false);
-            etPhone.setEnabled(false);
-            btnSave.setVisibility(View.VISIBLE);
-            tvChangeAvatar.setVisibility(View.VISIBLE);
-            return view;
-        }
 
         etName.addTextChangedListener(new SimpleTextWatcher() {
             @Override
@@ -85,11 +105,159 @@ public class EditProfileFragment extends Fragment {
                 FormErrors.clear(tilPhone);
             }
         });
-        tvChangeAvatar.setOnClickListener(v ->
-                Toast.makeText(requireContext(), "Đổi ảnh đại diện", Toast.LENGTH_SHORT).show());
+        tvChangeAvatar.setOnClickListener(v -> onChangeAvatarClick());
         btnSave.setOnClickListener(v -> save());
 
         return view;
+    }
+
+    @Override
+    public void onDestroyView() {
+        for (Call<?> c : activeCalls) {
+            c.cancel();
+        }
+        activeCalls.clear();
+        btnSave = null;
+        tvChangeAvatar = null;
+        ivAvatar = null;
+        tvInitials = null;
+        tilName = null;
+        tilPhone = null;
+        etName = null;
+        etPhone = null;
+        super.onDestroyView();
+    }
+
+    private void bindAvatar() {
+        if (tvInitials == null || session == null) return;
+        tvInitials.setText(session.getInitials());
+        ImageDisplay.bindAvatar(ivAvatar, tvInitials, session.getAvatarUrl());
+    }
+
+    private void onChangeAvatarClick() {
+        String currentUrl = session.getAvatarUrl();
+        if (currentUrl.isEmpty()) {
+            pickAvatarLauncher.launch("image/*");
+            return;
+        }
+        String[] options = {
+                getString(R.string.profile_avatar_choose),
+                getString(R.string.profile_avatar_delete)
+        };
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.profile_avatar_dialog_title)
+                .setItems(options, (dialog, which) -> {
+                    if (which == 0) {
+                        pickAvatarLauncher.launch("image/*");
+                    } else {
+                        deleteAvatar();
+                    }
+                })
+                .show();
+    }
+
+    private void uploadAvatar(Uri uri) {
+        ContentResolver resolver = requireContext().getContentResolver();
+        String mime = resolver.getType(uri);
+        if (mime == null || !mime.startsWith("image/")) {
+            mime = "image/jpeg";
+        }
+        byte[] bytes;
+        try {
+            bytes = readLimitedBytes(resolver, uri, MAX_AVATAR_BYTES);
+        } catch (IllegalArgumentException tooLarge) {
+            Toast.makeText(requireContext(), R.string.profile_avatar_too_large, Toast.LENGTH_LONG).show();
+            return;
+        } catch (IOException e) {
+            Toast.makeText(requireContext(), R.string.profile_avatar_read_error, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (bytes.length == 0) {
+            Toast.makeText(requireContext(), R.string.profile_avatar_read_error, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        String ext = mime.contains("png") ? "png" : mime.contains("webp") ? "webp" : "jpg";
+        RequestBody body = RequestBody.create(bytes, MediaType.parse(mime));
+        MultipartBody.Part part = MultipartBody.Part.createFormData("file", "avatar." + ext, body);
+
+        if (tvChangeAvatar != null) tvChangeAvatar.setEnabled(false);
+        Call<ApiResponse<UserDto>> call = ApiClient.get(requireContext()).uploadAvatar(part);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<UserDto>>() {
+            @Override
+            public void onResponse(Call<ApiResponse<UserDto>> c, Response<ApiResponse<UserDto>> res) {
+                activeCalls.remove(c);
+                if (c.isCanceled() || !isAdded() || getView() == null) return;
+                if (tvChangeAvatar != null) tvChangeAvatar.setEnabled(true);
+                if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
+                    session.saveUser(res.body().getData());
+                    bindAvatar();
+                    Toast.makeText(requireContext(), R.string.profile_avatar_updated, Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(requireContext(),
+                            ApiErrors.messageOf(res, getString(R.string.profile_avatar_upload_error)),
+                            Toast.LENGTH_LONG).show();
+                }
+            }
+
+            @Override
+            public void onFailure(Call<ApiResponse<UserDto>> c, Throwable t) {
+                activeCalls.remove(c);
+                if (c.isCanceled() || !isAdded() || getView() == null) return;
+                if (tvChangeAvatar != null) tvChangeAvatar.setEnabled(true);
+                Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void deleteAvatar() {
+        if (tvChangeAvatar != null) tvChangeAvatar.setEnabled(false);
+        Call<ApiResponse<UserDto>> call = ApiClient.get(requireContext()).deleteAvatar();
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<UserDto>>() {
+            @Override
+            public void onResponse(Call<ApiResponse<UserDto>> c, Response<ApiResponse<UserDto>> res) {
+                activeCalls.remove(c);
+                if (c.isCanceled() || !isAdded() || getView() == null) return;
+                if (tvChangeAvatar != null) tvChangeAvatar.setEnabled(true);
+                if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
+                    session.saveUser(res.body().getData());
+                    bindAvatar();
+                    Toast.makeText(requireContext(), R.string.profile_avatar_deleted, Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(requireContext(),
+                            ApiErrors.messageOf(res, getString(R.string.profile_avatar_upload_error)),
+                            Toast.LENGTH_LONG).show();
+                }
+            }
+
+            @Override
+            public void onFailure(Call<ApiResponse<UserDto>> c, Throwable t) {
+                activeCalls.remove(c);
+                if (c.isCanceled() || !isAdded() || getView() == null) return;
+                if (tvChangeAvatar != null) tvChangeAvatar.setEnabled(true);
+                Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private static byte[] readLimitedBytes(ContentResolver resolver, Uri uri, int maxBytes) throws IOException {
+        try (InputStream in = resolver.openInputStream(uri)) {
+            if (in == null) throw new IOException("Cannot open input stream");
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int total = 0;
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                total += n;
+                if (total > maxBytes) {
+                    throw new IllegalArgumentException("File exceeds limit");
+                }
+                out.write(buf, 0, n);
+            }
+            return out.toByteArray();
+        }
     }
 
     private void save() {
@@ -109,33 +277,37 @@ public class EditProfileFragment extends Fragment {
         if (!valid) return;
 
         btnSave.setEnabled(false);
-        ApiClient.get(requireContext()).updateProfile(new UpdateProfileRequest(name, phone))
-                .enqueue(new Callback<ApiResponse<UserDto>>() {
-                    @Override
-                    public void onResponse(Call<ApiResponse<UserDto>> call,
-                                           Response<ApiResponse<UserDto>> res) {
-                        if (!isAdded()) return;
-                        btnSave.setEnabled(true);
-                        if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
-                            SessionManager.get(requireContext()).saveUser(res.body().getData());
-                            Toast.makeText(requireContext(), "Đã cập nhật thông tin",
-                                    Toast.LENGTH_SHORT).show();
-                            getParentFragmentManager().popBackStack();
-                        } else {
-                            Toast.makeText(requireContext(),
-                                    ApiErrors.messageOf(res, "Cập nhật thất bại"),
-                                    Toast.LENGTH_LONG).show();
-                        }
+        Call<ApiResponse<UserDto>> call = ApiClient.get(requireContext())
+                .updateProfile(new UpdateProfileRequest(name, phone));
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<UserDto>>() {
+            @Override
+            public void onResponse(Call<ApiResponse<UserDto>> c, Response<ApiResponse<UserDto>> res) {
+                activeCalls.remove(c);
+                if (c.isCanceled() || !isAdded() || getView() == null) return;
+                btnSave.setEnabled(true);
+                if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
+                    session.saveUser(res.body().getData());
+                    Toast.makeText(requireContext(), "Đã cập nhật thông tin", Toast.LENGTH_SHORT).show();
+                    FragmentManager fm = getParentFragmentManager();
+                    if (!fm.isStateSaved()) {
+                        fm.popBackStack();
                     }
+                } else {
+                    Toast.makeText(requireContext(),
+                            ApiErrors.messageOf(res, "Cập nhật thất bại"),
+                            Toast.LENGTH_LONG).show();
+                }
+            }
 
-                    @Override
-                    public void onFailure(Call<ApiResponse<UserDto>> call, Throwable t) {
-                        if (!isAdded()) return;
-                        btnSave.setEnabled(true);
-                        Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR,
-                                Toast.LENGTH_LONG).show();
-                    }
-                });
+            @Override
+            public void onFailure(Call<ApiResponse<UserDto>> c, Throwable t) {
+                activeCalls.remove(c);
+                if (c.isCanceled() || !isAdded() || getView() == null) return;
+                btnSave.setEnabled(true);
+                Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private String textOf(TextInputEditText editText) {

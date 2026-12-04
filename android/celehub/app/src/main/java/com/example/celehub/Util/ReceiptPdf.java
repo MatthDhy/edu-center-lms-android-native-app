@@ -59,7 +59,10 @@ public final class ReceiptPdf {
 
             File dir = new File(ctx.getCacheDir(), "receipts");
             dir.mkdirs();
-            File out = new File(dir, "BienLai_" + r.getReceiptNo() + ".pdf");
+            String safeNo = (r.getReceiptNo() == null || r.getReceiptNo().isEmpty())
+                    ? "receipt"
+                    : r.getReceiptNo().replaceAll("[^a-zA-Z0-9._-]", "_");
+            File out = new File(dir, "BienLai_" + safeNo + ".pdf");
             try (FileOutputStream os = new FileOutputStream(out)) {
                 doc.writeTo(os);
             }

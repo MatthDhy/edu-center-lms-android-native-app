@@ -16,7 +16,9 @@ import androidx.annotation.Nullable;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import retrofit2.Call;
@@ -35,6 +37,7 @@ import com.example.celehub.Model.TaskItem;
 import com.example.celehub.Model.UserDto;
 import com.example.celehub.R;
 import com.example.celehub.Util.HomeFormat;
+import com.example.celehub.Util.ImageDisplay;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 
 /**
@@ -43,8 +46,10 @@ import com.google.android.material.bottomnavigation.BottomNavigationView;
  */
 public class HomeFragment extends Fragment {
 
-    private boolean isTeacher;
     private static final int MAX_TASKS_SHOWN = 5;
+
+    private final List<Call<?>> activeCalls = new ArrayList<>();
+    private boolean isTeacher;
 
     @Nullable
     @Override
@@ -54,11 +59,14 @@ public class HomeFragment extends Fragment {
         View view = inflater.inflate(R.layout.fragment_home, container, false);
 
         SessionManager session = SessionManager.get(requireContext());
-        isTeacher = "TEACHER".equals(session.getRole());
+        isTeacher = session.isTeacher();
 
-        // Hiện ngay tên đã lưu lúc đăng nhập, API về sau sẽ ghi đè nếu khác
+        // Hiện ngay tên + avatar đã lưu lúc đăng nhập, API về sau sẽ ghi đè nếu khác
         text(view, R.id.tvUserName).setText(session.getFullName());
-        text(view, R.id.tvAvatar).setText(session.getInitials());
+        TextView tvAvatar = text(view, R.id.tvAvatar);
+        tvAvatar.setText(session.getInitials());
+        ImageDisplay.bindAvatar(view.findViewById(R.id.ivHomeAvatar), tvAvatar, session.getAvatarUrl());
+
         text(view, R.id.tvBadge).setVisibility(View.GONE);
         text(view, R.id.tvNotif1).setVisibility(View.GONE);
         text(view, R.id.tvNotif2).setVisibility(View.GONE);
@@ -69,6 +77,15 @@ public class HomeFragment extends Fragment {
         loadHome();
 
         return view;
+    }
+
+    @Override
+    public void onDestroyView() {
+        for (Call<?> c : activeCalls) {
+            c.cancel();
+        }
+        activeCalls.clear();
+        super.onDestroyView();
     }
 
     // ===================== Nhãn theo role =====================
@@ -86,45 +103,51 @@ public class HomeFragment extends Fragment {
 
     private void loadHome() {
         if (isTeacher) {
-            ApiClient.get(requireContext()).getHomeTeacher()
-                    .enqueue(new Callback<ApiResponse<HomeTeacherResponse>>() {
-                        @Override
-                        public void onResponse(Call<ApiResponse<HomeTeacherResponse>> call,
-                                               Response<ApiResponse<HomeTeacherResponse>> res) {
-                            if (!usable(res)) return;
-                            HomeTeacherResponse d = res.body().getData();
-                            bind(d.getUser(), d.getUnreadNotifications(),
-                                    d.getNextLesson(), d.getUpcomingTasks(), d.getRecentNotifications());
-                        }
+            Call<ApiResponse<HomeTeacherResponse>> call = ApiClient.get(requireContext()).getHomeTeacher();
+            activeCalls.add(call);
+            call.enqueue(new Callback<ApiResponse<HomeTeacherResponse>>() {
+                @Override
+                public void onResponse(Call<ApiResponse<HomeTeacherResponse>> c,
+                                       Response<ApiResponse<HomeTeacherResponse>> res) {
+                    activeCalls.remove(c);
+                    if (c.isCanceled() || !usable(res)) return;
+                    HomeTeacherResponse d = res.body().getData();
+                    bind(d.getUser(), d.getUnreadNotifications(),
+                            d.getNextLesson(), d.getUpcomingTasks(), d.getRecentNotifications());
+                }
 
-                        @Override
-                        public void onFailure(Call<ApiResponse<HomeTeacherResponse>> call, Throwable t) {
-                            networkError();
-                        }
-                    });
+                @Override
+                public void onFailure(Call<ApiResponse<HomeTeacherResponse>> c, Throwable t) {
+                    activeCalls.remove(c);
+                    if (!c.isCanceled()) networkError();
+                }
+            });
         } else {
-            ApiClient.get(requireContext()).getHomeStudent()
-                    .enqueue(new Callback<ApiResponse<HomeStudentResponse>>() {
-                        @Override
-                        public void onResponse(Call<ApiResponse<HomeStudentResponse>> call,
-                                               Response<ApiResponse<HomeStudentResponse>> res) {
-                            if (!usable(res)) return;
-                            HomeStudentResponse d = res.body().getData();
-                            bind(d.getUser(), d.getUnreadNotifications(),
-                                    d.getNextLesson(), d.getUpcomingTasks(), d.getRecentNotifications());
-                        }
+            Call<ApiResponse<HomeStudentResponse>> call = ApiClient.get(requireContext()).getHomeStudent();
+            activeCalls.add(call);
+            call.enqueue(new Callback<ApiResponse<HomeStudentResponse>>() {
+                @Override
+                public void onResponse(Call<ApiResponse<HomeStudentResponse>> c,
+                                       Response<ApiResponse<HomeStudentResponse>> res) {
+                    activeCalls.remove(c);
+                    if (c.isCanceled() || !usable(res)) return;
+                    HomeStudentResponse d = res.body().getData();
+                    bind(d.getUser(), d.getUnreadNotifications(),
+                            d.getNextLesson(), d.getUpcomingTasks(), d.getRecentNotifications());
+                }
 
-                        @Override
-                        public void onFailure(Call<ApiResponse<HomeStudentResponse>> call, Throwable t) {
-                            networkError();
-                        }
-                    });
+                @Override
+                public void onFailure(Call<ApiResponse<HomeStudentResponse>> c, Throwable t) {
+                    activeCalls.remove(c);
+                    if (!c.isCanceled()) networkError();
+                }
+            });
         }
     }
 
     /** true nếu fragment còn sống và server trả dữ liệu hợp lệ; ngược lại báo lỗi rồi trả false. */
     private <T> boolean usable(Response<ApiResponse<T>> res) {
-        if (!isAdded() || getView() == null) return false;   // người dùng đã rời màn hình
+        if (!isAdded() || getView() == null) return false;
         if (res.isSuccessful() && res.body() != null && res.body().getData() != null) return true;
         Toast.makeText(requireContext(),
                 ApiErrors.messageOf(res, "Không tải được trang chủ"), Toast.LENGTH_SHORT).show();
@@ -142,8 +165,14 @@ public class HomeFragment extends Fragment {
         View view = getView();
         if (view == null) return;
 
-        if (user != null && user.getFullName() != null && !user.getFullName().isEmpty()) {
-            text(view, R.id.tvUserName).setText(user.getFullName());
+        if (user != null) {
+            SessionManager.get(requireContext()).saveUser(user);
+            if (user.getFullName() != null && !user.getFullName().isEmpty()) {
+                text(view, R.id.tvUserName).setText(user.getFullName());
+            }
+            TextView tvAvatar = text(view, R.id.tvAvatar);
+            tvAvatar.setText(SessionManager.get(requireContext()).getInitials());
+            ImageDisplay.bindAvatar(view.findViewById(R.id.ivHomeAvatar), tvAvatar, user.getAvatarUrl());
         }
 
         TextView badge = text(view, R.id.tvBadge);
@@ -191,74 +220,75 @@ public class HomeFragment extends Fragment {
 
     /** 2. Bài tập sắp đến hạn (học viên) / đã giao (giảng viên). Hiện bài gần hạn nhất. */
     private void bindTask(View view, @Nullable List<TaskItem> tasks) {
-            LinearLayout list = view.findViewById(R.id.llTasks);
-            View empty = view.findViewById(R.id.tvTaskEmpty);
-            list.removeAllViews();
+        LinearLayout list = view.findViewById(R.id.llTasks);
+        View empty = view.findViewById(R.id.tvTaskEmpty);
+        list.removeAllViews();
 
-            if (tasks == null || tasks.isEmpty()) {
-                empty.setVisibility(View.VISIBLE);
-                return;
-            }
-            empty.setVisibility(View.GONE);
-
-            LayoutInflater inflater = LayoutInflater.from(requireContext());
-            int count = Math.min(tasks.size(), MAX_TASKS_SHOWN);   // backend đã sắp theo hạn gần nhất
-            for (int i = 0; i < count; i++) {
-                TaskItem t = tasks.get(i);
-                View row = inflater.inflate(R.layout.item_home_task, list, false);
-
-                text(row, R.id.tvTaskTitle).setText(t.getTitle());
-                text(row, R.id.tvTaskSub).setText(("QUIZ".equals(t.getType()) ? "Quiz • " : "")
-                        + HomeFormat.taskSub(t));
-
-                if ("QUIZ".equals(t.getType())) {
-                    ((ImageView) row.findViewById(R.id.imgTaskIcon)).setImageResource(R.drawable.ic_home_quiz);
-                }
-
-                TextView badge = text(row, R.id.tvTaskBadge);
-                badge.setText(HomeFormat.remaining(t));
-                if (t.isUrgent()) {
-                    badge.setBackgroundTintList(ColorStateList.valueOf(requireContext().getColor(R.color.color_danger_container)));
-                    badge.setTextColor(requireContext().getColor(R.color.color_danger));
-                } else {
-                    badge.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#FEF3C7")));
-                    badge.setTextColor(Color.parseColor("#B45309"));
-                }
-
-                row.setOnClickListener(v -> openTask(t));
-                list.addView(row);
-            }
+        if (tasks == null || tasks.isEmpty()) {
+            empty.setVisibility(View.VISIBLE);
+            return;
         }
+        empty.setVisibility(View.GONE);
 
-// ===================== Điều hướng =====================
+        LayoutInflater inflater = LayoutInflater.from(requireContext());
+        int count = Math.min(tasks.size(), MAX_TASKS_SHOWN);
+        for (int i = 0; i < count; i++) {
+            TaskItem t = tasks.get(i);
+            View row = inflater.inflate(R.layout.item_home_task, list, false);
 
-        private void openTask(TaskItem t) {
-            if (t.getId() == null) return;
+            text(row, R.id.tvTaskTitle).setText(t.getTitle());
+            text(row, R.id.tvTaskSub).setText(("QUIZ".equals(t.getType()) ? "Quiz • " : "")
+                    + HomeFormat.taskSub(t));
+
             if ("QUIZ".equals(t.getType())) {
-                Toast.makeText(requireContext(), "Quiz sẽ có ở phiên bản sau", Toast.LENGTH_SHORT).show();
-                return;
+                ((ImageView) row.findViewById(R.id.imgTaskIcon)).setImageResource(R.drawable.ic_home_quiz);
             }
-            if (isTeacher) {
-                openChild(TeacherAssignmentDetailFragment.newInstance(t.getId()));
-                return;
+
+            TextView badge = text(row, R.id.tvTaskBadge);
+            badge.setText(HomeFormat.remaining(t));
+            if (t.isUrgent()) {
+                badge.setBackgroundTintList(ColorStateList.valueOf(requireContext().getColor(R.color.color_danger_container)));
+                badge.setTextColor(requireContext().getColor(R.color.color_danger));
+            } else {
+                badge.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#FEF3C7")));
+                badge.setTextColor(Color.parseColor("#B45309"));
             }
-            openChild(AssignmentDetailFragment.newInstance(t.getId()));
-        }
 
-        private void openAssignmentsTab() {
-            BottomNavigationView nav = requireActivity().findViewById(R.id.bottomNav);
-            nav.setSelectedItemId(R.id.nav_assignments);
+            row.setOnClickListener(v -> openTask(t));
+            list.addView(row);
         }
+    }
 
-        private void openChild(Fragment fragment) {
-            getParentFragmentManager()
-                    .beginTransaction()
-                    .replace(R.id.fragmentContainer, fragment)
-                    .addToBackStack(null)
-                    .commit();
+    // ===================== Điều hướng =====================
+
+    private void openTask(TaskItem t) {
+        if (t.getId() == null) return;
+        if ("QUIZ".equals(t.getType())) {
+            Toast.makeText(requireContext(), "Quiz sẽ có ở phiên bản sau", Toast.LENGTH_SHORT).show();
+            return;
         }
+        if (isTeacher) {
+            openChild(TeacherAssignmentDetailFragment.newInstance(t.getId()));
+            return;
+        }
+        openChild(AssignmentDetailFragment.newInstance(t.getId()));
+    }
 
-    /** Thông báo mới. Hiện tối đa 2 dòng như Figma; không có thì báo "không có thông báo mới". */
+    private void openAssignmentsTab() {
+        BottomNavigationView nav = requireActivity().findViewById(R.id.bottomNav);
+        nav.setSelectedItemId(R.id.nav_assignments);
+    }
+
+    private void openChild(Fragment fragment) {
+        FragmentManager fm = getParentFragmentManager();
+        if (fm.isStateSaved()) return;
+        fm.beginTransaction()
+                .replace(R.id.fragmentContainer, fragment)
+                .addToBackStack(null)
+                .commit();
+    }
+
+    /** Thông báo mới. Hiện tối đa 2 dòng; không có thì báo "không có thông báo mới". */
     private void bindNotifications(View view, @Nullable List<NotificationItem> list) {
         TextView line1 = text(view, R.id.tvNotif1);
         TextView line2 = text(view, R.id.tvNotif2);
@@ -278,12 +308,6 @@ public class HomeFragment extends Fragment {
         return root.findViewById(id);
     }
 
-    // ===================== Giữ nguyên từ bản cũ =====================
-
-    /**
-     * Header tím nằm sát mép trên màn hình, nên cần đẩy nội dung xuống một đoạn
-     * bằng chiều cao thanh trạng thái (đồng hồ, pin...) để không bị che.
-     */
     private void applyStatusBarInset(View header) {
         final int basePaddingTop = header.getPaddingTop();
         ViewCompat.setOnApplyWindowInsetsListener(header, (v, insets) -> {
@@ -295,13 +319,12 @@ public class HomeFragment extends Fragment {
         ViewCompat.requestApplyInsets(header);
     }
 
-    /** Tạm thời bấm vào đâu cũng hiện Toast. Sau này thay bằng mở màn hình thật. */
     private void setupClicks(View root) {
         root.findViewById(R.id.btnNotification).setOnClickListener(v -> openChild(new NotificationFragment()));
 
         bindToast(root, R.id.tileAttendance, "Điểm danh");
         if (isTeacher) {
-            bindToast(root, R.id.tileTuition, "Lương");   // làm ở bước Lương GV
+            bindToast(root, R.id.tileTuition, "Lương");   // làm ở bước Lương GV (A2b)
         } else {
             root.findViewById(R.id.tileTuition).setOnClickListener(v -> openChild(new TuitionFragment()));
         }
@@ -310,7 +333,7 @@ public class HomeFragment extends Fragment {
         root.findViewById(R.id.tileSchedule).setOnClickListener(v -> openChild(new ScheduleFragment()));
         bindToast(root, R.id.tileDocs, "Tài liệu");
 
-        root.findViewById(R.id.tvViewAllNotifications).setOnClickListener(v-> openChild(new NotificationFragment()));
+        root.findViewById(R.id.tvViewAllNotifications).setOnClickListener(v -> openChild(new NotificationFragment()));
         root.findViewById(R.id.tvViewAllAssignments).setOnClickListener(v -> openAssignmentsTab());
     }
 

@@ -180,4 +180,28 @@ public final class ImageDisplay {
         }
         return view.getResources().getDisplayMetrics().widthPixels;
     }
+
+    /**
+     * Hiển thị ảnh đại diện hình tròn bằng Glide; nếu chưa có URL hoặc tải lỗi thì hiện chữ cái đầu.
+     */
+    public static void bindAvatar(
+            @Nullable ImageView avatarView,
+            @Nullable View initialsView,
+            @Nullable String avatarUrl
+    ) {
+        if (avatarView == null) return;
+        if (avatarUrl == null || avatarUrl.trim().isEmpty()) {
+            Glide.with(avatarView).clear(avatarView);
+            avatarView.setImageDrawable(null);
+            avatarView.setVisibility(View.GONE);
+            if (initialsView != null) initialsView.setVisibility(View.VISIBLE);
+            return;
+        }
+        avatarView.setVisibility(View.VISIBLE);
+        if (initialsView != null) initialsView.setVisibility(View.INVISIBLE);
+        Glide.with(avatarView)
+                .load(avatarUrl)
+                .circleCrop()
+                .into(avatarView);
+    }
 }

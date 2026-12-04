@@ -181,6 +181,9 @@ public class ResetPasswordActivity extends AppCompatActivity {
     private void goTo(Class<?> target) {
         Intent intent = new Intent(this, target);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        if (target == MainActivity.class) {
+            SplashActivity.forwardPushExtras(getIntent(), intent);
+        }
         startActivity(intent);
     }
 

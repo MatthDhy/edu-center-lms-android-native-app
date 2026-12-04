@@ -48,16 +48,21 @@ public class TuitionSuccessFragment extends Fragment {
 
         long paymentId = requireArguments().getLong(ARG_PAYMENT_ID, -1);
 
-        view.findViewById(R.id.btnHome).setOnClickListener(v ->
-                getParentFragmentManager().popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE));
+        view.findViewById(R.id.btnHome).setOnClickListener(v -> {
+            if (!isAdded() || getParentFragmentManager().isStateSaved()) return;
+            getParentFragmentManager().popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE);
+        });
 
         View btnReceipt = view.findViewById(R.id.btnViewReceipt);
         if (paymentId > 0) {
-            btnReceipt.setOnClickListener(v -> getParentFragmentManager()
-                    .beginTransaction()
-                    .replace(R.id.fragmentContainer, ReceiptFragment.newInstance(paymentId))
-                    .addToBackStack(null)
-                    .commit());
+            btnReceipt.setOnClickListener(v -> {
+                if (!isAdded() || getParentFragmentManager().isStateSaved()) return;
+                getParentFragmentManager()
+                        .beginTransaction()
+                        .replace(R.id.fragmentContainer, ReceiptFragment.newInstance(paymentId))
+                        .addToBackStack(null)
+                        .commit();
+            });
             loadReceipt(paymentId);
         } else {
             btnReceipt.setVisibility(View.GONE);

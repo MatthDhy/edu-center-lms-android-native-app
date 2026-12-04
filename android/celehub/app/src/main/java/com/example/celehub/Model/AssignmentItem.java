@@ -1,13 +1,13 @@
 package com.example.celehub.Model;
 
 /**
- * Bài tập (khớp AssignmentDto của backend).
+ * Bài tập / Quiz (khớp AssignmentDto của backend).
  * Học viên: status = PENDING | OVERDUE | SUBMITTED | GRADED, mySubmission có giá trị nếu đã nộp.
  * Giảng viên: status = null, ba số đếm có giá trị.
  */
 public class AssignmentItem {
     private Long id;
-    private String type;
+    private String type;          // "ESSAY" | "QUIZ"
     private Long courseId;
     private String courseName;
     private String title;
@@ -22,19 +22,35 @@ public class AssignmentItem {
     private Long submittedCount;
     private Long gradedCount;
     private Long totalStudents;
+    private boolean graded;
+    private String quizStatus;    // NOT_STARTED | IN_PROGRESS | SUBMITTED | MISSED
+    private Double quizScore;
+    private Integer exitCount;
+    private Integer durationMinutes;
+    private Long attemptId;
 
     public Long getId() { return id; }
+    public String getType() { return type; }
     public Long getCourseId() { return courseId; }
     public String getCourseName() { return courseName; }
     public String getTitle() { return title; }
     public String getDescription() { return description; }
     public String getAttachmentUrl() { return attachmentUrl; }
     public String getDeadline() { return deadline; }
+    public Double getMaxScore() { return maxScore; }
+    public String getCreatedAt() { return createdAt; }
+    public Long getMinutesLeft() { return minutesLeft; }
     public String getStatus() { return status; }
     public SubmissionItem getMySubmission() { return mySubmission; }
     public Long getSubmittedCount() { return submittedCount; }
     public Long getGradedCount() { return gradedCount; }
     public Long getTotalStudents() { return totalStudents; }
+    public boolean isGradedAssignment() { return graded; }
+    public String getQuizStatus() { return quizStatus; }
+    public Double getQuizScore() { return quizScore; }
+    public Integer getExitCount() { return exitCount; }
+    public Integer getDurationMinutes() { return durationMinutes; }
+    public Long getAttemptId() { return attemptId; }
 
     /** Điểm tối đa, mặc định 10 nếu bài không đặt. */
     public double getMaxScoreOrDefault() { return maxScore != null ? maxScore : 10.0; }
@@ -43,10 +59,8 @@ public class AssignmentItem {
     public boolean isOverdue() { return "OVERDUE".equals(status); }
     public boolean isSubmitted() { return "SUBMITTED".equals(status); }
     public boolean isGraded() { return "GRADED".equals(status); }
-    public Long getMinutesLeft() { return minutesLeft; }
+    public boolean isQuiz() { return "QUIZ".equals(type); }
 
     /** Đã hết hạn nộp (backend trả minutesLeft âm). */
     public boolean isClosed() { return minutesLeft != null && minutesLeft < 0; }
-    private String teacherName;
-    public String getTeacherName() { return teacherName; }
 }

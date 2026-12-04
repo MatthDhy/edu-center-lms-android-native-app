@@ -1,20 +1,34 @@
 package com.example.celehub.Fragment;
 
-import android.graphics.Color;
-import android.graphics.Typeface;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.ItemTouchHelper;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.card.MaterialCardView;
+import com.example.celehub.API.ApiClient;
+import com.example.celehub.API.ApiErrors;
+import com.example.celehub.Adapter.ClassNotificationAdapter;
+import com.example.celehub.Adapter.GeneralNewsAdapter;
+import com.example.celehub.Model.ApiResponse;
+import com.example.celehub.Model.NotificationItem;
+import com.example.celehub.Model.NotificationPage;
+import com.example.celehub.Model.UnreadCountResponse;
+import com.example.celehub.R;
+import com.example.celehub.Util.ChildHeader;
+import com.google.android.material.button.MaterialButton;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,28 +38,35 @@ import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
-import com.example.celehub.API.ApiClient;
-import com.example.celehub.API.ApiErrors;
-import com.example.celehub.Model.ApiResponse;
-import com.example.celehub.Model.NotificationItem;
-import com.example.celehub.Model.NotificationPage;
-import com.example.celehub.R;
-import com.example.celehub.Util.ChildHeader;
-import com.example.celehub.Util.HomeFormat;
-
 /**
- * Danh sách thông báo, mới nhất ở trên. Thông báo chưa đọc có nền tím nhạt, chấm tròn và chữ đậm;
- * bấm vào hoặc "Đọc tất cả" thì chỉ bỏ phần nổi bật đó, thông báo vẫn ở lại trong danh sách.
+ * Thông báo 2 tab: "Chung" (lưới 2 cột tin tức kèm ảnh thumbnail) và "Lớp học" (danh sách hỗ trợ vuốt xóa).
  */
 public class NotificationFragment extends Fragment {
 
+    private static final String TYPE_GENERAL = "GENERAL";
+    private static final String TYPE_CLASS = "CLASS";
     private static final int PAGE_SIZE = 20;
 
-    private final List<NotificationItem> items = new ArrayList<>();
-    private int nextPage = 0;
-    private int totalPages = 1;
-    private boolean loading;
-    private boolean markingAll;
+    private final List<NotificationItem> generalItems = new ArrayList<>();
+    private final List<NotificationItem> classItems = new ArrayList<>();
+    private final List<Call<?>> activeCalls = new ArrayList<>();
+
+    private String activeType = TYPE_GENERAL;
+    private int generalNextPage = 0, generalTotalPages = 1;
+    private int classNextPage = 0, classTotalPages = 1;
+    private long generalUnread = 0, classUnread = 0;
+    private boolean generalLoadedOnce = false, classLoadedOnce = false;
+    private boolean loading = false;
+    private boolean markingAll = false;
+
+    private TextView tabGeneral, tabClass, tvSummary, btnReadAll, tvEmpty;
+    private ProgressBar progressLoading;
+    private MaterialButton btnLoadMore;
+    private RecyclerView rvNotifications;
+
+    private GeneralNewsAdapter generalAdapter;
+    private ClassNotificationAdapter classAdapter;
+    private ItemTouchHelper swipeHelper;
 
     @Nullable
     @Override
@@ -53,187 +74,400 @@ public class NotificationFragment extends Fragment {
                              @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_notification, container, false);
-        ChildHeader.bind(this, view, "Thông báo");
+        ChildHeader.bind(this, view, getString(R.string.notif_title));
 
-        view.findViewById(R.id.btnReadAll).setOnClickListener(v -> readAll());
-        view.findViewById(R.id.btnLoadMore).setOnClickListener(v -> loadPage());
+        tabGeneral = view.findViewById(R.id.tabGeneral);
+        tabClass = view.findViewById(R.id.tabClass);
+        tvSummary = view.findViewById(R.id.tvSummary);
+        btnReadAll = view.findViewById(R.id.btnReadAll);
+        tvEmpty = view.findViewById(R.id.tvEmpty);
+        progressLoading = view.findViewById(R.id.progressLoading);
+        btnLoadMore = view.findViewById(R.id.btnLoadMore);
+        rvNotifications = view.findViewById(R.id.rvNotifications);
 
+        generalAdapter = new GeneralNewsAdapter(this::onItemClick);
+        classAdapter = new ClassNotificationAdapter(this::onItemClick);
 
+        swipeHelper = new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(
+                0, ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT) {
+            @Override
+            public boolean onMove(@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder vh,
+                                  @NonNull RecyclerView.ViewHolder target) {
+                return false;
+            }
+
+            @Override
+            public int getSwipeDirs(@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder vh) {
+                return TYPE_CLASS.equals(activeType) ? super.getSwipeDirs(rv, vh) : 0;
+            }
+
+            @Override
+            public void onSwiped(@NonNull RecyclerView.ViewHolder vh, int direction) {
+                int pos = vh.getBindingAdapterPosition();
+                if (pos == RecyclerView.NO_POSITION || pos >= classItems.size()) return;
+                deleteClassNotification(pos);
+            }
+        });
+        swipeHelper.attachToRecyclerView(rvNotifications);
+
+        tabGeneral.setOnClickListener(v -> switchTab(TYPE_GENERAL));
+        tabClass.setOnClickListener(v -> switchTab(TYPE_CLASS));
+        btnReadAll.setOnClickListener(v -> readAll());
+        btnLoadMore.setOnClickListener(v -> loadPage(activeType));
+
+        applyTabLayoutManager();
+        styleTabs();
         return view;
     }
+
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        // Lần đầu: tải trang đầu. Quay lại từ màn chi tiết: vẽ lại từ dữ liệu đã có.
-        if (items.isEmpty()) loadPage(); else render();
+        loadUnreadCount();
+        if (isCurrentLoaded()) {
+            render();
+        } else {
+            loadPage(activeType);
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        for (Call<?> c : activeCalls) {
+            c.cancel();
+        }
+        activeCalls.clear();
+        loading = false;
+        markingAll = false;
+        if (swipeHelper != null) {
+            swipeHelper.attachToRecyclerView(null);
+            swipeHelper = null;
+        }
+        rvNotifications = null;
+        tabGeneral = null;
+        tabClass = null;
+        tvSummary = null;
+        btnReadAll = null;
+        tvEmpty = null;
+        progressLoading = null;
+        btnLoadMore = null;
+        super.onDestroyView();
+    }
+
+    private boolean isCurrentLoaded() {
+        return TYPE_GENERAL.equals(activeType) ? generalLoadedOnce : classLoadedOnce;
+    }
+
+    private void switchTab(String type) {
+        if (activeType.equals(type)) return;
+        activeType = type;
+        loading = false;
+        applyTabLayoutManager();
+        styleTabs();
+        render();
+        if (!isCurrentLoaded()) {
+            loadPage(activeType);
+        }
+    }
+
+    private void applyTabLayoutManager() {
+        if (rvNotifications == null) return;
+        if (TYPE_GENERAL.equals(activeType)) {
+            rvNotifications.setLayoutManager(new GridLayoutManager(requireContext(), 2));
+            rvNotifications.setAdapter(generalAdapter);
+        } else {
+            rvNotifications.setLayoutManager(new LinearLayoutManager(requireContext()));
+            rvNotifications.setAdapter(classAdapter);
+        }
+    }
+
+    private void styleTabs() {
+        if (tabGeneral == null || tabClass == null || !isAdded()) return;
+        tabGeneral.setText(generalUnread > 0
+                ? getString(R.string.notif_tab_general) + " (" + generalUnread + ")"
+                : getString(R.string.notif_tab_general));
+        tabClass.setText(classUnread > 0
+                ? getString(R.string.notif_tab_class) + " (" + classUnread + ")"
+                : getString(R.string.notif_tab_class));
+
+        styleTab(tabGeneral, TYPE_GENERAL.equals(activeType));
+        styleTab(tabClass, TYPE_CLASS.equals(activeType));
+    }
+
+    private void styleTab(TextView tabView, boolean active) {
+        if (active) {
+            tabView.setBackgroundResource(R.drawable.bg_round_12);
+            tabView.setBackgroundTintList(ColorStateList.valueOf(0xFF3B2A78));
+            tabView.setTextColor(0xFFFFFFFF);
+        } else {
+            tabView.setBackground(null);
+            tabView.setTextColor(requireContext().getColor(R.color.color_text_muted));
+        }
     }
 
     // ===================== Tải dữ liệu =====================
 
-    private void loadPage() {
+    private void loadUnreadCount() {
+        Call<ApiResponse<UnreadCountResponse>> call = ApiClient.get(requireContext()).getUnreadCount();
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<UnreadCountResponse>>() {
+            @Override
+            public void onResponse(Call<ApiResponse<UnreadCountResponse>> c,
+                                   Response<ApiResponse<UnreadCountResponse>> res) {
+                activeCalls.remove(c);
+                if (c.isCanceled() || !isAdded() || getView() == null) return;
+                if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
+                    UnreadCountResponse counts = res.body().getData();
+                    generalUnread = counts.getGeneral();
+                    classUnread = counts.getClassCount();
+                    styleTabs();
+                    updateHeader();
+                }
+            }
+
+            @Override
+            public void onFailure(Call<ApiResponse<UnreadCountResponse>> c, Throwable t) {
+                activeCalls.remove(c);
+            }
+        });
+    }
+
+    private void loadPage(final String type) {
         if (loading) return;
         loading = true;
         render();
 
-        ApiClient.get(requireContext()).getNotifications(nextPage, PAGE_SIZE)
-                .enqueue(new Callback<ApiResponse<NotificationPage>>() {
-                    @Override
-                    public void onResponse(Call<ApiResponse<NotificationPage>> call,
-                                           Response<ApiResponse<NotificationPage>> res) {
-                        loading = false;
-                        if (!isAdded() || getView() == null) return;
-                        if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
-                            NotificationPage p = res.body().getData();
-                            if (p.getContent() != null) items.addAll(p.getContent());
-                            nextPage = p.getPage() + 1;
-                            totalPages = p.getTotalPages();
-                        } else {
-                            Toast.makeText(requireContext(),
-                                    ApiErrors.messageOf(res, "Không tải được thông báo"),
-                                    Toast.LENGTH_SHORT).show();
-                        }
-                        render();
-                    }
+        int page = TYPE_GENERAL.equals(type) ? generalNextPage : classNextPage;
+        Call<ApiResponse<NotificationPage>> call =
+                ApiClient.get(requireContext()).getNotifications(page, PAGE_SIZE, null, type);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<NotificationPage>>() {
+            @Override
+            public void onResponse(Call<ApiResponse<NotificationPage>> c,
+                                   Response<ApiResponse<NotificationPage>> res) {
+                activeCalls.remove(c);
+                loading = false;
+                if (c.isCanceled() || !isAdded() || getView() == null) return;
 
-                    @Override
-                    public void onFailure(Call<ApiResponse<NotificationPage>> call, Throwable t) {
-                        loading = false;
-                        if (!isAdded() || getView() == null) return;
-                        Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
-                        render();
+                if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
+                    NotificationPage p = res.body().getData();
+                    if (TYPE_GENERAL.equals(type)) {
+                        if (p.getContent() != null) generalItems.addAll(p.getContent());
+                        generalNextPage = p.getPage() + 1;
+                        generalTotalPages = p.getTotalPages();
+                        generalLoadedOnce = true;
+                    } else {
+                        if (p.getContent() != null) classItems.addAll(p.getContent());
+                        classNextPage = p.getPage() + 1;
+                        classTotalPages = p.getTotalPages();
+                        classLoadedOnce = true;
                     }
-                });
+                } else {
+                    Toast.makeText(requireContext(),
+                            ApiErrors.messageOf(res, getString(R.string.notif_load_error)),
+                            Toast.LENGTH_SHORT).show();
+                }
+                if (type.equals(activeType)) {
+                    render();
+                }
+            }
+
+            @Override
+            public void onFailure(Call<ApiResponse<NotificationPage>> c, Throwable t) {
+                activeCalls.remove(c);
+                loading = false;
+                if (c.isCanceled() || !isAdded() || getView() == null) return;
+                Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
+                if (type.equals(activeType)) {
+                    render();
+                }
+            }
+        });
     }
 
     // ===================== Vẽ giao diện =====================
 
     private void render() {
-        View v = getView();
-        if (v == null) return;
+        if (!isAdded() || getView() == null) return;
+        List<NotificationItem> current = TYPE_GENERAL.equals(activeType) ? generalItems : classItems;
+        int nextPage = TYPE_GENERAL.equals(activeType) ? generalNextPage : classNextPage;
+        int totalPages = TYPE_GENERAL.equals(activeType) ? generalTotalPages : classTotalPages;
 
-        LinearLayout list = v.findViewById(R.id.llList);
-        TextView empty = v.findViewById(R.id.tvEmpty);
-        list.removeAllViews();
-
-        LayoutInflater inflater = LayoutInflater.from(requireContext());
-        for (NotificationItem n : items) {
-            View row = inflater.inflate(R.layout.item_notification, list, false);
-            ((TextView) row.findViewById(R.id.tvTitle)).setText(n.getTitle());
-            TextView content = row.findViewById(R.id.tvContent);
-            boolean hasContent = n.getContent() != null && !n.getContent().trim().isEmpty();
-            content.setVisibility(hasContent ? View.VISIBLE : View.GONE);
-            if (hasContent) content.setText(n.getContent());
-            ((TextView) row.findViewById(R.id.tvTime)).setText(HomeFormat.ago(n.getCreatedAt()));
-
-            styleRow(row, n);
-            row.setOnClickListener(x -> {
-                if (!n.isRead()) markRead(n, row);
-                openDetail(n);
-            });
-            list.addView(row);
-        }
-
-        if (items.isEmpty()) {
-            empty.setText(loading ? "Đang tải..." : "Chưa có thông báo nào.");
-            empty.setVisibility(View.VISIBLE);
+        if (TYPE_GENERAL.equals(activeType)) {
+            generalAdapter.submitList(current);
         } else {
-            empty.setVisibility(View.GONE);
+            classAdapter.submitList(current);
         }
-        v.findViewById(R.id.btnLoadMore).setVisibility(
-                !loading && nextPage < totalPages ? View.VISIBLE : View.GONE);
-        updateHeader(v);
+
+        progressLoading.setVisibility(loading && current.isEmpty() ? View.VISIBLE : View.GONE);
+        if (current.isEmpty() && !loading) {
+            tvEmpty.setText(TYPE_GENERAL.equals(activeType)
+                    ? getString(R.string.notif_empty_general)
+                    : getString(R.string.notif_empty_class));
+            tvEmpty.setVisibility(View.VISIBLE);
+        } else {
+            tvEmpty.setVisibility(View.GONE);
+        }
+
+        btnLoadMore.setVisibility(!loading && nextPage < totalPages ? View.VISIBLE : View.GONE);
+        updateHeader();
     }
-    private void openDetail(NotificationItem n) {
-        getParentFragmentManager()
-                .beginTransaction()
-                .replace(R.id.fragmentContainer, NotificationDetailFragment.newInstance(n))
+
+    private void updateHeader() {
+        if (!isAdded() || getView() == null) return;
+        List<NotificationItem> current = TYPE_GENERAL.equals(activeType) ? generalItems : classItems;
+        int nextPage = TYPE_GENERAL.equals(activeType) ? generalNextPage : classNextPage;
+        int totalPages = TYPE_GENERAL.equals(activeType) ? generalTotalPages : classTotalPages;
+
+        long serverUnread = TYPE_GENERAL.equals(activeType) ? generalUnread : classUnread;
+        long localUnread = 0;
+        for (NotificationItem n : current) {
+            if (!n.isRead()) localUnread++;
+        }
+        long unread = Math.max(serverUnread, localUnread);
+        boolean more = nextPage < totalPages;
+
+        if (current.isEmpty() && unread == 0) {
+            tvSummary.setText("");
+        } else if (unread > 0) {
+            tvSummary.setText(unread + " thông báo chưa đọc");
+        } else {
+            tvSummary.setText(more ? "" : getString(R.string.notif_all_read));
+        }
+        btnReadAll.setVisibility(unread > 0 ? View.VISIBLE : View.GONE);
+    }
+
+    // ===================== Tương tác =====================
+
+    private void onItemClick(NotificationItem item) {
+        if (!item.isRead()) {
+            markRead(item);
+        }
+        FragmentManager fm = getParentFragmentManager();
+        if (fm.isStateSaved()) return;
+        fm.beginTransaction()
+                .replace(R.id.fragmentContainer, NotificationDetailFragment.newInstance(item))
                 .addToBackStack(null)
                 .commit();
     }
 
-    /** Chưa đọc: nền tím nhạt + chấm + chữ đậm. Đã đọc: nền trắng, chữ thường, không chấm. */
-    private void styleRow(View row, NotificationItem n) {
-        boolean read = n.isRead();
-        ((MaterialCardView) row).setCardBackgroundColor(read
-                ? Color.WHITE : requireContext().getColor(R.color.color_primary_container));
-        row.findViewById(R.id.dotUnread).setVisibility(read ? View.INVISIBLE : View.VISIBLE);
-
-        TextView title = row.findViewById(R.id.tvTitle);
-        title.setTypeface(title.getTypeface(), read ? Typeface.NORMAL : Typeface.BOLD);
-        title.setTextColor(requireContext().getColor(
-                read ? R.color.color_text_secondary : R.color.color_on_surface));
-    }
-
-    private void updateHeader(View v) {
-        int unread = 0;
-        for (NotificationItem n : items) if (!n.isRead()) unread++;
-        boolean more = nextPage < totalPages;
-
-        TextView summary = v.findViewById(R.id.tvSummary);
-        if (items.isEmpty()) {
-            summary.setText("");
-        } else if (unread > 0) {
-            summary.setText(unread + (more ? "+" : "") + " thông báo chưa đọc");
-        } else {
-            summary.setText(more ? "" : "Bạn đã đọc hết thông báo");
-        }
-        v.findViewById(R.id.btnReadAll).setVisibility(unread > 0 ? View.VISIBLE : View.GONE);
-    }
-
-    // ===================== Đánh dấu đã đọc =====================
-
-    private void markRead(NotificationItem n, View row) {
-        ApiClient.get(requireContext()).markNotificationRead(n.getId())
-                .enqueue(new Callback<ApiResponse<Void>>() {
-                    @Override
-                    public void onResponse(Call<ApiResponse<Void>> call, Response<ApiResponse<Void>> res) {
-                        if (res.isSuccessful()) {
-                            n.markRead();   // đổi dữ liệu trước, kể cả khi danh sách đang ẩn sau màn chi tiết
-                            View v = getView();
-                            if (!isAdded() || v == null) return;   // quay lại thì onCreateView vẽ lại từ dữ liệu mới
-                            if (row.isAttachedToWindow()) styleRow(row, n); else render();
-                            updateHeader(v);
-                        } else if (isAdded()) {
-                            Toast.makeText(requireContext(),
-                                    ApiErrors.messageOf(res, "Không thể đánh dấu đã đọc"),
-                                    Toast.LENGTH_SHORT).show();
-                        }
+    private void markRead(NotificationItem n) {
+        if (n.getId() == null) return;
+        final String itemType = n.getType();
+        Call<ApiResponse<Void>> call = ApiClient.get(requireContext()).markNotificationRead(n.getId());
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<Void>>() {
+            @Override
+            public void onResponse(Call<ApiResponse<Void>> c, Response<ApiResponse<Void>> res) {
+                activeCalls.remove(c);
+                if (c.isCanceled()) return;
+                if (res.isSuccessful()) {
+                    if (!n.isRead()) {
+                        n.markRead();
+                        if (TYPE_GENERAL.equals(itemType) && generalUnread > 0) generalUnread--;
+                        if (TYPE_CLASS.equals(itemType) && classUnread > 0) classUnread--;
                     }
+                    if (!isAdded() || getView() == null) return;
+                    styleTabs();
+                    render();
+                } else if (isAdded()) {
+                    Toast.makeText(requireContext(),
+                            ApiErrors.messageOf(res, getString(R.string.notif_mark_read_error)),
+                            Toast.LENGTH_SHORT).show();
+                }
+            }
 
-                    @Override
-                    public void onFailure(Call<ApiResponse<Void>> call, Throwable t) {
-                        if (!isAdded()) return;
-                        Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_SHORT).show();
-                    }
-                });
+            @Override
+            public void onFailure(Call<ApiResponse<Void>> c, Throwable t) {
+                activeCalls.remove(c);
+                if (c.isCanceled() || !isAdded()) return;
+                Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 
     private void readAll() {
         if (markingAll) return;
         markingAll = true;
-        ApiClient.get(requireContext()).markAllNotificationsRead()
-                .enqueue(new Callback<ApiResponse<Map<String, Integer>>>() {
-                    @Override
-                    public void onResponse(Call<ApiResponse<Map<String, Integer>>> call,
-                                           Response<ApiResponse<Map<String, Integer>>> res) {
-                        markingAll = false;
-                        if (!isAdded() || getView() == null) return;
-                        if (res.isSuccessful()) {
-                            for (NotificationItem n : items) n.markRead();
-                            render();
-                        } else {
-                            Toast.makeText(requireContext(),
-                                    ApiErrors.messageOf(res, "Không thể đánh dấu đã đọc"),
-                                    Toast.LENGTH_SHORT).show();
-                        }
-                    }
+        final String targetType = activeType;
+        Call<ApiResponse<Map<String, Integer>>> call =
+                ApiClient.get(requireContext()).markAllNotificationsRead(targetType);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<Map<String, Integer>>>() {
+            @Override
+            public void onResponse(Call<ApiResponse<Map<String, Integer>>> c,
+                                   Response<ApiResponse<Map<String, Integer>>> res) {
+                activeCalls.remove(c);
+                markingAll = false;
+                if (c.isCanceled() || !isAdded() || getView() == null) return;
+                if (res.isSuccessful()) {
+                    List<NotificationItem> list = TYPE_GENERAL.equals(targetType) ? generalItems : classItems;
+                    for (NotificationItem n : list) n.markRead();
+                    if (TYPE_GENERAL.equals(targetType)) generalUnread = 0;
+                    else classUnread = 0;
+                    styleTabs();
+                    render();
+                } else {
+                    Toast.makeText(requireContext(),
+                            ApiErrors.messageOf(res, getString(R.string.notif_mark_read_error)),
+                            Toast.LENGTH_SHORT).show();
+                }
+            }
 
-                    @Override
-                    public void onFailure(Call<ApiResponse<Map<String, Integer>>> call, Throwable t) {
-                        markingAll = false;
-                        if (!isAdded()) return;
-                        Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_SHORT).show();
-                    }
-                });
+            @Override
+            public void onFailure(Call<ApiResponse<Map<String, Integer>>> c, Throwable t) {
+                activeCalls.remove(c);
+                markingAll = false;
+                if (c.isCanceled() || !isAdded()) return;
+                Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void deleteClassNotification(int position) {
+        NotificationItem removed = classItems.remove(position);
+        classAdapter.submitList(classItems);
+        if (!removed.isRead() && classUnread > 0) {
+            classUnread--;
+        }
+        styleTabs();
+        render();
+
+        if (removed.getId() == null) return;
+        Call<ApiResponse<Void>> call = ApiClient.get(requireContext()).deleteNotification(removed.getId());
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<Void>>() {
+            @Override
+            public void onResponse(Call<ApiResponse<Void>> c, Response<ApiResponse<Void>> res) {
+                activeCalls.remove(c);
+                if (c.isCanceled() || !isAdded()) return;
+                if (res.isSuccessful()) {
+                    Toast.makeText(requireContext(), R.string.notif_deleted, Toast.LENGTH_SHORT).show();
+                } else {
+                    restoreDeleted(position, removed);
+                    Toast.makeText(requireContext(),
+                            ApiErrors.messageOf(res, getString(R.string.notif_delete_error)),
+                            Toast.LENGTH_SHORT).show();
+                }
+            }
+
+            @Override
+            public void onFailure(Call<ApiResponse<Void>> c, Throwable t) {
+                activeCalls.remove(c);
+                if (c.isCanceled() || !isAdded()) return;
+                restoreDeleted(position, removed);
+                Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void restoreDeleted(int position, NotificationItem item) {
+        int insertAt = Math.min(position, classItems.size());
+        classItems.add(insertAt, item);
+        if (!item.isRead()) classUnread++;
+        if (getView() != null) {
+            styleTabs();
+            render();
+        }
     }
 }
