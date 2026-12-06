@@ -17,13 +17,17 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
 
 import com.google.android.material.button.MaterialButton;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 
 import okhttp3.MultipartBody;
 import retrofit2.Call;
@@ -47,9 +51,11 @@ import com.example.celehub.Util.HomeFormat;
 public class EditAssignmentFragment extends Fragment {
 
     private static final String ARG_ID = "assignment_id";
+    private static final TimeZone VN_TZ = TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
 
+    private final List<Call<?>> activeCalls = new ArrayList<>();
     private long assignmentId;
-    private Calendar deadline = Calendar.getInstance();
+    private Calendar deadline = Calendar.getInstance(VN_TZ);
     private boolean deadlineChanged;   // chỉ gửi hạn nộp khi giảng viên thật sự đổi
     private boolean loaded;
     private boolean saving;
@@ -91,15 +97,26 @@ public class EditAssignmentFragment extends Fragment {
         return view;
     }
 
+    @Override
+    public void onDestroyView() {
+        for (Call<?> c : activeCalls) {
+            c.cancel();
+        }
+        activeCalls.clear();
+        super.onDestroyView();
+    }
+
     // ===================== Tải giá trị hiện tại =====================
 
     private void load() {
-        ApiClient.get(requireContext()).getAssignment(assignmentId)
-                .enqueue(new Callback<ApiResponse<AssignmentItem>>() {
+        Call<ApiResponse<AssignmentItem>> call = ApiClient.get(requireContext()).getAssignment(assignmentId);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<AssignmentItem>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<AssignmentItem>> call,
                                            Response<ApiResponse<AssignmentItem>> res) {
-                        if (!isAdded() || getView() == null) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded() || getView() == null) return;
                         if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
                             fill(res.body().getData());
                         } else {
@@ -111,7 +128,8 @@ public class EditAssignmentFragment extends Fragment {
 
                     @Override
                     public void onFailure(Call<ApiResponse<AssignmentItem>> call, Throwable t) {
-                        if (!isAdded() || getView() == null) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded() || getView() == null) return;
                         Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
                     }
                 });
@@ -139,10 +157,12 @@ public class EditAssignmentFragment extends Fragment {
     // ===================== Hạn nộp =====================
 
     private void showDeadline(View v) {
-        ((TextView) v.findViewById(R.id.tvDate)).setText(
-                new SimpleDateFormat("dd/MM/yyyy", Locale.US).format(deadline.getTime()));
-        ((TextView) v.findViewById(R.id.tvTime)).setText(
-                new SimpleDateFormat("HH:mm", Locale.US).format(deadline.getTime()));
+        SimpleDateFormat dfDate = new SimpleDateFormat("dd/MM/yyyy", Locale.US);
+        dfDate.setTimeZone(VN_TZ);
+        SimpleDateFormat dfTime = new SimpleDateFormat("HH:mm", Locale.US);
+        dfTime.setTimeZone(VN_TZ);
+        ((TextView) v.findViewById(R.id.tvDate)).setText(dfDate.format(deadline.getTime()));
+        ((TextView) v.findViewById(R.id.tvTime)).setText(dfTime.format(deadline.getTime()));
     }
 
     private void pickDate() {
@@ -290,14 +310,16 @@ public class EditAssignmentFragment extends Fragment {
             etMax.setError("Điểm tối đa phải lớn hơn 0 và nhỏ hơn 1000");
             return;
         }
-        if (deadlineChanged && !deadline.after(Calendar.getInstance())) {
+        if (deadlineChanged && !deadline.after(Calendar.getInstance(VN_TZ))) {
             Toast.makeText(requireContext(), "Hạn nộp mới phải sau thời điểm hiện tại",
                     Toast.LENGTH_SHORT).show();
             return;
         }
 
+        SimpleDateFormat isoFmt = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
+        isoFmt.setTimeZone(VN_TZ);
         String iso = deadlineChanged
-                ? new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(deadline.getTime())
+                ? isoFmt.format(deadline.getTime())
                 : null;
         UpdateAssignmentBody body = new UpdateAssignmentBody(title, desc, iso, max);
 
@@ -306,12 +328,14 @@ public class EditAssignmentFragment extends Fragment {
         renderFile();
 
         // Bước 1: lưu thông tin. Bước 2 (nếu có): thay hoặc xóa tệp đề bài.
-        ApiClient.get(requireContext()).updateAssignment(assignmentId, body)
-                .enqueue(new Callback<ApiResponse<AssignmentItem>>() {
+        Call<ApiResponse<AssignmentItem>> call = ApiClient.get(requireContext()).updateAssignment(assignmentId, body);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<AssignmentItem>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<AssignmentItem>> call,
                                            Response<ApiResponse<AssignmentItem>> res) {
-                        if (!isAdded()) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded()) return;
                         if (res.isSuccessful()) {
                             applyAttachment();
                         } else {
@@ -325,7 +349,8 @@ public class EditAssignmentFragment extends Fragment {
 
                     @Override
                     public void onFailure(Call<ApiResponse<AssignmentItem>> call, Throwable t) {
-                        if (!isAdded()) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded()) return;
                         endSaving();
                         Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
                     }
@@ -345,11 +370,13 @@ public class EditAssignmentFragment extends Fragment {
             return;
         }
 
+        activeCalls.add(call);
         call.enqueue(new Callback<ApiResponse<AssignmentItem>>() {
             @Override
             public void onResponse(Call<ApiResponse<AssignmentItem>> call,
                                    Response<ApiResponse<AssignmentItem>> res) {
-                if (!isAdded()) return;
+                activeCalls.remove(call);
+                if (call.isCanceled() || !isAdded()) return;
                 if (res.isSuccessful()) {
                     finishSaved();
                 } else {
@@ -363,7 +390,8 @@ public class EditAssignmentFragment extends Fragment {
 
             @Override
             public void onFailure(Call<ApiResponse<AssignmentItem>> call, Throwable t) {
-                if (!isAdded()) return;
+                activeCalls.remove(call);
+                if (call.isCanceled() || !isAdded()) return;
                 endSaving();
                 Toast.makeText(requireContext(),
                         "Đã lưu thông tin nhưng chưa cập nhật được tệp. " + ApiErrors.NETWORK_ERROR,
@@ -374,7 +402,10 @@ public class EditAssignmentFragment extends Fragment {
 
     private void finishSaved() {
         Toast.makeText(requireContext(), "Đã cập nhật bài tập", Toast.LENGTH_SHORT).show();
-        getParentFragmentManager().popBackStack();   // về màn chi tiết, màn đó tải lại
+        FragmentManager fm = getParentFragmentManager();
+        if (!fm.isStateSaved()) {
+            fm.popBackStack();   // về màn chi tiết, màn đó tải lại
+        }
     }
 
     private void endSaving() {

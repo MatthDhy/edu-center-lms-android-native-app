@@ -1,5 +1,9 @@
 package com.example.celehub.Model;
 
+import com.example.celehub.Util.HomeFormat;
+
+import java.util.Date;
+
 /**
  * Bài tập / Quiz (khớp AssignmentDto của backend).
  * Học viên: status = PENDING | OVERDUE | SUBMITTED | GRADED, mySubmission có giá trị nếu đã nộp.
@@ -63,4 +67,26 @@ public class AssignmentItem {
 
     /** Đã hết hạn nộp (backend trả minutesLeft âm). */
     public boolean isClosed() { return minutesLeft != null && minutesLeft < 0; }
+
+    /** Tạo AssignmentItem từ TeacherTaskItem (GET /api/teacher/tasks). */
+    public static AssignmentItem fromTeacherTask(TeacherTaskItem t) {
+        AssignmentItem a = new AssignmentItem();
+        a.id = t.getId();
+        a.type = t.getType();
+        a.courseId = t.getCourseId();
+        a.courseName = t.getCourseName();
+        a.title = t.getTitle();
+        a.deadline = t.getDeadline();
+        a.createdAt = t.getCreatedAt();
+        a.graded = t.isGraded();
+        a.submittedCount = t.getSubmittedCount();
+        a.gradedCount = t.getGradedCount();
+        a.totalStudents = t.getTotalStudents();
+        Date d = HomeFormat.parse(t.getDeadline());
+        if (d != null) {
+            long diffMs = d.getTime() - System.currentTimeMillis();
+            a.minutesLeft = diffMs < 0 ? Math.min(-1L, diffMs / 60000L) : diffMs / 60000L;
+        }
+        return a;
+    }
 }

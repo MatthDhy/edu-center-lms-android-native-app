@@ -12,6 +12,7 @@ val localProps = Properties().apply {
     }
 }
 val apiBaseUrl = localProps.getProperty("api.base.url", "http://129.221.134.7:8080/")
+val releaseApiBaseUrl = localProps.getProperty("api.release.base.url", apiBaseUrl)
 
 android {
     namespace = "com.example.celehub"
@@ -38,7 +39,7 @@ android {
             buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         }
         release {
-            buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+            buildConfigField("String", "API_BASE_URL", "\"$releaseApiBaseUrl\"")
             optimization {
                 enable = false
             }

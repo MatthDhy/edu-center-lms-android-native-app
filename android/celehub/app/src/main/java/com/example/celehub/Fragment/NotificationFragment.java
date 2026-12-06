@@ -56,7 +56,7 @@ public class NotificationFragment extends Fragment {
     private int classNextPage = 0, classTotalPages = 1;
     private long generalUnread = 0, classUnread = 0;
     private boolean generalLoadedOnce = false, classLoadedOnce = false;
-    private boolean loading = false;
+    private boolean generalLoading = false, classLoading = false;
     private boolean markingAll = false;
 
     private TextView tabGeneral, tabClass, tvSummary, btnReadAll, tvEmpty;
@@ -137,7 +137,8 @@ public class NotificationFragment extends Fragment {
             c.cancel();
         }
         activeCalls.clear();
-        loading = false;
+        generalLoading = false;
+        classLoading = false;
         markingAll = false;
         if (swipeHelper != null) {
             swipeHelper.attachToRecyclerView(null);
@@ -158,10 +159,21 @@ public class NotificationFragment extends Fragment {
         return TYPE_GENERAL.equals(activeType) ? generalLoadedOnce : classLoadedOnce;
     }
 
+    private boolean isLoading(String type) {
+        return TYPE_GENERAL.equals(type) ? generalLoading : classLoading;
+    }
+
+    private void setLoading(String type, boolean value) {
+        if (TYPE_GENERAL.equals(type)) {
+            generalLoading = value;
+        } else {
+            classLoading = value;
+        }
+    }
+
     private void switchTab(String type) {
         if (activeType.equals(type)) return;
         activeType = type;
-        loading = false;
         applyTabLayoutManager();
         styleTabs();
         render();
@@ -233,9 +245,11 @@ public class NotificationFragment extends Fragment {
     }
 
     private void loadPage(final String type) {
-        if (loading) return;
-        loading = true;
-        render();
+        if (isLoading(type)) return;
+        setLoading(type, true);
+        if (type.equals(activeType)) {
+            render();
+        }
 
         int page = TYPE_GENERAL.equals(type) ? generalNextPage : classNextPage;
         Call<ApiResponse<NotificationPage>> call =
@@ -246,7 +260,7 @@ public class NotificationFragment extends Fragment {
             public void onResponse(Call<ApiResponse<NotificationPage>> c,
                                    Response<ApiResponse<NotificationPage>> res) {
                 activeCalls.remove(c);
-                loading = false;
+                setLoading(type, false);
                 if (c.isCanceled() || !isAdded() || getView() == null) return;
 
                 if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
@@ -275,7 +289,7 @@ public class NotificationFragment extends Fragment {
             @Override
             public void onFailure(Call<ApiResponse<NotificationPage>> c, Throwable t) {
                 activeCalls.remove(c);
-                loading = false;
+                setLoading(type, false);
                 if (c.isCanceled() || !isAdded() || getView() == null) return;
                 Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
                 if (type.equals(activeType)) {
@@ -299,8 +313,9 @@ public class NotificationFragment extends Fragment {
             classAdapter.submitList(current);
         }
 
-        progressLoading.setVisibility(loading && current.isEmpty() ? View.VISIBLE : View.GONE);
-        if (current.isEmpty() && !loading) {
+        boolean activeLoading = isLoading(activeType);
+        progressLoading.setVisibility(activeLoading && current.isEmpty() ? View.VISIBLE : View.GONE);
+        if (current.isEmpty() && !activeLoading) {
             tvEmpty.setText(TYPE_GENERAL.equals(activeType)
                     ? getString(R.string.notif_empty_general)
                     : getString(R.string.notif_empty_class));
@@ -309,7 +324,7 @@ public class NotificationFragment extends Fragment {
             tvEmpty.setVisibility(View.GONE);
         }
 
-        btnLoadMore.setVisibility(!loading && nextPage < totalPages ? View.VISIBLE : View.GONE);
+        btnLoadMore.setVisibility(!activeLoading && nextPage < totalPages ? View.VISIBLE : View.GONE);
         updateHeader();
     }
 

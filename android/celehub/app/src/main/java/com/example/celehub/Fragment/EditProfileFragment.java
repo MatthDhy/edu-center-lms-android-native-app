@@ -1,6 +1,8 @@
 package com.example.celehub.Fragment;
 
 import android.content.ContentResolver;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -48,6 +50,7 @@ import retrofit2.Response;
 public class EditProfileFragment extends Fragment {
 
     private static final int MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+    private static final int MAX_AVATAR_DIM = 1024;
 
     private final List<Call<?>> activeCalls = new ArrayList<>();
     private SessionManager session;
@@ -136,7 +139,7 @@ public class EditProfileFragment extends Fragment {
 
     private void onChangeAvatarClick() {
         String currentUrl = session.getAvatarUrl();
-        if (currentUrl.isEmpty()) {
+        if (currentUrl == null || currentUrl.trim().isEmpty()) {
             pickAvatarLauncher.launch("image/*");
             return;
         }
@@ -164,7 +167,12 @@ public class EditProfileFragment extends Fragment {
         }
         byte[] bytes;
         try {
-            bytes = readLimitedBytes(resolver, uri, MAX_AVATAR_BYTES);
+            bytes = decodeAndCompressAvatar(resolver, uri);
+            if (bytes != null) {
+                mime = "image/jpeg";
+            } else {
+                bytes = readLimitedBytes(resolver, uri, MAX_AVATAR_BYTES);
+            }
         } catch (IllegalArgumentException tooLarge) {
             Toast.makeText(requireContext(), R.string.profile_avatar_too_large, Toast.LENGTH_LONG).show();
             return;
@@ -242,6 +250,50 @@ public class EditProfileFragment extends Fragment {
         });
     }
 
+    @Nullable
+    private static byte[] decodeAndCompressAvatar(ContentResolver resolver, Uri uri) throws IOException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream in = resolver.openInputStream(uri)) {
+            if (in == null) throw new IOException("Cannot open input stream");
+            BitmapFactory.decodeStream(in, null, bounds);
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            return null;
+        }
+        int sample = 1;
+        int maxSide = Math.max(bounds.outWidth, bounds.outHeight);
+        while (maxSide / sample > MAX_AVATAR_DIM * 2) {
+            sample *= 2;
+        }
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        Bitmap decoded;
+        try (InputStream in = resolver.openInputStream(uri)) {
+            if (in == null) throw new IOException("Cannot open input stream");
+            decoded = BitmapFactory.decodeStream(in, null, opts);
+        }
+        if (decoded == null) return null;
+
+        Bitmap scaled = decoded;
+        int w = decoded.getWidth();
+        int h = decoded.getHeight();
+        if (Math.max(w, h) > MAX_AVATAR_DIM) {
+            float ratio = (float) MAX_AVATAR_DIM / Math.max(w, h);
+            scaled = Bitmap.createScaledBitmap(decoded,
+                    Math.max(1, Math.round(w * ratio)),
+                    Math.max(1, Math.round(h * ratio)), true);
+            if (scaled != decoded) decoded.recycle();
+        }
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            scaled.compress(Bitmap.CompressFormat.JPEG, 85, out);
+            return out.toByteArray();
+        } finally {
+            scaled.recycle();
+        }
+    }
+
     private static byte[] readLimitedBytes(ContentResolver resolver, Uri uri, int maxBytes) throws IOException {
         try (InputStream in = resolver.openInputStream(uri)) {
             if (in == null) throw new IOException("Cannot open input stream");
@@ -269,8 +321,8 @@ public class EditProfileFragment extends Fragment {
             tilName.setError("Vui lòng nhập họ và tên");
             valid = false;
         }
-        // Số điện thoại không bắt buộc, nhưng nếu nhập thì phải đủ 10 chữ số bắt đầu bằng 0
-        if (!phone.isEmpty() && !phone.matches("0\\d{9}")) {
+        // Số điện thoại không bắt buộc, nhưng nếu nhập thì phải khớp chuẩn backend (0xxxxxxxxx hoặc +84xxxxxxxxx)
+        if (!phone.isEmpty() && !phone.matches("^(0|\\+84)[0-9]{9}$")) {
             tilPhone.setError("Số điện thoại không hợp lệ");
             valid = false;
         }

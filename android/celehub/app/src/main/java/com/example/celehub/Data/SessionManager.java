@@ -9,6 +9,7 @@ import androidx.security.crypto.MasterKey;
 
 import com.example.celehub.Model.AuthResponse;
 import com.example.celehub.Model.UserDto;
+import com.example.celehub.Util.HomeFormat;
 
 /**
  * Lưu token và thông tin người dùng sau khi đăng nhập, để lần sau mở app khỏi đăng nhập lại.
@@ -35,21 +36,31 @@ public class SessionManager {
         Context appContext = context.getApplicationContext();
         SharedPreferences resolved;
         try {
-            MasterKey masterKey = new MasterKey.Builder(appContext)
-                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                    .build();
-            resolved = EncryptedSharedPreferences.create(
-                    appContext,
-                    PREFS_NAME,
-                    masterKey,
-                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
+            resolved = createEncryptedPrefs(appContext);
             appContext.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply();
-        } catch (Exception e) {
-            Log.w(TAG, "Không khởi tạo được EncryptedSharedPreferences, dùng fallback", e);
-            resolved = appContext.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE);
+        } catch (Exception firstError) {
+            Log.e(TAG, "EncryptedSharedPreferences lỗi, xóa và tạo lại để bảo mật token", firstError);
+            try {
+                appContext.deleteSharedPreferences(PREFS_NAME);
+                resolved = createEncryptedPrefs(appContext);
+            } catch (Exception secondError) {
+                Log.e(TAG, "Không thể khôi phục EncryptedSharedPreferences, buộc dùng fallback tạm thời", secondError);
+                resolved = appContext.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE);
+            }
         }
         prefs = resolved;
+    }
+
+    private static SharedPreferences createEncryptedPrefs(Context appContext) throws Exception {
+        MasterKey masterKey = new MasterKey.Builder(appContext)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build();
+        return EncryptedSharedPreferences.create(
+                appContext,
+                PREFS_NAME,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
     }
 
     public static synchronized SessionManager get(Context context) {
@@ -130,17 +141,9 @@ public class SessionManager {
         return prefs.getString(KEY_AVATAR_URL, null);
     }
 
-    /** "Gia Huy" -> "GH", "Nguyễn Minh Nhật" -> "MN" (chữ cái đầu của từ tên đệm và tên chính). */
+    /** "Gia Huy" -> "GH", "Nguyễn Văn An" -> "NA" (dùng chung HomeFormat.initials). */
     public String getInitials() {
-        String name = getFullName().trim();
-        if (name.isEmpty()) return "?";
-        String[] parts = name.split("\\s+");
-        if (parts.length == 1) {
-            return parts[0].substring(0, 1).toUpperCase();
-        }
-        String middle = parts[parts.length - 2].substring(0, 1);
-        String last = parts[parts.length - 1].substring(0, 1);
-        return (middle + last).toUpperCase();
+        return HomeFormat.initials(getFullName());
     }
 
     public boolean isTeacher() {

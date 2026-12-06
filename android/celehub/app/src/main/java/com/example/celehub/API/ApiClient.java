@@ -29,7 +29,9 @@ public final class ApiClient {
             OkHttpClient.Builder clientBuilder = new OkHttpClient.Builder()
                     .addInterceptor(new AuthInterceptor(appContext, SessionManager.get(appContext)))
                     .connectTimeout(15, TimeUnit.SECONDS)
-                    .readTimeout(15, TimeUnit.SECONDS);
+                    .readTimeout(60, TimeUnit.SECONDS)
+                    .writeTimeout(60, TimeUnit.SECONDS)
+                    .callTimeout(90, TimeUnit.SECONDS);
 
             if (BuildConfig.DEBUG) {
                 // BASIC chỉ ghi dòng "POST /api/auth/login 200", KHÔNG ghi nội dung (tránh lộ mật khẩu vào log)

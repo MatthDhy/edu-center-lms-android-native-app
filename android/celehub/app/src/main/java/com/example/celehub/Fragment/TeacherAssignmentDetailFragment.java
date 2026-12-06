@@ -13,6 +13,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
+import androidx.lifecycle.ViewModelProvider;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
@@ -26,6 +28,7 @@ import retrofit2.Response;
 
 import com.example.celehub.API.ApiClient;
 import com.example.celehub.API.ApiErrors;
+import com.example.celehub.Data.TeacherAssignmentsViewModel;
 import com.example.celehub.Model.ApiResponse;
 import com.example.celehub.Model.AssignmentItem;
 import com.example.celehub.Model.GradeRow;
@@ -36,6 +39,7 @@ import com.example.celehub.R;
 import com.example.celehub.Util.ChildHeader;
 import com.example.celehub.Util.FileUtils;
 import com.example.celehub.Util.HomeFormat;
+import com.example.celehub.Util.NotificationRouter;
 import com.example.celehub.Util.StatusChip;
 
 /**
@@ -46,6 +50,7 @@ public class TeacherAssignmentDetailFragment extends Fragment {
 
     private static final String ARG_ID = "assignment_id";
 
+    private final List<Call<?>> activeCalls = new ArrayList<>();
     private long assignmentId;
     private AssignmentItem assignment;
     private List<SubmissionItem> submitted = new ArrayList<>();
@@ -82,15 +87,31 @@ public class TeacherAssignmentDetailFragment extends Fragment {
         return view;
     }
 
+    @Override
+    public void onDestroyView() {
+        for (Call<?> c : activeCalls) {
+            c.cancel();
+        }
+        activeCalls.clear();
+        super.onDestroyView();
+    }
+
     // ===================== Tải dữ liệu =====================
 
     private void load() {
-        ApiClient.get(requireContext()).getSubmissions(assignmentId)
-                .enqueue(new Callback<ApiResponse<SubmissionsOverview>>() {
+        Call<ApiResponse<SubmissionsOverview>> call = ApiClient.get(requireContext()).getSubmissions(assignmentId);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<SubmissionsOverview>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<SubmissionsOverview>> call,
                                            Response<ApiResponse<SubmissionsOverview>> res) {
-                        if (!isAdded() || getView() == null) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded() || getView() == null) return;
+                        if (NotificationRouter.isNotFound(res)) {
+                            Toast.makeText(requireContext(), NotificationRouter.NOT_FOUND_MESSAGE, Toast.LENGTH_SHORT).show();
+                            popBackSafely();
+                            return;
+                        }
                         if (res.isSuccessful() && res.body() != null && res.body().getData() != null
                                 && res.body().getData().getAssignment() != null) {
                             bind(res.body().getData());
@@ -103,7 +124,8 @@ public class TeacherAssignmentDetailFragment extends Fragment {
 
                     @Override
                     public void onFailure(Call<ApiResponse<SubmissionsOverview>> call, Throwable t) {
-                        if (!isAdded() || getView() == null) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded() || getView() == null) return;
                         Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
                     }
                 });
@@ -126,8 +148,12 @@ public class TeacherAssignmentDetailFragment extends Fragment {
         int pending = 0;
         for (SubmissionItem s : submitted) if (s.getScore() == null) pending++;
         int total = submitted.size() + notSubmitted.size();
-        text(v, R.id.tvStats).setText(submitted.size() + "/" + total + " đã nộp • " + pending
-                + " chờ chấm • Điểm tối đa " + HomeFormat.score(a.getMaxScoreOrDefault()));
+        if (a.isGradedAssignment()) {
+            text(v, R.id.tvStats).setText(submitted.size() + "/" + total + " đã nộp • " + pending
+                    + " chờ chấm • Điểm tối đa " + HomeFormat.score(a.getMaxScoreOrDefault()));
+        } else {
+            text(v, R.id.tvStats).setText(submitted.size() + "/" + total + " đã nộp • Không chấm điểm");
+        }
 
         // Mô tả và tệp đề bài
         boolean hasDesc = a.getDescription() != null && !a.getDescription().trim().isEmpty();
@@ -187,15 +213,20 @@ public class TeacherAssignmentDetailFragment extends Fragment {
                 fillStudent(row, s.getStudentName());
                 text(row, R.id.tvSub).setText("Nộp " + HomeFormat.shortDateTime(s.getSubmittedAt())
                         + (s.isLate() ? " • Nộp muộn" : ""));
-                if (s.getScore() != null) {
+                if (!assignment.isGradedAssignment()) {
+                    chip(text(row, R.id.tvChip), "Đã nộp",
+                            R.color.color_primary_container, R.color.color_primary);
+                    row.setOnClickListener(x -> FileUtils.open(requireContext(), s.getFileUrl()));
+                } else if (s.getScore() != null) {
                     chip(text(row, R.id.tvChip),
                             HomeFormat.score(s.getScore()) + "/" + HomeFormat.score(assignment.getMaxScoreOrDefault()),
                             R.color.color_success_container, R.color.color_success);
+                    row.setOnClickListener(x -> openGrade(index));
                 } else {
                     chip(text(row, R.id.tvChip), "Chờ chấm",
                             R.color.color_warning_container, R.color.color_warning);
+                    row.setOnClickListener(x -> openGrade(index));
                 }
-                row.setOnClickListener(x -> openGrade(index));
                 list.addView(row);
             }
         } else {
@@ -224,14 +255,19 @@ public class TeacherAssignmentDetailFragment extends Fragment {
         chip.setTextColor(requireContext().getColor(textColor));
     }
 
-    /** Mở màn Chấm bài với toàn bộ bài đã nộp, đứng ở bài vừa bấm. */
+    /** Mở màn Chấm bài với toàn bộ bài đã nộp qua ViewModel, đứng ở bài vừa bấm. */
     private void openGrade(int index) {
+        if (assignment == null || !assignment.isGradedAssignment() || index < 0 || index >= submitted.size()) return;
         List<GradeRow> rows = new ArrayList<>();
         for (SubmissionItem s : submitted) {
-            rows.add(new GradeRow(s, assignment.getTitle(), assignment.getCourseName(),
-                    assignment.getMaxScoreOrDefault()));
+            rows.add(new GradeRow(s, assignment.getId(), assignment.getTitle(),
+                    assignment.getCourseName(), assignment.getMaxScoreOrDefault(), true));
         }
-        openChild(GradeSubmissionFragment.newInstance(rows, index, false));
+        TeacherAssignmentsViewModel vm = new ViewModelProvider(requireActivity()).get(TeacherAssignmentsViewModel.class);
+        vm.setGradeQueue(rows);
+        SubmissionItem target = submitted.get(index);
+        long subId = target.getId() != null ? target.getId() : -1L;
+        openChild(GradeSubmissionFragment.newInstance(assignmentId, subId, index, false));
     }
 
     private void openChild(Fragment fragment) {
@@ -256,13 +292,15 @@ public class TeacherAssignmentDetailFragment extends Fragment {
 
     private void remindAll() {
         busy = true;
-        ApiClient.get(requireContext()).remindAll(assignmentId)
-                .enqueue(new Callback<ApiResponse<Map<String, Integer>>>() {
+        Call<ApiResponse<Map<String, Integer>>> call = ApiClient.get(requireContext()).remindAll(assignmentId);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<Map<String, Integer>>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<Map<String, Integer>>> call,
                                            Response<ApiResponse<Map<String, Integer>>> res) {
+                        activeCalls.remove(call);
                         busy = false;
-                        if (!isAdded()) return;
+                        if (call.isCanceled() || !isAdded()) return;
                         if (res.isSuccessful()) {
                             Map<String, Integer> data = res.body() == null ? null : res.body().getData();
                             Integer n = data == null ? null : data.get("reminded");
@@ -278,8 +316,9 @@ public class TeacherAssignmentDetailFragment extends Fragment {
 
                     @Override
                     public void onFailure(Call<ApiResponse<Map<String, Integer>>> call, Throwable t) {
+                        activeCalls.remove(call);
                         busy = false;
-                        if (!isAdded()) return;
+                        if (call.isCanceled() || !isAdded()) return;
                         Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
                     }
                 });
@@ -304,15 +343,17 @@ public class TeacherAssignmentDetailFragment extends Fragment {
 
     private void deleteAssignment() {
         busy = true;
-        ApiClient.get(requireContext()).deleteAssignment(assignmentId)
-                .enqueue(new Callback<ApiResponse<Void>>() {
+        Call<ApiResponse<Void>> call = ApiClient.get(requireContext()).deleteAssignment(assignmentId);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<Void>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<Void>> call, Response<ApiResponse<Void>> res) {
+                        activeCalls.remove(call);
                         busy = false;
-                        if (!isAdded()) return;
+                        if (call.isCanceled() || !isAdded()) return;
                         if (res.isSuccessful()) {
                             Toast.makeText(requireContext(), "Đã xóa bài tập", Toast.LENGTH_SHORT).show();
-                            getParentFragmentManager().popBackStack();   // về danh sách, danh sách tải lại
+                            popBackSafely();   // về danh sách, danh sách tải lại
                         } else {
                             Toast.makeText(requireContext(),
                                     ApiErrors.messageOf(res, "Xóa bài tập thất bại"),
@@ -322,11 +363,20 @@ public class TeacherAssignmentDetailFragment extends Fragment {
 
                     @Override
                     public void onFailure(Call<ApiResponse<Void>> call, Throwable t) {
+                        activeCalls.remove(call);
                         busy = false;
-                        if (!isAdded()) return;
+                        if (call.isCanceled() || !isAdded()) return;
                         Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
                     }
                 });
+    }
+
+    private void popBackSafely() {
+        if (!isAdded()) return;
+        FragmentManager fm = getParentFragmentManager();
+        if (!fm.isStateSaved()) {
+            fm.popBackStack();
+        }
     }
 
     private TextView text(View root, int id) {

@@ -18,6 +18,7 @@ import com.example.celehub.API.ApiErrors;
 import com.example.celehub.Model.ApiResponse;
 import com.example.celehub.Model.ForgotPasswordRequest;
 import com.example.celehub.R;
+import com.example.celehub.Util.FormErrors;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
@@ -39,7 +40,7 @@ public class ForgotPasswordActivity extends AppCompatActivity {
         etEmail.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) { }
             @Override public void onTextChanged(CharSequence s, int st, int b, int c) {
-                tilEmail.setError(null);
+                FormErrors.clear(tilEmail);
             }
             @Override public void afterTextChanged(Editable s) { }
         });

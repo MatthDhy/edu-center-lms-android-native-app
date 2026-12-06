@@ -27,7 +27,7 @@ import retrofit2.Callback;
 import retrofit2.Response;
 
 import com.example.celehub.API.ApiClient;
-import com.example.celehub.Activity.MainActivity;
+import com.example.celehub.Activity.SplashActivity;
 import com.example.celehub.Data.SessionManager;
 import com.example.celehub.Model.ApiResponse;
 import com.example.celehub.Model.RegisterDeviceRequest;
@@ -54,6 +54,9 @@ public class CeLeHubMessagingService extends FirebaseMessagingService {
     @SuppressLint("MissingPermission")
     @Override
     public void onMessageReceived(@NonNull RemoteMessage message) {
+        if (!SessionManager.get(this).isLoggedIn()) {
+            return;
+        }
         RemoteMessage.Notification n = message.getNotification();
         Map<String, String> data = message.getData();
 
@@ -68,8 +71,8 @@ public class CeLeHubMessagingService extends FirebaseMessagingService {
 
         ensureChannel(this);
 
-        Intent open = new Intent(this, MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        Intent open = new Intent(this, SplashActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         open.putExtra(EXTRA_FROM_PUSH, true);
         for (Map.Entry<String, String> e : data.entrySet()) {
             open.putExtra(e.getKey(), e.getValue());   // type, courseId, refType, refId, notificationId
@@ -163,6 +166,15 @@ public class CeLeHubMessagingService extends FirebaseMessagingService {
             });
         } catch (Exception e) {
             done.run();
+        }
+    }
+
+    /** Xóa FCM token cục bộ khi bị đăng xuất cưỡng bức (401) để tránh nhận push tài khoản cũ. */
+    public static void deleteLocalToken() {
+        try {
+            FirebaseMessaging.getInstance().deleteToken();
+        } catch (Exception e) {
+            Log.w(TAG, "Không thể xóa FCM token cục bộ", e);
         }
     }
 }

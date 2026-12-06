@@ -35,6 +35,7 @@ import com.example.celehub.Model.ResetPasswordRequest;
 import com.example.celehub.Model.StudentItem;
 import com.example.celehub.Model.SubmissionItem;
 import com.example.celehub.Model.SubmissionsOverview;
+import com.example.celehub.Model.TeacherTaskItem;
 import com.example.celehub.Model.TuitionBillItem;
 import com.example.celehub.Model.UnreadCountResponse;
 import com.example.celehub.Model.UpdateAssignmentBody;
@@ -151,6 +152,10 @@ public interface ApiService {
 
     @DELETE("api/assignments/{id}/submission")
     Call<ApiResponse<Void>> deleteMySubmission(@Path("id") long assignmentId);
+
+    /** Giảng viên: bài tập của một lớp. */
+    @GET("api/teacher/tasks")
+    Call<ApiResponse<List<TeacherTaskItem>>> getTeacherTasks(@Query("courseId") Long courseId);
 
     /** Bài tập của một lớp. Giảng viên nhận thêm số bài đã nộp và đã chấm. */
     @GET("api/courses/{courseId}/assignments")

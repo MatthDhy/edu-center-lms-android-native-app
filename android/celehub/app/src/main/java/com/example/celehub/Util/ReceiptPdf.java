@@ -4,6 +4,9 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.pdf.PdfDocument;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
 
 import com.example.celehub.Model.ReceiptResponse;
 
@@ -29,9 +32,10 @@ public final class ReceiptPdf {
             Paint sub = paint(14, 0xFF4B5563, false);
             Paint amount = paint(34, 0xFF1F7A3E, true);
             Paint label = paint(11, 0xFF6B7280, false);
-            Paint value = paint(14, 0xFF111827, false);
+            TextPaint value = new TextPaint(paint(14, 0xFF111827, false));
 
             float x = 48;
+            int contentWidth = 595 - 96;
             float y = 80;
             c.drawText("CeLeHub", x, y, brand);
             y += 24;
@@ -51,9 +55,16 @@ public final class ReceiptPdf {
             for (String[] row : rows) {
                 if (row[1] == null || row[1].isEmpty()) continue;
                 c.drawText(row[0], x, y, label);
-                y += 18;
-                c.drawText(row[1], x, y, value);
-                y += 30;
+                y += 8;
+                StaticLayout layout = StaticLayout.Builder
+                        .obtain(row[1], 0, row[1].length(), value, contentWidth)
+                        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                        .build();
+                c.save();
+                c.translate(x, y);
+                layout.draw(c);
+                c.restore();
+                y += layout.getHeight() + 18;
             }
             doc.finishPage(page);
 

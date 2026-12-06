@@ -6,6 +6,7 @@ import android.widget.TextView;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
 
 import com.example.celehub.R;
 
@@ -17,9 +18,14 @@ public final class ChildHeader {
     public static void bind(Fragment fragment, View root, String title) {
         ((TextView) root.findViewById(R.id.tvHeaderTitle)).setText(title);
 
-        // Nút quay lại: bỏ màn con trên cùng ra khỏi back stack
-        root.findViewById(R.id.btnBack).setOnClickListener(v ->
-                fragment.getParentFragmentManager().popBackStack());
+        // Nút quay lại: bỏ màn con trên cùng ra khỏi back stack an toàn
+        root.findViewById(R.id.btnBack).setOnClickListener(v -> {
+            if (!fragment.isAdded()) return;
+            FragmentManager fm = fragment.getParentFragmentManager();
+            if (!fm.isStateSaved()) {
+                fm.popBackStack();
+            }
+        });
 
         // Đẩy header xuống đúng bằng chiều cao thanh trạng thái
         View header = root.findViewById(R.id.childHeader);

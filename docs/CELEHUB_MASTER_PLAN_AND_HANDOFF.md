@@ -795,6 +795,7 @@ export function useDeleteCourse() {
 2. `docs/CELEHUB_CHECKLIST_AND_ROADMAP.xlsx` — Workbook Excel **7 sheet** (`1_Checklist_TinhNang`, `2_DoiChieu_API`, `3_Android_ManHinh_BoSung`, `4_Quiz_SePay_CRUD_UI`, `5_LoTrinh_Va_BanGiao`, `6_KeHoach_ThongBao_FCM`, `7_PhanChia_Android_Va_Web`) đã đồng bộ ngày **01/12/2026** khớp hoàn toàn với bản `.md` này.
 3. `docs/V5_CHANGES.md`, `docs/FIREBASE_GUIDE.md`, `docs/CELEHUB_VIVA_GUIDE.md`, `docs/api-requests.http` — Tài liệu kỹ thuật bổ trợ giữ lại trong `docs/`.
 4. Các tài liệu cũ không còn dùng đã được lưu trữ tách riêng ngoài repo chính (trong thư mục `old/` ở máy local).
+5. **Cài đặt Firebase Android khi clone mới (`google-services.json`):** File `repo-ai/android/celehub/app/google-services.json` được loại trừ khỏi Git trong `.gitignore` để bảo mật. Thành viên mới clone repo về cần xin file `google-services.json` của dự án qua kênh nội bộ và đặt vào đúng `repo-ai/android/celehub/app/google-services.json` trước khi chạy `./gradlew assembleDebug`.
 
 ---
 
@@ -978,3 +979,18 @@ export function useDeleteCourse() {
   - Web: `Select-String` trên `web-admin/src/` xác nhận 0 `"Sắp có"`, 0 `alert()`, 0 `confirm()`, 0 `TODO`, 0 `src_legacy`; `npm --prefix repo-ai\web-admin run build` (`tsc -b && vite build`) exit 0 (`2230 modules`, `10.41s`).
   - Android (P7): `.\gradlew.bat assembleDebug` pass (`BUILD SUCCESSFUL`, 36 tasks).
   - Không có file agent nào lọt vào `repo-ai/`.
+
+### Đợt Vá Review Code Android/Backend & Cập nhật Lộ trình Figma Mới *(06/12/2026)*
+- **Vá toàn bộ 22 vấn đề từ báo cáo Review Code (giữ nguyên switch/Toast stub ở `ProfileFragment` theo yêu cầu):**
+  - **Backend (`MaterialService.java`):** Truyền đủ `courseId`, `refType = "MATERIAL"`, `refId = m.getId()` khi gửi thông báo tài liệu mới.
+  - **Android Bảo mật, Mạng & Push:** Tách `api.release.base.url` (mặc định dùng chung `apiBaseUrl` VPS `http://129.221.134.7:8080/` do không mua domain/HTTPS) trong `app/build.gradle.kts`, giữ `<base-config cleartextTrafficPermitted="false" />` kèm ngoại lệ `<domain-config cleartextTrafficPermitted="true">` riêng cho `129.221.134.7` trong `src/main/res/xml/network_security_config.xml`; tăng timeout `ApiClient` (`read/write=60s`, `call=90s`); `SessionManager` thử khôi phục `EncryptedSharedPreferences` trước fallback và thống nhất `getInitials()` qua `HomeFormat.initials`; `AuthInterceptor` (401) gọi xóa FCM token cục bộ; `CeLeHubMessagingService` kiểm tra `isLoggedIn()` và mở qua `SplashActivity`; `NotificationRouter` & `NotificationDetailFragment` hỗ trợ `courseId` cho `MATERIAL`.
+  - **Android Chấm bài, Lifecycle & UI:** Bỏ `static` state ở `TeacherAssignmentsFragment` & bỏ JSON list khỏi `Bundle` ở `GradeSubmissionFragment` sang `TeacherAssignmentsViewModel`; dùng `GET /api/teacher/tasks` để bỏ N+1 và lọc `graded=false` khỏi `Chờ chấm`/`SubmissionAdapter`/`TeacherAssignmentDetailFragment`; sửa NPE đổi avatar lần đầu + nén ảnh client + regex `^(0|\+84)[0-9]{9}$` ở `EditProfileFragment`; `CourseItem.isFinished()` kiểm tra `CLOSED`; múi giờ `Asia/Ho_Chi_Minh` ở `CreateAssignment`/`EditAssignment`; xử lý 404 + hủy `activeCalls` + check `isStateSaved()` ở `ChildHeader` & các Fragment liên quan; tách cờ `loading` 2 tab `NotificationFragment`; `ImageDisplay.bindAvatar` dùng `RequestListener` fallback; `OtpActivity` thêm gửi lại OTP 60s + dán mã; `ForgotPasswordActivity` dùng `FormErrors.clear`; `MainActivity` dùng `WindowInsetsCompat.Type.ime()`; `ReceiptPdf` dùng `StaticLayout` xuống dòng; `VietQrFragment` hỗ trợ chọn nhiều app ngân hàng/ví VN cài trên máy.
+- **Cập nhật thiết kế Figma mới & Phân chia làm việc song song (`plans/A0`–`A4`):**
+  - Toàn bộ màn hình Android mới tuân thủ bảng màu `res/values/colors.xml`.
+  - **Chờ triển khai ở Đợt 2 (Backend bổ sung trước khi code màn mới):** Flyway `V10` (`users.bank_*` + `leave_requests.attachment_url`), `GET/PUT /api/payroll/bank-account`, `courseId`/`courseName` trong `PayrollService.ItemDto`, nâng cấp `GET /api/me/grades` (3 cột + bài chờ chấm) + thêm `GET /api/courses/{courseId}/grades`, kiểm tra lớp bù cùng môn khác ngày/khác ca.
+  - **Phân chia song song Android:**
+    - **Teammate (`plans/A3_android_quiz.md`):** Toàn bộ Quiz HV & GV (bấm Quiz từ Home sang tab `Bài tập` mục `Quiz`, Đánh dấu câu + Danh sách câu hỏi lọc, 3 dạng THPT + Review 3 dạng, GV 4 trạng thái + menu 3 chấm + `+ Tạo Quiz` 3 lựa chọn + Soạn thủ công từng bước + Import + Clone-and-edit từ Kho Quiz).
+    - **Chính (`plans/A2_android_attendance_tuition.md` + `plans/A4_android_finish.md`):** Điểm danh QR/PIN + Lịch sử, Lương theo lớp + Lịch sử lương + TK nhận lương, Đơn xin nghỉ/Duyệt đơn (2 bước + bộ lọc + minh chứng + lớp bù), Kết quả học tập HV (3 cột) & Bảng điểm lớp học GV (sort Tên/ĐTB).
+- **Kết quả kiểm tra độc lập (06/12/2026):**
+  - Backend: `mvn -q -DskipTests package && mvn test` PASS **40/40** test cases (12 test classes).
+  - Android: `.\gradlew.bat assembleDebug` PASS (`BUILD SUCCESSFUL`).

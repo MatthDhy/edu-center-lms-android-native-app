@@ -47,12 +47,20 @@ public final class NotificationRouter {
 
     /** Kiểm tra xem thông báo có đối tượng liên quan mở được trực tiếp trên app hiện tại không. */
     public static boolean canOpenRelated(@Nullable String refType, long refId, boolean isTeacher) {
+        return canOpenRelated(refType, refId, null, isTeacher);
+    }
+
+    public static boolean canOpenRelated(@Nullable String refType,
+                                         long refId,
+                                         @Nullable Long courseId,
+                                         boolean isTeacher) {
         if (refType == null) return false;
         switch (refType) {
             case "ASSIGNMENT":
-            case "MATERIAL":
             case "COURSE":
                 return refId > 0;
+            case "MATERIAL":
+                return (courseId != null && courseId > 0) || refId > 0;
             case "LESSON":
                 return true;
             case "TUITION":
@@ -76,10 +84,20 @@ public final class NotificationRouter {
                              @Nullable String refType,
                              @Nullable Long refId,
                              @Nullable NotificationItem fallback) {
+        Long courseId = fallback != null ? fallback.getCourseId() : null;
+        route(activity, session, refType, refId, courseId, fallback);
+    }
+
+    public static void route(@NonNull FragmentActivity activity,
+                             @NonNull SessionManager session,
+                             @Nullable String refType,
+                             @Nullable Long refId,
+                             @Nullable Long courseId,
+                             @Nullable NotificationItem fallback) {
         FragmentManager fm = activity.getSupportFragmentManager();
         if (fm.isStateSaved()) return;
 
-        Fragment target = resolveTarget(session, refType, refId, fallback);
+        Fragment target = resolveTarget(session, refType, refId, courseId, fallback);
         fm.beginTransaction()
                 .replace(R.id.fragmentContainer, target)
                 .addToBackStack(null)
@@ -90,6 +108,7 @@ public final class NotificationRouter {
     private static Fragment resolveTarget(@NonNull SessionManager session,
                                           @Nullable String refType,
                                           @Nullable Long refId,
+                                          @Nullable Long courseId,
                                           @Nullable NotificationItem fallback) {
         boolean isTeacher = session.isTeacher();
         if (refType != null) {
@@ -101,7 +120,13 @@ public final class NotificationRouter {
                                 : AssignmentDetailFragment.newInstance(refId);
                     }
                     break;
-                case "MATERIAL":
+                case "MATERIAL": {
+                    Long targetCourseId = (courseId != null && courseId > 0) ? courseId : refId;
+                    if (targetCourseId != null && targetCourseId > 0) {
+                        return CourseDetailFragment.newInstance(targetCourseId, "");
+                    }
+                    break;
+                }
                 case "COURSE":
                     if (refId != null && refId > 0) {
                         return CourseDetailFragment.newInstance(refId, "");

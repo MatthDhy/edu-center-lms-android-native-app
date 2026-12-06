@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Chặn cleartext mặc định, chỉ cho phép HTTP tới IP VPS của hệ thống -->
+<!-- Chặn cleartext mặc định, chỉ cho phép HTTP tới IP VPS của hệ thống (không dùng domain/HTTPS) -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
     <domain-config cleartextTrafficPermitted="true">

@@ -17,6 +17,7 @@ import okhttp3.Response;
 import com.example.celehub.Activity.LoginActivity;
 import com.example.celehub.Activity.ResetPasswordActivity;
 import com.example.celehub.Data.SessionManager;
+import com.example.celehub.Service.CeLeHubMessagingService;
 
 /**
  * Chạy trên MỌI lệnh gọi API:
@@ -59,6 +60,7 @@ public class AuthInterceptor implements Interceptor {
 
         if (response.code() == 401 && token != null) {
             session.clear();
+            CeLeHubMessagingService.deleteLocalToken();
             if (REDIRECTING_401.compareAndSet(false, true)) {
                 mainHandler.post(() -> {
                     Intent intent = new Intent(appContext, LoginActivity.class);

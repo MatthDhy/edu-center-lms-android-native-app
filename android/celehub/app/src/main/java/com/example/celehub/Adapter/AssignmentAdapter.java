@@ -70,7 +70,9 @@ public class AssignmentAdapter extends RecyclerView.Adapter<AssignmentAdapter.Ho
             long graded = a.getGradedCount() == null ? 0 : a.getGradedCount();
             long total = a.getTotalStudents() == null ? 0 : a.getTotalStudents();
             String extra = submitted + "/" + total + " đã nộp";
-            if (submitted - graded > 0) extra += " • " + (submitted - graded) + " chờ chấm";
+            if (a.isGradedAssignment() && submitted - graded > 0) {
+                extra += " • " + (submitted - graded) + " chờ chấm";
+            }
             h.extra.setText(extra);
             h.extra.setVisibility(View.VISIBLE);
 

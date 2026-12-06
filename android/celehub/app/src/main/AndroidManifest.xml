@@ -6,6 +6,17 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <queries>
         <package android:name="com.mbmobile" />
+        <package android:name="com.VCB" />
+        <package android:name="vn.com.techcombank.bb.app" />
+        <package android:name="com.vnpay.bidv" />
+        <package android:name="com.vietinbank.ipay" />
+        <package android:name="mobile.acb.com.vn" />
+        <package android:name="com.tpb.mb.gprsandroid" />
+        <package android:name="com.vnpay.vpbankonline" />
+        <package android:name="com.vnpay.Agribank3g" />
+        <package android:name="com.sacombank.ewallet" />
+        <package android:name="com.mservice.momotransfer" />
+        <package android:name="vn.com.vng.zalopay" />
     </queries>
     <application
         android:networkSecurityConfig="@xml/network_security_config"

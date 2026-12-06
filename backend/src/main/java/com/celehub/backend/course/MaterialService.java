@@ -58,7 +58,7 @@ public class MaterialService {
                 new Material(c, userRepository.getReferenceById(me.id()), t, desc, url));
 
         notificationService.createForUsers(enrollmentRepository.findActiveStudentIds(courseId),
-                "Tài liệu mới: " + t, c.getCourseName());
+                "Tài liệu mới: " + t, c.getCourseName(), courseId, "MATERIAL", m.getId());
         return MaterialDto.from(m);
     }
 

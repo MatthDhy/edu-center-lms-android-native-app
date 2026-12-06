@@ -36,6 +36,7 @@ public class NotificationDetailFragment extends Fragment {
     private static final String ARG_IMAGE_H = "image_h";
     private static final String ARG_REF_TYPE = "ref_type";
     private static final String ARG_REF_ID = "ref_id";
+    private static final String ARG_COURSE_ID = "course_id";
 
     public static NotificationDetailFragment newInstance(NotificationItem n) {
         NotificationDetailFragment f = new NotificationDetailFragment();
@@ -49,6 +50,7 @@ public class NotificationDetailFragment extends Fragment {
         args.putInt(ARG_IMAGE_H, n.getImageHeight() == null ? -1 : n.getImageHeight());
         args.putString(ARG_REF_TYPE, n.getRefType());
         args.putLong(ARG_REF_ID, n.getRefId() == null ? -1 : n.getRefId());
+        args.putLong(ARG_COURSE_ID, n.getCourseId() == null ? -1 : n.getCourseId());
         f.setArguments(args);
         return f;
     }
@@ -103,16 +105,17 @@ public class NotificationDetailFragment extends Fragment {
             zoomHint.setOnClickListener(openViewer);
         }
 
-        bindRelatedButton(view, a.getString(ARG_REF_TYPE), a.getLong(ARG_REF_ID, -1));
+        bindRelatedButton(view, a.getString(ARG_REF_TYPE), a.getLong(ARG_REF_ID, -1), a.getLong(ARG_COURSE_ID, -1));
         return view;
     }
 
-    private void bindRelatedButton(View view, @Nullable String refType, long refId) {
+    private void bindRelatedButton(View view, @Nullable String refType, long refId, long rawCourseId) {
         SessionManager session = SessionManager.get(requireContext());
-        if (!NotificationRouter.canOpenRelated(refType, refId, session.isTeacher())) return;
+        Long courseId = rawCourseId > 0 ? rawCourseId : null;
+        if (!NotificationRouter.canOpenRelated(refType, refId, courseId, session.isTeacher())) return;
 
         view.findViewById(R.id.bottomBar).setVisibility(View.VISIBLE);
         view.findViewById(R.id.btnOpenRelated).setOnClickListener(v ->
-                NotificationRouter.route(requireActivity(), session, refType, refId, null));
+                NotificationRouter.route(requireActivity(), session, refType, refId, courseId, null));
     }
 }

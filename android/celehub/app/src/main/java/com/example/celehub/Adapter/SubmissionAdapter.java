@@ -54,7 +54,10 @@ public class SubmissionAdapter extends RecyclerView.Adapter<SubmissionAdapter.Ho
         h.name.setText(s.getStudentName());
         h.sub.setText(row.getAssignmentTitle() + " • " + HomeFormat.shortDateTime(s.getSubmittedAt()));
 
-        if (row.isGraded()) {
+        if (!row.isGradedAssignment()) {
+            h.score.setText("");
+            StatusChip.apply(h.chip, "Đã nộp", StatusChip.Variant.PRIMARY);
+        } else if (row.isGraded()) {
             h.score.setText(HomeFormat.score(s.getScore()));
             h.score.setTextColor(ContextCompat.getColor(h.score.getContext(), R.color.color_success));
             StatusChip.apply(h.chip, "Đã chấm", StatusChip.Variant.SUCCESS);

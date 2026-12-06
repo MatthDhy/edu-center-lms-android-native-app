@@ -28,8 +28,10 @@ import androidx.fragment.app.FragmentManager;
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.request.target.CustomTarget;
 import com.bumptech.glide.request.transition.Transition;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -59,8 +61,21 @@ public class VietQrFragment extends Fragment {
 
     private static final String ARG_BILL_ID = "bill_id";
     private static final long POLL_MS = 5000;
-    /** App MB Bank (backend mặc định dùng MB Bank). Muốn thêm ngân hàng khác thì thêm package vào đây và vào <queries>. */
-    private static final String BANK_PACKAGE = "com.mbmobile";
+    /** Danh sách app ngân hàng / ví điện tử phổ biến hỗ trợ quét VietQR trên máy học viên. */
+    private static final String[][] BANK_APPS = {
+            {"com.mbmobile", "MB Bank"},
+            {"com.VCB", "Vietcombank"},
+            {"vn.com.techcombank.bb.app", "Techcombank"},
+            {"com.vnpay.bidv", "BIDV SmartBanking"},
+            {"com.vietinbank.ipay", "VietinBank iPay"},
+            {"mobile.acb.com.vn", "ACB ONE"},
+            {"com.tpb.mb.gprsandroid", "TPBank"},
+            {"com.vnpay.vpbankonline", "VPBank NEO"},
+            {"com.vnpay.Agribank3g", "Agribank Plus"},
+            {"com.sacombank.ewallet", "Sacombank Pay"},
+            {"com.mservice.momotransfer", "MoMo"},
+            {"vn.com.vng.zalopay", "ZaloPay"}
+    };
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Call<ApiResponse<VietQrResponse>> qrCall;
@@ -239,11 +254,25 @@ public class VietQrFragment extends Fragment {
         waiting.setVisibility(View.VISIBLE);
         ((TextView) v.findViewById(R.id.btnOpenBank)).setText("Đang xác nhận");
 
-        Intent launch = requireContext().getPackageManager().getLaunchIntentForPackage(BANK_PACKAGE);
-        if (launch != null) {
-            startActivity(launch);
-        } else {
+        PackageManager pm = requireContext().getPackageManager();
+        List<String> labels = new ArrayList<>();
+        List<Intent> intents = new ArrayList<>();
+        for (String[] app : BANK_APPS) {
+            Intent launch = pm.getLaunchIntentForPackage(app[0]);
+            if (launch != null) {
+                labels.add(app[1]);
+                intents.add(launch);
+            }
+        }
+        if (intents.isEmpty()) {
             toast("Hãy mở app ngân hàng và quét mã QR đã tải");
+        } else if (intents.size() == 1) {
+            startActivity(intents.get(0));
+        } else {
+            new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("Chọn app ngân hàng")
+                    .setItems(labels.toArray(new String[0]), (d, which) -> startActivity(intents.get(which)))
+                    .show();
         }
     }
 

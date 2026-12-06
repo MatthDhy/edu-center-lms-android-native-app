@@ -15,8 +15,12 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import okhttp3.MultipartBody;
 import retrofit2.Call;
@@ -45,6 +49,7 @@ public class AssignmentSubmitFragment extends Fragment {
     private static final String ARG_ID = "assignment_id";
     private static final String ARG_EDIT = "start_editing";
 
+    private final List<Call<?>> activeCalls = new ArrayList<>();
     private long assignmentId;
     private AssignmentItem assignment;
     private FileUtils.Picked picked;
@@ -89,6 +94,15 @@ public class AssignmentSubmitFragment extends Fragment {
 
         loadAssignment();
         return view;
+    }
+
+    @Override
+    public void onDestroyView() {
+        for (Call<?> c : activeCalls) {
+            c.cancel();
+        }
+        activeCalls.clear();
+        super.onDestroyView();
     }
 
     // ===================== Trạng thái =====================
@@ -168,12 +182,14 @@ public class AssignmentSubmitFragment extends Fragment {
     // ===================== Tải bài tập =====================
 
     private void loadAssignment() {
-        ApiClient.get(requireContext()).getAssignment(assignmentId)
-                .enqueue(new Callback<ApiResponse<AssignmentItem>>() {
+        Call<ApiResponse<AssignmentItem>> call = ApiClient.get(requireContext()).getAssignment(assignmentId);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<AssignmentItem>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<AssignmentItem>> call,
                                            Response<ApiResponse<AssignmentItem>> res) {
-                        if (!isAdded() || getView() == null) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded() || getView() == null) return;
                         if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
                             bind(res.body().getData());
                         } else {
@@ -185,7 +201,8 @@ public class AssignmentSubmitFragment extends Fragment {
 
                     @Override
                     public void onFailure(Call<ApiResponse<AssignmentItem>> call, Throwable t) {
-                        if (!isAdded() || getView() == null) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded() || getView() == null) return;
                         Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
                     }
                 });
@@ -323,17 +340,22 @@ public class AssignmentSubmitFragment extends Fragment {
         setBusy(true, "Đang nộp...");
 
         MultipartBody.Part part = FileUtils.toPart(requireContext().getContentResolver(), picked, "file");
-        ApiClient.get(requireContext()).submitAssignment(assignment.getId(), part)
-                .enqueue(new Callback<ApiResponse<SubmissionItem>>() {
+        Call<ApiResponse<SubmissionItem>> call = ApiClient.get(requireContext()).submitAssignment(assignment.getId(), part);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<SubmissionItem>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<SubmissionItem>> call,
                                            Response<ApiResponse<SubmissionItem>> res) {
-                        if (!isAdded()) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded()) return;
                         if (res.isSuccessful()) {
                             Toast.makeText(requireContext(), "Nộp bài thành công",
                                     Toast.LENGTH_SHORT).show();
                             // Quay lại màn chi tiết, màn đó tải lại và hiện trạng thái mới
-                            getParentFragmentManager().popBackStack();
+                            FragmentManager fm = getParentFragmentManager();
+                            if (!fm.isStateSaved()) {
+                                fm.popBackStack();
+                            }
                         } else {
                             setBusy(false, null);
                             Toast.makeText(requireContext(),
@@ -344,7 +366,8 @@ public class AssignmentSubmitFragment extends Fragment {
 
                     @Override
                     public void onFailure(Call<ApiResponse<SubmissionItem>> call, Throwable t) {
-                        if (!isAdded()) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded()) return;
                         setBusy(false, null);   // giữ nguyên tệp đã chọn để thử lại
                         Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR,
                                 Toast.LENGTH_LONG).show();
@@ -368,12 +391,14 @@ public class AssignmentSubmitFragment extends Fragment {
 
     private void deleteSubmission() {
         setBusy(true, "Đang xóa...");
-        ApiClient.get(requireContext()).deleteMySubmission(assignmentId)
-                .enqueue(new Callback<ApiResponse<Void>>() {
+        Call<ApiResponse<Void>> call = ApiClient.get(requireContext()).deleteMySubmission(assignmentId);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<Void>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<Void>> call,
                                            Response<ApiResponse<Void>> res) {
-                        if (!isAdded()) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded()) return;
                         if (res.isSuccessful()) {
                             Toast.makeText(requireContext(), "Đã xóa bài nộp",
                                     Toast.LENGTH_SHORT).show();
@@ -392,7 +417,8 @@ public class AssignmentSubmitFragment extends Fragment {
 
                     @Override
                     public void onFailure(Call<ApiResponse<Void>> call, Throwable t) {
-                        if (!isAdded()) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded()) return;
                         setBusy(false, null);
                         Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR,
                                 Toast.LENGTH_LONG).show();

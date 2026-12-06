@@ -9,7 +9,7 @@ public class CourseItem {
     private String teacherName;
     private long tuitionFee;
     private Integer totalSessions;   // có thể null
-    private String status;           // ACTIVE | LOCKED
+    private String status;           // ACTIVE | CLOSED
     private long studentCount;
     private long lessonCount;        // số buổi chưa hủy
     private long heldCount;          // số buổi đã kết thúc
@@ -35,9 +35,9 @@ public class CourseItem {
         return (int) Math.min(100, heldCount * 100 / total);
     }
 
-    /** Đã học đủ số buổi thì coi là kết thúc. */
+    /** Lớp đã đóng (CLOSED) hoặc đã học đủ totalSessions (khi có) thì coi là kết thúc. */
     public boolean isFinished() {
-        long total = getTotalSessions();
-        return total > 0 && heldCount >= total;
+        if ("CLOSED".equalsIgnoreCase(status)) return true;
+        return totalSessions != null && totalSessions > 0 && heldCount >= totalSessions;
     }
 }

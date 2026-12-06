@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -30,12 +31,14 @@ import com.example.celehub.API.ApiClient;
 import com.example.celehub.API.ApiErrors;
 import com.example.celehub.Adapter.AssignmentAdapter;
 import com.example.celehub.Adapter.SubmissionAdapter;
+import com.example.celehub.Data.TeacherAssignmentsViewModel;
 import com.example.celehub.Model.ApiResponse;
 import com.example.celehub.Model.AssignmentItem;
 import com.example.celehub.Model.CourseItem;
 import com.example.celehub.Model.GradeRow;
 import com.example.celehub.Model.SubmissionItem;
 import com.example.celehub.Model.SubmissionsOverview;
+import com.example.celehub.Model.TeacherTaskItem;
 import com.example.celehub.Model.UnreadCountResponse;
 import com.example.celehub.R;
 import com.example.celehub.Util.NotificationBadge;
@@ -47,18 +50,16 @@ public class TeacherAssignmentsFragment extends Fragment {
     private static final int TAB_GRADED = 1;
     private static final int TAB_MANAGE = 2;
 
-    // Nhớ tab đang xem để quay lại từ màn Chấm bài hoặc Tạo bài vẫn ở đúng tab
-    private static int lastTab = TAB_PENDING;
-    private static long lastCourseId = -1;
-
     private final List<CourseItem> courses = new ArrayList<>();
     private final List<AssignmentItem> assignments = new ArrayList<>();
     private final List<GradeRow> rows = new ArrayList<>();      // mọi bài nộp của lớp đang chọn
+    private final List<Call<?>> activeCalls = new ArrayList<>();
     private List<GradeRow> shown = new ArrayList<>();           // bài nộp đang hiện trên tab
 
+    private TeacherAssignmentsViewModel viewModel;
     private int selected = -1;
     private int requestId = 0;          // bỏ qua kết quả của lớp đã chọn trước đó
-    private int tab = lastTab;
+    private int tab = TAB_PENDING;
     private boolean assignmentsReady;
     private boolean rowsReady;
 
@@ -73,6 +74,9 @@ public class TeacherAssignmentsFragment extends Fragment {
                              @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_teacher_assignments, container, false);
+
+        viewModel = new ViewModelProvider(requireActivity()).get(TeacherAssignmentsViewModel.class);
+        tab = viewModel.getLastTab();
 
         applyStatusBarInset(view.findViewById(R.id.headerContainer));
         NotificationBadge.bindBell(this, view);
@@ -114,13 +118,15 @@ public class TeacherAssignmentsFragment extends Fragment {
     // ===================== Gọi API =====================
 
     private void loadCourses() {
-        ApiClient.get(requireContext()).getMyCourses()
-                .enqueue(new Callback<ApiResponse<List<CourseItem>>>() {
+        Call<ApiResponse<List<CourseItem>>> call = ApiClient.get(requireContext()).getMyCourses();
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<List<CourseItem>>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<List<CourseItem>>> call,
                                            Response<ApiResponse<List<CourseItem>>> res) {
+                        activeCalls.remove(call);
                         View v = getView();
-                        if (!isAdded() || v == null) return;
+                        if (call.isCanceled() || !isAdded() || v == null) return;
 
                         if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
                             courses.clear();
@@ -131,7 +137,7 @@ public class TeacherAssignmentsFragment extends Fragment {
                                 applyTab();
                                 return;
                             }
-                            selected = indexOfCourse(lastCourseId);
+                            selected = indexOfCourse(viewModel.getLastCourseId());
                             bindSelected();
                             loadClassData();
                         } else {
@@ -146,7 +152,8 @@ public class TeacherAssignmentsFragment extends Fragment {
 
                     @Override
                     public void onFailure(Call<ApiResponse<List<CourseItem>>> call, Throwable t) {
-                        if (!isAdded() || getView() == null) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded() || getView() == null) return;
                         assignmentsReady = true;
                         rowsReady = true;
                         applyTab();
@@ -155,7 +162,7 @@ public class TeacherAssignmentsFragment extends Fragment {
                 });
     }
 
-    /** Tải bài tập của lớp đang chọn, rồi tải bài nộp của từng bài đã có người nộp. */
+    /** Tải nhiệm vụ của lớp qua GET /api/teacher/tasks, chỉ tải bài nộp cho bài có chấm điểm và đã có người nộp. */
     private void loadClassData() {
         if (selected < 0) return;
         Long courseId = courses.get(selected).getId();
@@ -169,15 +176,21 @@ public class TeacherAssignmentsFragment extends Fragment {
         assignmentAdapter.submit(new ArrayList<>());
         applyTab();
 
-        ApiClient.get(requireContext()).getCourseAssignments(courseId)
-                .enqueue(new Callback<ApiResponse<List<AssignmentItem>>>() {
+        Call<ApiResponse<List<TeacherTaskItem>>> call = ApiClient.get(requireContext()).getTeacherTasks(courseId);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<List<TeacherTaskItem>>>() {
                     @Override
-                    public void onResponse(Call<ApiResponse<List<AssignmentItem>>> call,
-                                           Response<ApiResponse<List<AssignmentItem>>> res) {
-                        if (!isAdded() || getView() == null || myRequest != requestId) return;
+                    public void onResponse(Call<ApiResponse<List<TeacherTaskItem>>> call,
+                                           Response<ApiResponse<List<TeacherTaskItem>>> res) {
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded() || getView() == null || myRequest != requestId) return;
 
                         if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
-                            assignments.addAll(res.body().getData());
+                            for (TeacherTaskItem task : res.body().getData()) {
+                                if (task.isEssay()) {
+                                    assignments.add(AssignmentItem.fromTeacherTask(task));
+                                }
+                            }
                             Collections.sort(assignments, TeacherAssignmentsFragment::compareAssignments);
                             assignmentAdapter.submit(assignments);
                             assignmentsReady = true;
@@ -193,8 +206,9 @@ public class TeacherAssignmentsFragment extends Fragment {
                     }
 
                     @Override
-                    public void onFailure(Call<ApiResponse<List<AssignmentItem>>> call, Throwable t) {
-                        if (!isAdded() || getView() == null || myRequest != requestId) return;
+                    public void onFailure(Call<ApiResponse<List<TeacherTaskItem>>> call, Throwable t) {
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded() || getView() == null || myRequest != requestId) return;
                         assignmentsReady = true;
                         rowsReady = true;
                         applyTab();
@@ -203,12 +217,14 @@ public class TeacherAssignmentsFragment extends Fragment {
                 });
     }
 
-    /** Backend không có API gộp bài nộp, nên gọi cho từng bài tập có người nộp rồi gộp lại. */
+    /** Chỉ gọi /submissions cho các bài tự luận CÓ chấm điểm (graded=true) và đã có người nộp. */
     private void fetchSubmissions(final int myRequest) {
         List<AssignmentItem> withSubmissions = new ArrayList<>();
         for (AssignmentItem a : assignments) {
             long submitted = a.getSubmittedCount() == null ? 0 : a.getSubmittedCount();
-            if (submitted > 0 && a.getId() != null) withSubmissions.add(a);
+            if (a.isGradedAssignment() && submitted > 0 && a.getId() != null) {
+                withSubmissions.add(a);
+            }
         }
         if (withSubmissions.isEmpty()) {
             rowsReady = true;
@@ -217,18 +233,23 @@ public class TeacherAssignmentsFragment extends Fragment {
         }
 
         final int[] remaining = {withSubmissions.size()};
-        for (AssignmentItem a : withSubmissions) {
-            ApiClient.get(requireContext()).getSubmissions(a.getId())
-                    .enqueue(new Callback<ApiResponse<SubmissionsOverview>>() {
+        for (final AssignmentItem a : withSubmissions) {
+            Call<ApiResponse<SubmissionsOverview>> call = ApiClient.get(requireContext()).getSubmissions(a.getId());
+            activeCalls.add(call);
+            call.enqueue(new Callback<ApiResponse<SubmissionsOverview>>() {
                         @Override
                         public void onResponse(Call<ApiResponse<SubmissionsOverview>> call,
                                                Response<ApiResponse<SubmissionsOverview>> res) {
-                            if (!isAdded() || myRequest != requestId) return;
+                            activeCalls.remove(call);
+                            if (call.isCanceled() || !isAdded() || myRequest != requestId) return;
                             if (res.isSuccessful() && res.body() != null && res.body().getData() != null
                                     && res.body().getData().getSubmitted() != null) {
+                                AssignmentItem serverA = res.body().getData().getAssignment();
+                                boolean gradedAssignment = serverA != null ? serverA.isGradedAssignment() : a.isGradedAssignment();
+                                double maxScore = serverA != null ? serverA.getMaxScoreOrDefault() : a.getMaxScoreOrDefault();
                                 for (SubmissionItem s : res.body().getData().getSubmitted()) {
-                                    rows.add(new GradeRow(s, a.getTitle(), a.getCourseName(),
-                                            a.getMaxScoreOrDefault()));
+                                    rows.add(new GradeRow(s, a.getId(), a.getTitle(), a.getCourseName(),
+                                            maxScore, gradedAssignment));
                                 }
                             }
                             finishOne(myRequest, remaining);
@@ -236,7 +257,8 @@ public class TeacherAssignmentsFragment extends Fragment {
 
                         @Override
                         public void onFailure(Call<ApiResponse<SubmissionsOverview>> call, Throwable t) {
-                            if (!isAdded() || myRequest != requestId) return;
+                            activeCalls.remove(call);
+                            if (call.isCanceled() || !isAdded() || myRequest != requestId) return;
                             finishOne(myRequest, remaining);
                         }
                     });
@@ -256,7 +278,7 @@ public class TeacherAssignmentsFragment extends Fragment {
 
     private void selectTab(int index) {
         tab = index;
-        lastTab = index;
+        viewModel.setLastTab(index);
         styleTabs();
         applyTab();
     }
@@ -303,10 +325,14 @@ public class TeacherAssignmentsFragment extends Fragment {
             return;
         }
 
-        // Chờ chấm và Đã chấm dùng chung danh sách bài nộp, chỉ khác bộ lọc và thứ tự
+        // Chờ chấm và Đã chấm dùng chung danh sách bài nộp của bài có chấm điểm
         boolean wantGraded = tab == TAB_GRADED;
         List<GradeRow> list = new ArrayList<>();
-        for (GradeRow r : rows) if (r.isGraded() == wantGraded) list.add(r);
+        for (GradeRow r : rows) {
+            if (r.isGradedAssignment() && r.isGraded() == wantGraded) {
+                list.add(r);
+            }
+        }
         Collections.sort(list, (x, y) -> wantGraded
                 ? nz(y.getSubmission().getGradedAt()).compareTo(nz(x.getSubmission().getGradedAt()))   // chấm gần nhất trước
                 : nz(x.getSubmission().getSubmittedAt()).compareTo(nz(y.getSubmission().getSubmittedAt()))); // nộp sớm nhất trước
@@ -349,7 +375,7 @@ public class TeacherAssignmentsFragment extends Fragment {
                     if (which == selected) return;
                     selected = which;
                     Long chosenId = courses.get(which).getId();
-                    lastCourseId = chosenId == null ? -1 : chosenId;
+                    viewModel.setLastCourseId(chosenId == null ? -1L : chosenId);
                     bindSelected();
                     loadClassData();
                 })
@@ -369,13 +395,18 @@ public class TeacherAssignmentsFragment extends Fragment {
         return 0;
     }
 
-    /** Mở màn Chấm bài với danh sách đang hiện, bắt đầu từ bài được bấm. */
+    /** Mở màn Chấm bài với danh sách đang hiện, bắt đầu từ bài được bấm (qua ViewModel). */
     private void openGrade(int position) {
         if (position < 0 || position >= shown.size()) return;
+        GradeRow target = shown.get(position);
+        viewModel.setGradeQueue(shown);
+        long assignmentId = target.getAssignmentId() != null ? target.getAssignmentId() : -1L;
+        long submissionId = target.getSubmission() != null && target.getSubmission().getId() != null
+                ? target.getSubmission().getId() : -1L;
         getParentFragmentManager()
                 .beginTransaction()
                 .replace(R.id.fragmentContainer,
-                        GradeSubmissionFragment.newInstance(shown, position, tab == TAB_PENDING))
+                        GradeSubmissionFragment.newInstance(assignmentId, submissionId, position, tab == TAB_PENDING))
                 .addToBackStack(null)
                 .commit();
     }
@@ -401,10 +432,15 @@ public class TeacherAssignmentsFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        for (Call<?> c : activeCalls) {
+            c.cancel();
+        }
+        activeCalls.clear();
         if (badgeCall != null) {
             badgeCall.cancel();
             badgeCall = null;
         }
+        tabViews = null;
         super.onDestroyView();
     }
 

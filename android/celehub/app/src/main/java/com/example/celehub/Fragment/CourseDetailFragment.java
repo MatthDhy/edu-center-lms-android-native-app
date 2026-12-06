@@ -14,7 +14,9 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import retrofit2.Call;
@@ -31,6 +33,7 @@ import com.example.celehub.Model.StudentItem;
 import com.example.celehub.R;
 import com.example.celehub.Util.ChildHeader;
 import com.example.celehub.Util.HomeFormat;
+import com.example.celehub.Util.NotificationRouter;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 /** Chi tiết một lớp. Học viên xem tài liệu; giảng viên thấy thêm số liệu, nút thao tác và danh sách học viên. */
@@ -39,8 +42,10 @@ public class CourseDetailFragment extends Fragment {
     private static final String ARG_ID = "course_id";
     private static final String ARG_NAME = "course_name";
 
+    private final List<Call<?>> activeCalls = new ArrayList<>();
     private long courseId;
     private boolean isTeacher;
+    private boolean notFoundHandled = false;
 
     public static CourseDetailFragment newInstance(long courseId, String courseName) {
         CourseDetailFragment f = new CourseDetailFragment();
@@ -95,54 +100,78 @@ public class CourseDetailFragment extends Fragment {
         return view;
     }
 
+    @Override
+    public void onDestroyView() {
+        for (Call<?> c : activeCalls) {
+            c.cancel();
+        }
+        activeCalls.clear();
+        super.onDestroyView();
+    }
+
     // ===================== Gọi API =====================
 
     private void loadCourse() {
-        ApiClient.get(requireContext()).getCourse(courseId)
-                .enqueue(new Callback<ApiResponse<CourseItem>>() {
+        Call<ApiResponse<CourseItem>> call = ApiClient.get(requireContext()).getCourse(courseId);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<CourseItem>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<CourseItem>> call,
                                            Response<ApiResponse<CourseItem>> res) {
+                        activeCalls.remove(call);
+                        if (call.isCanceled()) return;
                         CourseItem c = dataOrToast(res, "Không tải được thông tin lớp");
                         if (c != null) bindCourse(c);
                     }
 
                     @Override
                     public void onFailure(Call<ApiResponse<CourseItem>> call, Throwable t) {
+                        activeCalls.remove(call);
+                        if (call.isCanceled()) return;
                         networkError();
                     }
                 });
     }
 
     private void loadMaterials() {
-        ApiClient.get(requireContext()).getMaterials(courseId)
-                .enqueue(new Callback<ApiResponse<List<MaterialItem>>>() {
+        Call<ApiResponse<List<MaterialItem>>> call = ApiClient.get(requireContext()).getMaterials(courseId);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<List<MaterialItem>>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<List<MaterialItem>>> call,
                                            Response<ApiResponse<List<MaterialItem>>> res) {
+                        activeCalls.remove(call);
+                        if (call.isCanceled()) return;
                         List<MaterialItem> list = dataOrToast(res, "Không tải được tài liệu");
                         if (list != null) bindMaterials(list);
                     }
 
                     @Override
                     public void onFailure(Call<ApiResponse<List<MaterialItem>>> call, Throwable t) {
+                        activeCalls.remove(call);
+                        if (call.isCanceled()) return;
                         networkError();
                     }
                 });
     }
 
     private void loadStudents() {
-        ApiClient.get(requireContext()).getCourseStudents(courseId)
-                .enqueue(new Callback<ApiResponse<List<StudentItem>>>() {
+        Call<ApiResponse<List<StudentItem>>> call = ApiClient.get(requireContext()).getCourseStudents(courseId);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<List<StudentItem>>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<List<StudentItem>>> call,
                                            Response<ApiResponse<List<StudentItem>>> res) {
+                        activeCalls.remove(call);
+                        if (call.isCanceled()) return;
                         List<StudentItem> list = dataOrToast(res, "Không tải được danh sách học viên");
                         if (list != null) bindStudents(list);
                     }
 
                     @Override
                     public void onFailure(Call<ApiResponse<List<StudentItem>>> call, Throwable t) {
+                        activeCalls.remove(call);
+                        if (call.isCanceled()) return;
                         networkError();
                     }
                 });
@@ -151,6 +180,17 @@ public class CourseDetailFragment extends Fragment {
     /** Trả dữ liệu nếu hợp lệ; ngược lại báo lỗi và trả null. Cũng trả null nếu người dùng đã rời màn hình. */
     private <T> T dataOrToast(Response<ApiResponse<T>> res, String fallback) {
         if (!isAdded() || getView() == null) return null;
+        if (NotificationRouter.isNotFound(res)) {
+            if (!notFoundHandled) {
+                notFoundHandled = true;
+                Toast.makeText(requireContext(), NotificationRouter.NOT_FOUND_MESSAGE, Toast.LENGTH_SHORT).show();
+                FragmentManager fm = getParentFragmentManager();
+                if (!fm.isStateSaved()) {
+                    fm.popBackStack();
+                }
+            }
+            return null;
+        }
         if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
             return res.body().getData();
         }
@@ -243,11 +283,13 @@ public class CourseDetailFragment extends Fragment {
     }
     private void deleteMaterial(MaterialItem m) {
         if (m.getId() == null) return;
-        ApiClient.get(requireContext()).deleteMaterial(m.getId())
-                .enqueue(new Callback<ApiResponse<Void>>() {
+        Call<ApiResponse<Void>> call = ApiClient.get(requireContext()).deleteMaterial(m.getId());
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<Void>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<Void>> call, Response<ApiResponse<Void>> res) {
-                        if (!isAdded() || getView() == null) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded() || getView() == null) return;
                         if (res.isSuccessful()) {
                             Toast.makeText(requireContext(), "Đã xóa tài liệu", Toast.LENGTH_SHORT).show();
                             loadMaterials();   // tải lại danh sách
@@ -260,7 +302,8 @@ public class CourseDetailFragment extends Fragment {
 
                     @Override
                     public void onFailure(Call<ApiResponse<Void>> call, Throwable t) {
-                        if (!isAdded() || getView() == null) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded() || getView() == null) return;
                         Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
                     }
                 });

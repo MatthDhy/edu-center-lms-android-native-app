@@ -1,5 +1,6 @@
 package com.example.celehub.Util;
 
+import android.graphics.drawable.Drawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -10,7 +11,11 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.DataSource;
 import com.bumptech.glide.load.DecodeFormat;
+import com.bumptech.glide.load.engine.GlideException;
+import com.bumptech.glide.request.RequestListener;
+import com.bumptech.glide.request.target.Target;
 import com.example.celehub.R;
 
 /**
@@ -198,10 +203,28 @@ public final class ImageDisplay {
             return;
         }
         avatarView.setVisibility(View.VISIBLE);
-        if (initialsView != null) initialsView.setVisibility(View.INVISIBLE);
+        if (initialsView != null) initialsView.setVisibility(View.VISIBLE);
         Glide.with(avatarView)
                 .load(avatarUrl)
                 .circleCrop()
+                .listener(new RequestListener<Drawable>() {
+                    @Override
+                    public boolean onLoadFailed(@Nullable GlideException e, Object model,
+                                                Target<Drawable> target, boolean isFirstResource) {
+                        avatarView.setVisibility(View.GONE);
+                        if (initialsView != null) initialsView.setVisibility(View.VISIBLE);
+                        return false;
+                    }
+
+                    @Override
+                    public boolean onResourceReady(Drawable resource, Object model,
+                                                   Target<Drawable> target, DataSource dataSource,
+                                                   boolean isFirstResource) {
+                        avatarView.setVisibility(View.VISIBLE);
+                        if (initialsView != null) initialsView.setVisibility(View.INVISIBLE);
+                        return false;
+                    }
+                })
                 .into(avatarView);
     }
 }

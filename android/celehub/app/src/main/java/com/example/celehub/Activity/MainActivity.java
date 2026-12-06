@@ -3,7 +3,6 @@ package com.example.celehub.Activity;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -12,6 +11,8 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 
@@ -39,32 +40,17 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         BottomNavigationView bottomNav = findViewById(R.id.bottomNav);
-        // Ẩn thanh điều hướng khi bàn phím mở
+        // Ẩn thanh điều hướng khi bàn phím mở bằng WindowInsetsCompat (không đè lên adjustResize)
         final View mainRoot = findViewById(R.id.mainRoot);
-        mainRoot.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
-            Rect visible = new Rect();
-            mainRoot.getWindowVisibleDisplayFrame(visible);
-
-            // 1) Bàn phím đang mở? (chiếm hơn 15% chiều cao màn hình)
-            int screenHeight = getResources().getDisplayMetrics().heightPixels;
-            boolean keyboardOpen = (screenHeight - visible.bottom) > screenHeight * 0.15;
-
+        ViewCompat.setOnApplyWindowInsetsListener(mainRoot, (v, insets) -> {
+            boolean keyboardOpen = insets.isVisible(WindowInsetsCompat.Type.ime());
             int navTarget = keyboardOpen ? View.GONE : View.VISIBLE;
             if (bottomNav.getVisibility() != navTarget) {
                 bottomNav.setVisibility(navTarget);
             }
-
-            // 2) Phần đáy của vùng nội dung đang bị bàn phím che bao nhiêu thì chừa bấy nhiêu
-            int[] location = new int[2];
-            mainRoot.getLocationOnScreen(location);
-            int rootBottom = location[1] + mainRoot.getHeight();
-            int padding = keyboardOpen ? Math.max(0, rootBottom - visible.bottom) : 0;
-
-            if (mainRoot.getPaddingBottom() != padding) {
-                mainRoot.setPadding(mainRoot.getPaddingLeft(), mainRoot.getPaddingTop(),
-                        mainRoot.getPaddingRight(), padding);
-            }
+            return insets;
         });
+        ViewCompat.requestApplyInsets(mainRoot);
 
         bottomNav.setOnItemSelectedListener(item -> {
             Fragment fragment = fragmentFor(item.getItemId());
@@ -142,13 +128,15 @@ public class MainActivity extends AppCompatActivity {
 
         String refType = intent.getStringExtra("refType");
         Long refId = NotificationRouter.parseRefId(intent.getStringExtra("refId"));
+        Long courseId = NotificationRouter.parseRefId(intent.getStringExtra("courseId"));
         intent.removeExtra(CeLeHubMessagingService.EXTRA_FROM_PUSH);
         intent.removeExtra("google.message_id");
         intent.removeExtra("refType");
         intent.removeExtra("refId");
+        intent.removeExtra("courseId");
         intent.removeExtra("notificationId");
 
-        NotificationRouter.route(this, SessionManager.get(this), refType, refId, null);
+        NotificationRouter.route(this, SessionManager.get(this), refType, refId, courseId, null);
     }
 
     /** Mỗi tab tương ứng một Fragment. */

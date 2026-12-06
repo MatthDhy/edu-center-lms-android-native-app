@@ -16,12 +16,16 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 
 import okhttp3.MultipartBody;
 import okhttp3.RequestBody;
@@ -43,7 +47,9 @@ public class CreateAssignmentFragment extends Fragment {
     private static final String ARG_IDS = "course_ids";
     private static final String ARG_NAMES = "course_names";
     private static final String ARG_SELECTED = "selected";
+    private static final TimeZone VN_TZ = TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
 
+    private final List<Call<?>> activeCalls = new ArrayList<>();
     private long[] courseIds;
     private String[] courseNames;
     private int selected;
@@ -83,8 +89,8 @@ public class CreateAssignmentFragment extends Fragment {
 
         ChildHeader.bind(this, view, "Tạo bài tập");
 
-        // Hạn mặc định: ngày mai lúc 23:59
-        deadline = Calendar.getInstance();
+        // Hạn mặc định: ngày mai lúc 23:59 theo giờ Việt Nam
+        deadline = Calendar.getInstance(VN_TZ);
         deadline.add(Calendar.DAY_OF_MONTH, 1);
         deadline.set(Calendar.HOUR_OF_DAY, 23);
         deadline.set(Calendar.MINUTE, 59);
@@ -127,9 +133,22 @@ public class CreateAssignmentFragment extends Fragment {
                 .show();
     }
 
+    @Override
+    public void onDestroyView() {
+        for (Call<?> c : activeCalls) {
+            c.cancel();
+        }
+        activeCalls.clear();
+        super.onDestroyView();
+    }
+
     private void showDeadline(View view) {
-        text(view, R.id.tvDate).setText(new SimpleDateFormat("dd/MM/yyyy", Locale.US).format(deadline.getTime()));
-        text(view, R.id.tvTime).setText(new SimpleDateFormat("HH:mm", Locale.US).format(deadline.getTime()));
+        SimpleDateFormat dfDate = new SimpleDateFormat("dd/MM/yyyy", Locale.US);
+        dfDate.setTimeZone(VN_TZ);
+        SimpleDateFormat dfTime = new SimpleDateFormat("HH:mm", Locale.US);
+        dfTime.setTimeZone(VN_TZ);
+        text(view, R.id.tvDate).setText(dfDate.format(deadline.getTime()));
+        text(view, R.id.tvTime).setText(dfTime.format(deadline.getTime()));
     }
 
     private void pickDate() {
@@ -205,7 +224,7 @@ public class CreateAssignmentFragment extends Fragment {
             etTitle.requestFocus();
             return;
         }
-        if (!deadline.after(Calendar.getInstance())) {
+        if (!deadline.after(Calendar.getInstance(VN_TZ))) {
             Toast.makeText(requireContext(), "Hạn nộp phải ở sau thời điểm hiện tại",
                     Toast.LENGTH_SHORT).show();
             return;
@@ -216,8 +235,9 @@ public class CreateAssignmentFragment extends Fragment {
         }
 
         String description = ((EditText) v.findViewById(R.id.etDescription)).getText().toString().trim();
-        // Gửi đúng giờ trên màn hình, không đổi múi giờ, vì server lưu giờ theo kiểu "2026-10-16T23:59:00"
-        String iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(deadline.getTime());
+        SimpleDateFormat isoFmt = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
+        isoFmt.setTimeZone(VN_TZ);
+        String iso = isoFmt.format(deadline.getTime());
 
         RequestBody titleBody = FileUtils.text(title);
         RequestBody descBody = description.isEmpty() ? null : FileUtils.text(description);
@@ -226,16 +246,21 @@ public class CreateAssignmentFragment extends Fragment {
                 : FileUtils.toPart(requireContext().getContentResolver(), picked, "file");
 
         setSubmitting(true);
-        ApiClient.get(requireContext())
-                .createAssignment(courseIds[selected], titleBody, descBody, deadlineBody, file)
-                .enqueue(new Callback<ApiResponse<AssignmentItem>>() {
+        Call<ApiResponse<AssignmentItem>> call = ApiClient.get(requireContext())
+                .createAssignment(courseIds[selected], titleBody, descBody, deadlineBody, file);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<AssignmentItem>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<AssignmentItem>> call,
                                            Response<ApiResponse<AssignmentItem>> res) {
-                        if (!isAdded()) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded()) return;
                         if (res.isSuccessful()) {
                             Toast.makeText(requireContext(), "Đã giao bài tập", Toast.LENGTH_SHORT).show();
-                            getParentFragmentManager().popBackStack();
+                            FragmentManager fm = getParentFragmentManager();
+                            if (!fm.isStateSaved()) {
+                                fm.popBackStack();
+                            }
                         } else {
                             setSubmitting(false);
                             Toast.makeText(requireContext(),
@@ -246,7 +271,8 @@ public class CreateAssignmentFragment extends Fragment {
 
                     @Override
                     public void onFailure(Call<ApiResponse<AssignmentItem>> call, Throwable t) {
-                        if (!isAdded()) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || !isAdded()) return;
                         setSubmitting(false);
                         Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR,
                                 Toast.LENGTH_LONG).show();

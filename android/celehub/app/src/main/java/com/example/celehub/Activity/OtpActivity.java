@@ -1,14 +1,20 @@
 package com.example.celehub.Activity;
 
-import android.widget.Toast;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.CountDownTimer;
 import android.text.Editable;
+import android.text.InputFilter;
 import android.text.TextWatcher;
 import android.view.KeyEvent;
 import android.widget.EditText;
+import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -17,6 +23,7 @@ import retrofit2.Response;
 import com.example.celehub.API.ApiClient;
 import com.example.celehub.API.ApiErrors;
 import com.example.celehub.Model.ApiResponse;
+import com.example.celehub.Model.ForgotPasswordRequest;
 import com.example.celehub.Model.VerifyOtpRequest;
 import com.example.celehub.Model.VerifyOtpResponse;
 
@@ -26,7 +33,13 @@ import com.google.android.material.button.MaterialButton;
 public class OtpActivity extends AppCompatActivity {
     private String email;
     private static final int OTP_LENGTH = 6;
+    private static final long RESEND_COOLDOWN_MS = 60_000L;
     private final EditText[] boxes = new EditText[OTP_LENGTH];
+    private final List<Call<?>> activeCalls = new ArrayList<>();
+    private TextView tvResendOtp;
+    private CountDownTimer resendTimer;
+    private boolean canResend = false;
+    private boolean applyingPaste = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -45,14 +58,48 @@ public class OtpActivity extends AppCompatActivity {
 
         MaterialButton btnContinue = findViewById(R.id.btnContinue);
         btnContinue.setOnClickListener(v -> verifyOtp());
+
+        tvResendOtp = findViewById(R.id.tvResendOtp);
+        tvResendOtp.setOnClickListener(v -> resendOtp());
+        startResendCountdown();
     }
 
-    /** Gõ xong 1 số thì tự nhảy sang ô kế tiếp; bấm xóa ở ô trống thì lùi về ô trước. */
+    @Override
+    protected void onDestroy() {
+        if (resendTimer != null) {
+            resendTimer.cancel();
+            resendTimer = null;
+        }
+        for (Call<?> c : activeCalls) {
+            c.cancel();
+        }
+        activeCalls.clear();
+        super.onDestroy();
+    }
+
+    /** Gõ xong 1 số thì tự nhảy sang ô kế tiếp; dán chuỗi số thì điền đủ các ô; bấm xóa ở ô trống thì lùi. */
     private void setupBox(final int index) {
+        boxes[index].setFilters(new InputFilter[]{(source, start, end, dest, dstart, dend) -> {
+            if (applyingPaste) return null;
+            int len = end - start;
+            if (len > 1) {
+                String digits = source.subSequence(start, end).toString().replaceAll("\\D", "");
+                if (!digits.isEmpty()) {
+                    boxes[index].post(() -> fillFromPaste(index, digits));
+                }
+                return "";
+            }
+            if (len == 1 && dest.length() >= 1 && dstart == dend) {
+                return "";
+            }
+            return null;
+        }});
+
         boxes[index].addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) { }
             @Override public void onTextChanged(CharSequence s, int st, int b, int c) { }
             @Override public void afterTextChanged(Editable s) {
+                if (applyingPaste) return;
                 if (s.length() == 1 && index < OTP_LENGTH - 1) {
                     boxes[index + 1].requestFocus();
                 }
@@ -72,6 +119,91 @@ public class OtpActivity extends AppCompatActivity {
         });
     }
 
+    private void fillFromPaste(int startIndex, String digits) {
+        if (isFinishing() || isDestroyed()) return;
+        applyingPaste = true;
+        try {
+            int pos = digits.length() >= OTP_LENGTH ? 0 : startIndex;
+            int count = 0;
+            int lastFilled = pos;
+            while (pos < OTP_LENGTH && count < digits.length()) {
+                boxes[pos].setText(String.valueOf(digits.charAt(count)));
+                lastFilled = pos;
+                pos++;
+                count++;
+            }
+            int nextFocus = Math.min(OTP_LENGTH - 1, lastFilled + (pos < OTP_LENGTH ? 1 : 0));
+            boxes[nextFocus].requestFocus();
+            boxes[nextFocus].setSelection(boxes[nextFocus].getText().length());
+        } finally {
+            applyingPaste = false;
+        }
+    }
+
+    private void startResendCountdown() {
+        if (resendTimer != null) resendTimer.cancel();
+        canResend = false;
+        tvResendOtp.setEnabled(false);
+        tvResendOtp.setTextColor(0xFF6B7280);
+        resendTimer = new CountDownTimer(RESEND_COOLDOWN_MS, 1000L) {
+            @Override
+            public void onTick(long millisUntilFinished) {
+                if (isFinishing() || isDestroyed() || tvResendOtp == null) return;
+                long sec = Math.max(1, (millisUntilFinished + 999L) / 1000L);
+                tvResendOtp.setText("Gửi lại mã sau " + sec + "s");
+            }
+
+            @Override
+            public void onFinish() {
+                if (isFinishing() || isDestroyed() || tvResendOtp == null) return;
+                canResend = true;
+                tvResendOtp.setEnabled(true);
+                tvResendOtp.setText("Gửi lại mã OTP");
+                tvResendOtp.setTextColor(0xFF6C4CDC);
+            }
+        }.start();
+    }
+
+    private void resendOtp() {
+        if (!canResend || email == null || email.trim().isEmpty()) return;
+        canResend = false;
+        tvResendOtp.setEnabled(false);
+        tvResendOtp.setText("Đang gửi lại mã...");
+
+        Call<ApiResponse<Void>> call = ApiClient.get(this).forgotRequest(new ForgotPasswordRequest(email));
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<Void>>() {
+            @Override
+            public void onResponse(Call<ApiResponse<Void>> c, Response<ApiResponse<Void>> res) {
+                activeCalls.remove(c);
+                if (c.isCanceled() || isFinishing() || isDestroyed()) return;
+                if (res.isSuccessful()) {
+                    Toast.makeText(OtpActivity.this, "Đã gửi lại mã OTP", Toast.LENGTH_SHORT).show();
+                    startResendCountdown();
+                } else {
+                    canResend = true;
+                    tvResendOtp.setEnabled(true);
+                    tvResendOtp.setText("Gửi lại mã OTP");
+                    tvResendOtp.setTextColor(0xFF6C4CDC);
+                    Toast.makeText(OtpActivity.this,
+                            ApiErrors.messageOf(res, "Không gửi lại được mã OTP"),
+                            Toast.LENGTH_LONG).show();
+                }
+            }
+
+            @Override
+            public void onFailure(Call<ApiResponse<Void>> c, Throwable t) {
+                activeCalls.remove(c);
+                if (c.isCanceled() || isFinishing() || isDestroyed()) return;
+                canResend = true;
+                tvResendOtp.setEnabled(true);
+                tvResendOtp.setText("Gửi lại mã OTP");
+                tvResendOtp.setTextColor(0xFF6C4CDC);
+                Toast.makeText(OtpActivity.this, ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
     private void verifyOtp() {
         StringBuilder code = new StringBuilder();
         for (EditText box : boxes) {
@@ -85,12 +217,14 @@ public class OtpActivity extends AppCompatActivity {
         MaterialButton btnContinue = findViewById(R.id.btnContinue);
         btnContinue.setEnabled(false);
 
-        ApiClient.get(this).forgotVerify(new VerifyOtpRequest(email, code.toString()))
-                .enqueue(new Callback<ApiResponse<VerifyOtpResponse>>() {
+        Call<ApiResponse<VerifyOtpResponse>> call = ApiClient.get(this).forgotVerify(new VerifyOtpRequest(email, code.toString()));
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<VerifyOtpResponse>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<VerifyOtpResponse>> call,
                                            Response<ApiResponse<VerifyOtpResponse>> res) {
-                        if (isFinishing() || isDestroyed()) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || isFinishing() || isDestroyed()) return;
                         btnContinue.setEnabled(true);
                         if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
                             Intent intent = new Intent(OtpActivity.this, ResetPasswordActivity.class);
@@ -108,7 +242,8 @@ public class OtpActivity extends AppCompatActivity {
 
                     @Override
                     public void onFailure(Call<ApiResponse<VerifyOtpResponse>> call, Throwable t) {
-                        if (isFinishing() || isDestroyed()) return;
+                        activeCalls.remove(call);
+                        if (call.isCanceled() || isFinishing() || isDestroyed()) return;
                         btnContinue.setEnabled(true);
                         Toast.makeText(OtpActivity.this, ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
                     }
