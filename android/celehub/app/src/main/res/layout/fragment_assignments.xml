@@ -97,6 +97,39 @@
                     android:textSize="13sp" />
             </LinearLayout>
 
+            <!-- Chọn Bài tập | Quiz -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="20dp"
+                android:layout_marginTop="14dp"
+                android:layout_marginEnd="20dp"
+                android:background="@drawable/bg_round_16"
+                android:backgroundTint="#F4F4F6"
+                android:orientation="horizontal"
+                android:padding="4dp">
+
+                <TextView
+                    android:id="@+id/modeEssay"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1"
+                    android:fontFamily="@font/inter_semibold"
+                    android:gravity="center"
+                    android:text="Bài tập tự luận"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/modeQuiz"
+                    android:layout_width="0dp"
+                    android:layout_height="36dp"
+                    android:layout_weight="1"
+                    android:fontFamily="@font/inter_semibold"
+                    android:gravity="center"
+                    android:text="Bài kiểm tra Quiz"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
             <!-- Tab lọc: 4 nút chia đều chiều ngang -->
             <LinearLayout
                 android:layout_width="match_parent"

@@ -2,6 +2,7 @@ package com.example.celehub.API;
 
 import okhttp3.MultipartBody;
 import okhttp3.RequestBody;
+import okhttp3.ResponseBody;
 import retrofit2.Call;
 import retrofit2.http.Body;
 import retrofit2.http.DELETE;
@@ -14,24 +15,55 @@ import retrofit2.http.Part;
 import retrofit2.http.Path;
 import retrofit2.http.Query;
 
+import com.example.celehub.Model.AnswerRequest;
 import com.example.celehub.Model.ApiResponse;
 import com.example.celehub.Model.AssignmentItem;
+import com.example.celehub.Model.AttendanceLiveResponse;
+import com.example.celehub.Model.AttendanceMatrixResponse;
+import com.example.celehub.Model.AttendanceSessionItem;
 import com.example.celehub.Model.AuthResponse;
+import com.example.celehub.Model.BankAccountDto;
+import com.example.celehub.Model.BatchImagesUploadResponse;
 import com.example.celehub.Model.ChangePasswordRequest;
+import com.example.celehub.Model.CheckInRequest;
+import com.example.celehub.Model.CheckInResult;
+import com.example.celehub.Model.ClassGradesResponse;
+import com.example.celehub.Model.CloneQuizRequest;
+import com.example.celehub.Model.CourseGradesItem;
 import com.example.celehub.Model.CourseItem;
+import com.example.celehub.Model.CreateLeaveRequest;
+import com.example.celehub.Model.CreateQuizRequest;
+import com.example.celehub.Model.CreateSessionRequest;
+import com.example.celehub.Model.ExtendSessionRequest;
 import com.example.celehub.Model.ForceChangePasswordRequest;
 import com.example.celehub.Model.ForgotPasswordRequest;
 import com.example.celehub.Model.GradeBody;
 import com.example.celehub.Model.HomeStudentResponse;
 import com.example.celehub.Model.HomeTeacherResponse;
+import com.example.celehub.Model.LeaveRequestItem;
+import com.example.celehub.Model.LeaveReviewRequest;
+import com.example.celehub.Model.LeaveSuggestionItem;
 import com.example.celehub.Model.LessonItem;
 import com.example.celehub.Model.LoginRequest;
 import com.example.celehub.Model.MaterialItem;
+import com.example.celehub.Model.MyAttendanceRecord;
+import com.example.celehub.Model.MyPayrollResponse;
 import com.example.celehub.Model.NotificationPage;
+import com.example.celehub.Model.PayrollMonthSummary;
 import com.example.celehub.Model.ProfileResponse;
+import com.example.celehub.Model.QuizBankItemDto;
+import com.example.celehub.Model.QuizDetailDto;
+import com.example.celehub.Model.QuizDto;
+import com.example.celehub.Model.QuizImportResponse;
+import com.example.celehub.Model.QuizResultDto;
+import com.example.celehub.Model.QuizResultsDto;
+import com.example.celehub.Model.QuizReviewDto;
+import com.example.celehub.Model.QuizSessionDto;
 import com.example.celehub.Model.ReceiptResponse;
 import com.example.celehub.Model.RegisterDeviceRequest;
+import com.example.celehub.Model.ReplaceQuestionsRequest;
 import com.example.celehub.Model.ResetPasswordRequest;
+import com.example.celehub.Model.SaveToBankRequest;
 import com.example.celehub.Model.StudentItem;
 import com.example.celehub.Model.SubmissionItem;
 import com.example.celehub.Model.SubmissionsOverview;
@@ -40,6 +72,9 @@ import com.example.celehub.Model.TuitionBillItem;
 import com.example.celehub.Model.UnreadCountResponse;
 import com.example.celehub.Model.UpdateAssignmentBody;
 import com.example.celehub.Model.UpdateProfileRequest;
+import com.example.celehub.Model.UpdateQuizRequest;
+import com.example.celehub.Model.UpdateRecordRequest;
+import com.example.celehub.Model.UploadedImageDto;
 import com.example.celehub.Model.UserDto;
 import com.example.celehub.Model.VerifyOtpRequest;
 import com.example.celehub.Model.VerifyOtpResponse;
@@ -256,4 +291,168 @@ public interface ApiService {
 
     @GET("api/tuition/receipts/{paymentId}")
     Call<ApiResponse<ReceiptResponse>> getReceipt(@Path("paymentId") long paymentId);
+
+    // === ATTENDANCE ===
+
+    @POST("api/attendance/sessions")
+    Call<ApiResponse<AttendanceSessionItem>> createAttendanceSession(@Body CreateSessionRequest body);
+
+    @POST("api/attendance/sessions/{id}/extend")
+    Call<ApiResponse<AttendanceSessionItem>> extendAttendanceSession(@Path("id") long sessionId,
+                                                                     @Body ExtendSessionRequest body);
+
+    @GET("api/attendance/sessions/{id}/live")
+    Call<ApiResponse<AttendanceLiveResponse>> getAttendanceLive(@Path("id") long sessionId);
+
+    @POST("api/attendance/sessions/{id}/close")
+    Call<ApiResponse<Void>> closeAttendanceSession(@Path("id") long sessionId);
+
+    @PATCH("api/attendance/records")
+    Call<ApiResponse<Void>> updateAttendanceRecord(@Body UpdateRecordRequest body);
+
+    @GET("api/attendance/sessions")
+    Call<ApiResponse<List<AttendanceSessionItem>>> getAttendanceSessions(@Query("courseId") long courseId);
+
+    @GET("api/attendance/stats")
+    Call<ApiResponse<AttendanceMatrixResponse>> getAttendanceStats(@Query("courseId") long courseId,
+                                                                   @Query("from") String from,
+                                                                   @Query("to") String to);
+
+    @POST("api/attendance/check-in")
+    Call<ApiResponse<CheckInResult>> checkInAttendance(@Body CheckInRequest body);
+
+    @GET("api/attendance/mine")
+    Call<ApiResponse<List<MyAttendanceRecord>>> getMyAttendance(@Query("courseId") long courseId);
+
+    @GET("api/courses/{id}/lessons")
+    Call<ApiResponse<List<LessonItem>>> getCourseLessons(@Path("id") long courseId);
+
+    // === PAYROLL ===
+
+    @GET("api/payroll")
+    Call<ApiResponse<MyPayrollResponse>> getMyPayroll(@Query("month") String month);
+
+    @GET("api/payroll/history")
+    Call<ApiResponse<List<PayrollMonthSummary>>> getPayrollHistory(@Query("year") Integer year);
+
+    @GET("api/payroll/bank-account")
+    Call<ApiResponse<BankAccountDto>> getBankAccount();
+
+    @PUT("api/payroll/bank-account")
+    Call<ApiResponse<BankAccountDto>> updateBankAccount(@Body BankAccountDto body);
+
+    // === QUIZ & QUIZ BANK ===
+
+    @GET("api/quizzes/template")
+    Call<ResponseBody> downloadQuizTemplate();
+
+    @POST("api/courses/{courseId}/quizzes")
+    Call<ApiResponse<QuizDto>> createQuiz(@Path("courseId") long courseId,
+                                          @Body CreateQuizRequest body);
+
+    @Multipart
+    @POST("api/courses/{courseId}/quizzes/import")
+    Call<ApiResponse<QuizImportResponse>> importQuiz(@Path("courseId") long courseId,
+                                                     @Query("title") String title,
+                                                     @Query("description") String description,
+                                                     @Query("durationMinutes") int durationMinutes,
+                                                     @Query("startTime") String startTime,
+                                                     @Query("endTime") String endTime,
+                                                     @Part MultipartBody.Part file);
+
+    @GET("api/courses/{courseId}/quizzes")
+    Call<ApiResponse<List<QuizDto>>> getCourseQuizzes(@Path("courseId") long courseId);
+
+    @GET("api/quizzes/{id}/preview")
+    Call<ApiResponse<QuizDetailDto>> previewQuiz(@Path("id") long quizId);
+
+    @PUT("api/quizzes/{id}")
+    Call<ApiResponse<QuizDto>> updateQuiz(@Path("id") long quizId,
+                                          @Body UpdateQuizRequest body);
+
+    @PUT("api/quizzes/{id}/questions")
+    Call<ApiResponse<QuizDetailDto>> replaceQuizQuestions(@Path("id") long quizId,
+                                                          @Body ReplaceQuestionsRequest body);
+
+    @Multipart
+    @POST("api/quizzes/{id}/image")
+    Call<ApiResponse<UploadedImageDto>> uploadQuizImage(@Path("id") long quizId,
+                                                        @Part MultipartBody.Part file);
+
+    @Multipart
+    @POST("api/quizzes/{id}/images")
+    Call<ApiResponse<BatchImagesUploadResponse>> uploadQuizBatchImages(@Path("id") long quizId,
+                                                                       @Part List<MultipartBody.Part> files,
+                                                                       @Part MultipartBody.Part zip);
+
+    @POST("api/quizzes/{id}/publish")
+    Call<ApiResponse<QuizDto>> publishQuiz(@Path("id") long quizId);
+
+    @DELETE("api/quizzes/{id}")
+    Call<ApiResponse<Void>> deleteQuiz(@Path("id") long quizId);
+
+    @GET("api/quizzes/{id}/results")
+    Call<ApiResponse<QuizResultsDto>> getQuizResults(@Path("id") long quizId);
+
+    @GET("api/quizzes/bank")
+    Call<ApiResponse<List<QuizBankItemDto>>> getQuizBank(@Query("scope") String scope,
+                                                         @Query("gradeLevel") String gradeLevel,
+                                                         @Query("subject") String subject);
+
+    @POST("api/quizzes/{id}/save-to-bank")
+    Call<ApiResponse<QuizBankItemDto>> saveQuizToBank(@Path("id") long quizId,
+                                                      @Body SaveToBankRequest body);
+
+    @POST("api/quizzes/{id}/clone")
+    Call<ApiResponse<QuizDto>> cloneQuizFromBank(@Path("id") long templateId,
+                                                 @Body CloneQuizRequest body);
+
+    @GET("api/quizzes/{id}/info")
+    Call<ApiResponse<QuizDto>> getQuizInfo(@Path("id") long quizId);
+
+    @POST("api/quizzes/{id}/start")
+    Call<ApiResponse<QuizSessionDto>> startQuiz(@Path("id") long quizId);
+
+    @PUT("api/quiz-attempts/{id}/answers")
+    Call<ApiResponse<Void>> saveQuizAnswer(@Path("id") long attemptId,
+                                           @Body AnswerRequest body);
+
+    @POST("api/quiz-attempts/{id}/submit")
+    Call<ApiResponse<QuizResultDto>> submitQuiz(@Path("id") long attemptId);
+
+    @GET("api/quiz-attempts/{id}/review")
+    Call<ApiResponse<QuizReviewDto>> reviewQuiz(@Path("id") long attemptId);
+
+    // === LEAVE ===
+
+    @GET("api/leave-requests/suggestions")
+    Call<ApiResponse<List<LeaveSuggestionItem>>> getLeaveSuggestions(@Query("lessonId") long lessonId);
+
+    @Multipart
+    @POST("api/leave-requests/attachment")
+    Call<ApiResponse<Map<String, String>>> uploadLeaveAttachment(@Part MultipartBody.Part file);
+
+    @POST("api/leave-requests")
+    Call<ApiResponse<LeaveRequestItem>> createLeaveRequest(@Body CreateLeaveRequest body);
+
+    @GET("api/leave-requests/mine")
+    Call<ApiResponse<List<LeaveRequestItem>>> getMyLeaveRequests();
+
+    @GET("api/teacher/leave-requests")
+    Call<ApiResponse<List<LeaveRequestItem>>> getTeacherLeaveRequests(@Query("status") String status);
+
+    @PATCH("api/leave-requests/{id}/approve")
+    Call<ApiResponse<LeaveRequestItem>> approveLeaveRequest(@Path("id") long id);
+
+    @PATCH("api/leave-requests/{id}/reject")
+    Call<ApiResponse<LeaveRequestItem>> rejectLeaveRequest(@Path("id") long id,
+                                                           @Body LeaveReviewRequest body);
+
+    // === GRADES ===
+
+    @GET("api/me/grades")
+    Call<ApiResponse<List<CourseGradesItem>>> getMyGrades(@Query("courseId") Long courseId);
+
+    @GET("api/courses/{courseId}/grades")
+    Call<ApiResponse<ClassGradesResponse>> getClassGrades(@Path("courseId") long courseId);
 }

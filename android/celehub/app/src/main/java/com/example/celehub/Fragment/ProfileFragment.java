@@ -146,8 +146,9 @@ public class ProfileFragment extends Fragment {
                 () -> openChild(new EditProfileFragment()));
         addRow(group, R.drawable.ic_lock, "Đổi mật khẩu", null, true,
                 () -> openChild(new ChangePasswordFragment()));
-        addRow(group, R.drawable.ic_assessment, "Hồ sơ & Bảng điểm", null, true,
-                () -> openChild(PlaceholderFragment.newInstance("Hồ sơ & Bảng điểm")));
+        addRow(group, R.drawable.ic_assessment,
+                session.isTeacher() ? "Bảng điểm lớp học" : "Kết quả học tập", null, true,
+                () -> openChild(session.isTeacher() ? new TeacherClassGradesFragment() : new GradesFragment()));
     }
 
     private void buildAppGroup(LinearLayout group) {

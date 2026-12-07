@@ -28,12 +28,15 @@ import com.example.celehub.API.ApiErrors;
 import com.example.celehub.Data.SessionManager;
 import com.example.celehub.Model.ApiResponse;
 import com.example.celehub.Model.CourseItem;
+import com.example.celehub.Model.LessonItem;
 import com.example.celehub.Model.MaterialItem;
 import com.example.celehub.Model.StudentItem;
 import com.example.celehub.R;
 import com.example.celehub.Util.ChildHeader;
 import com.example.celehub.Util.HomeFormat;
 import com.example.celehub.Util.NotificationRouter;
+import com.example.celehub.Util.StatusChip;
+import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 /** Chi tiết một lớp. Học viên xem tài liệu; giảng viên thấy thêm số liệu, nút thao tác và danh sách học viên. */
@@ -46,6 +49,7 @@ public class CourseDetailFragment extends Fragment {
     private long courseId;
     private boolean isTeacher;
     private boolean notFoundHandled = false;
+    private boolean showLessonsTab = false;
 
     public static CourseDetailFragment newInstance(long courseId, String courseName) {
         CourseDetailFragment f = new CourseDetailFragment();
@@ -63,8 +67,12 @@ public class CourseDetailFragment extends Fragment {
                              @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_course_detail, container, false);
 
-        courseId = requireArguments().getLong(ARG_ID);
-        String name = requireArguments().getString(ARG_NAME, "");
+        courseId = getArguments() != null ? getArguments().getLong(ARG_ID, 0L) : 0L;
+        String name = getArguments() != null ? getArguments().getString(ARG_NAME, "") : "";
+        if (courseId <= 0) {
+            if (!getParentFragmentManager().isStateSaved()) getParentFragmentManager().popBackStack();
+            return view;
+        }
         isTeacher = "TEACHER".equals(SessionManager.get(requireContext()).getRole());
 
         ChildHeader.bind(this, view, isTeacher && !name.isEmpty() ? name : "Chi tiết môn học");
@@ -76,26 +84,46 @@ public class CourseDetailFragment extends Fragment {
             view.findViewById(R.id.llStudentsSection).setVisibility(View.VISIBLE);
 
 
-            view.findViewById(R.id.btnAddMaterial).setOnClickListener(v ->
-                    getParentFragmentManager()
-                            .beginTransaction()
-                            .replace(R.id.fragmentContainer,
-                                    CreateMaterialFragment.newInstance(courseId, name))
-                            .addToBackStack(null)
-                            .commit());
+            view.findViewById(R.id.btnAddMaterial).setOnClickListener(v -> {
+                if (!isAdded() || getParentFragmentManager().isStateSaved()) return;
+                getParentFragmentManager()
+                        .beginTransaction()
+                        .replace(R.id.fragmentContainer,
+                                CreateMaterialFragment.newInstance(courseId, name))
+                        .addToBackStack(null)
+                        .commit();
+            });
 
-            view.findViewById(R.id.btnAddAssignment).setOnClickListener(v ->
-                    getParentFragmentManager()
-                            .beginTransaction()
-                            .replace(R.id.fragmentContainer,
-                                    CreateAssignmentFragment.newInstance(
-                                            new long[]{courseId}, new String[]{name}, 0))
-                            .addToBackStack(null)
-                            .commit());
+            view.findViewById(R.id.btnAddAssignment).setOnClickListener(v -> {
+                if (!isAdded() || getParentFragmentManager().isStateSaved()) return;
+                getParentFragmentManager()
+                        .beginTransaction()
+                        .replace(R.id.fragmentContainer,
+                                CreateAssignmentFragment.newInstance(
+                                        new long[]{courseId}, new String[]{name}, 0))
+                        .addToBackStack(null)
+                        .commit();
+            });
+
+            view.findViewById(R.id.btnAttendanceStats).setOnClickListener(v -> {
+                if (!isAdded() || getParentFragmentManager().isStateSaved()) return;
+                getParentFragmentManager()
+                        .beginTransaction()
+                        .replace(R.id.fragmentContainer,
+                                TeacherAttendanceFragment.newInstance(
+                                        courseId, TeacherAttendanceFragment.TAB_STATS))
+                        .addToBackStack(null)
+                        .commit();
+            });
         }
+
+        view.findViewById(R.id.tabMaterials).setOnClickListener(v -> { showLessonsTab = false; applySectionTabs(view); });
+        view.findViewById(R.id.tabLessons).setOnClickListener(v -> { showLessonsTab = true; applySectionTabs(view); });
+        applySectionTabs(view);
 
         loadCourse();
         loadMaterials();
+        loadLessons();
         if (isTeacher) loadStudents();
         return view;
     }
@@ -110,6 +138,108 @@ public class CourseDetailFragment extends Fragment {
     }
 
     // ===================== Gọi API =====================
+
+    private void applySectionTabs(View root) {
+        TextView tabM = root.findViewById(R.id.tabMaterials);
+        TextView tabL = root.findViewById(R.id.tabLessons);
+        styleTabPill(tabM, !showLessonsTab);
+        styleTabPill(tabL, showLessonsTab);
+        root.findViewById(R.id.llMaterialsSection).setVisibility(showLessonsTab ? View.GONE : View.VISIBLE);
+        root.findViewById(R.id.llLessonsSection).setVisibility(showLessonsTab ? View.VISIBLE : View.GONE);
+    }
+
+    private void styleTabPill(TextView tab, boolean active) {
+        if (active) {
+            tab.setBackgroundResource(R.drawable.bg_round_12);
+            tab.setBackgroundTintList(android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE));
+            tab.setTextColor(0xFF18181B);
+        } else {
+            tab.setBackground(null);
+            tab.setTextColor(0xFF6B7280);
+        }
+    }
+
+    private void loadLessons() {
+        Call<ApiResponse<List<LessonItem>>> call = ApiClient.get(requireContext()).getCourseLessons(courseId);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<List<LessonItem>>>() {
+            @Override
+            public void onResponse(@NonNull Call<ApiResponse<List<LessonItem>>> call,
+                                   @NonNull Response<ApiResponse<List<LessonItem>>> res) {
+                activeCalls.remove(call);
+                if (call.isCanceled() || !isAdded() || getView() == null) return;
+                if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
+                    bindLessons(res.body().getData());
+                }
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<ApiResponse<List<LessonItem>>> call, @NonNull Throwable t) {
+                activeCalls.remove(call);
+            }
+        });
+    }
+
+    private void bindLessons(List<LessonItem> list) {
+        View view = getView();
+        if (view == null) return;
+        LinearLayout container = view.findViewById(R.id.llLessons);
+        container.removeAllViews();
+        view.findViewById(R.id.tvLessonsEmpty).setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
+
+        float density = getResources().getDisplayMetrics().density;
+        int pad = Math.round(14 * density);
+        for (int i = 0; i < list.size(); i++) {
+            LessonItem l = list.get(i);
+            MaterialCardView card = new MaterialCardView(requireContext());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = Math.round(8 * density);
+            card.setLayoutParams(lp);
+            card.setRadius(16 * density);
+            card.setCardElevation(0f);
+            card.setStrokeWidth(Math.round(1 * density));
+            card.setStrokeColor(0xFFE5E7EB);
+            card.setCardBackgroundColor(android.graphics.Color.WHITE);
+
+            LinearLayout row = new LinearLayout(requireContext());
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(pad, pad, pad, pad);
+
+            LinearLayout col = new LinearLayout(requireContext());
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView tvTitle = new TextView(requireContext());
+            String topic = l.getTopic() != null && !l.getTopic().trim().isEmpty() ? l.getTopic() : "Buổi " + (i + 1);
+            tvTitle.setText(topic);
+            tvTitle.setTextSize(14f);
+            tvTitle.setTextColor(0xFF18181B);
+            col.addView(tvTitle);
+
+            String room = l.getRoom() != null && !l.getRoom().trim().isEmpty() ? " · Phòng " + l.getRoom() : "";
+            TextView tvMeta = new TextView(requireContext());
+            tvMeta.setText(HomeFormat.dateTime(l.getStartTime()) + room);
+            tvMeta.setTextSize(12f);
+            tvMeta.setTextColor(0xFF6B7280);
+            col.addView(tvMeta);
+            row.addView(col);
+
+            TextView chip = new TextView(requireContext());
+            chip.setPadding(Math.round(8 * density), Math.round(3 * density),
+                    Math.round(8 * density), Math.round(3 * density));
+            chip.setTextSize(11f);
+            String st = l.getStatus() == null ? "SCHEDULED" : l.getStatus();
+            if ("DONE".equals(st)) StatusChip.apply(chip, "Đã dạy", StatusChip.Variant.SUCCESS);
+            else if ("CANCELED".equals(st)) StatusChip.apply(chip, "Đã hủy", StatusChip.Variant.DANGER);
+            else StatusChip.apply(chip, "Sắp học", StatusChip.Variant.PRIMARY);
+            row.addView(chip);
+
+            card.addView(row);
+            container.addView(card);
+        }
+    }
 
     private void loadCourse() {
         Call<ApiResponse<CourseItem>> call = ApiClient.get(requireContext()).getCourse(courseId);

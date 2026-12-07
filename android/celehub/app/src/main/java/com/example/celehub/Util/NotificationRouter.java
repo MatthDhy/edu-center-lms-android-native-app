@@ -9,10 +9,16 @@ import androidx.fragment.app.FragmentManager;
 import com.example.celehub.Data.SessionManager;
 import com.example.celehub.Fragment.AssignmentDetailFragment;
 import com.example.celehub.Fragment.CourseDetailFragment;
+import com.example.celehub.Fragment.LeaveDetailFragment;
 import com.example.celehub.Fragment.NotificationDetailFragment;
 import com.example.celehub.Fragment.NotificationFragment;
+import com.example.celehub.Fragment.PayrollFragment;
+import com.example.celehub.Fragment.QuizLobbyFragment;
+import com.example.celehub.Fragment.QuizResultsFragment;
 import com.example.celehub.Fragment.ScheduleFragment;
+import com.example.celehub.Fragment.StudentLeaveFragment;
 import com.example.celehub.Fragment.TeacherAssignmentDetailFragment;
+import com.example.celehub.Fragment.TeacherLeaveFragment;
 import com.example.celehub.Fragment.TuitionFragment;
 import com.example.celehub.Model.NotificationItem;
 import com.example.celehub.R;
@@ -65,10 +71,12 @@ public final class NotificationRouter {
                 return true;
             case "TUITION":
                 return !isTeacher;
-            // Sẽ mở khóa ở A2/A3/A4:
-            case "QUIZ":
             case "PAYROLL":
+                return isTeacher;
+            case "QUIZ":
+                return refId > 0;
             case "LEAVE":
+                return true;
             default:
                 return false;
         }
@@ -140,14 +148,22 @@ public final class NotificationRouter {
                     }
                     break;
                 case "QUIZ":
-                    // TODO(A3): mở QuizDetail/QuizPlayerFragment khi A3 hoàn thành
+                    if (refId != null && refId > 0) {
+                        return isTeacher
+                                ? QuizResultsFragment.newInstance(refId)
+                                : QuizLobbyFragment.newInstance(refId);
+                    }
                     break;
                 case "PAYROLL":
-                    // TODO(A2b): mở PayrollFragment khi A2b hoàn thành
+                    if (isTeacher) {
+                        return PayrollFragment.newInstance(null);
+                    }
                     break;
                 case "LEAVE":
-                    // TODO(A4): mở LeaveFragment khi A4 hoàn thành
-                    break;
+                    if (refId != null && refId > 0) {
+                        return LeaveDetailFragment.newInstanceById(refId);
+                    }
+                    return isTeacher ? new TeacherLeaveFragment() : new StudentLeaveFragment();
                 default:
                     break;
             }

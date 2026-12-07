@@ -43,4 +43,27 @@
     <string name="profile_avatar_error">Không tải lên được ảnh đại diện</string>
     <string name="profile_avatar_read_error">Không đọc được tệp ảnh đã chọn</string>
     <string name="profile_avatar_upload_error">Không tải được ảnh đại diện</string>
+
+    <!-- Điểm danh & Lương (A2) -->
+    <string name="att_title">Điểm danh</string>
+    <string name="att_history_title">Lịch sử điểm danh</string>
+    <string name="att_pin_hint">Nhập mã PIN 6 chữ số do giảng viên cung cấp</string>
+    <string name="payroll_title">Lương của tôi</string>
+    <string name="payroll_by_course">Lương theo lớp</string>
+    <string name="payroll_history">Lịch sử lương</string>
+    <string name="payroll_bank_account">Tài khoản nhận lương</string>
+
+    <!-- Quiz (A3) -->
+    <string name="quiz_lobby_title">Thông tin Quiz</string>
+    <string name="quiz_result_title">Kết quả Quiz</string>
+    <string name="quiz_review_title">Xem lại đáp án</string>
+    <string name="quiz_bank_title">Kho Quiz</string>
+    <string name="quiz_import_title">Nhập đề từ file</string>
+
+    <!-- Nghỉ học & Bảng điểm (A4) -->
+    <string name="leave_student_title">Đơn xin nghỉ</string>
+    <string name="leave_teacher_title">Duyệt đơn xin nghỉ</string>
+    <string name="leave_create_title">Tạo đơn xin nghỉ</string>
+    <string name="grades_student_title">Kết quả học tập</string>
+    <string name="grades_teacher_title">Bảng điểm lớp học</string>
 </resources>

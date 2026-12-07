@@ -88,6 +88,34 @@ public class AssignmentAdapter extends RecyclerView.Adapter<AssignmentAdapter.Ho
                 : a.getCourseName() + " • GV: " + teacher);
 
         h.deadline.setText("Hạn nộp: " + HomeFormat.dateTime(a.getDeadline()));
+        if (a.isQuiz()) {
+            String qs = a.getQuizStatus() == null ? "NOT_STARTED" : a.getQuizStatus();
+            switch (qs) {
+                case "SUBMITTED":
+                    StatusChip.apply(h.chip, "Đã làm", StatusChip.Variant.SUCCESS);
+                    break;
+                case "IN_PROGRESS":
+                    StatusChip.apply(h.chip, "Đang làm", StatusChip.Variant.WARNING);
+                    break;
+                case "MISSED":
+                    StatusChip.apply(h.chip, "Quá hạn", StatusChip.Variant.DANGER);
+                    break;
+                default:
+                    StatusChip.apply(h.chip, "Chưa làm", StatusChip.Variant.PRIMARY);
+                    break;
+            }
+            String dur = a.getDurationMinutes() != null ? a.getDurationMinutes() + " phút" : "Quiz";
+            String extra = dur;
+            if ("SUBMITTED".equals(qs) && a.getQuizScore() != null) {
+                extra += " • Điểm: " + HomeFormat.score(a.getQuizScore());
+            } else if ("IN_PROGRESS".equals(qs) && a.getExitCount() != null) {
+                extra += " • Thoát: " + a.getExitCount() + "/2";
+            }
+            h.extra.setText(extra);
+            h.extra.setVisibility(View.VISIBLE);
+            h.card.setOnClickListener(v -> listener.onAssignmentClick(a));
+            return;
+        }
         StatusChip.forAssignment(h.chip, a);
 
         String extra = "";

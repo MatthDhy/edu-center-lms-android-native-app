@@ -97,6 +97,8 @@ public class HomeFragment extends Fragment {
         text(view, R.id.tvTaskSection).setText("Bài tập đã giao");
         text(view, R.id.tvTileTuition).setText("Lương");
         text(view, R.id.tvTileSchedule).setText("Lịch dạy");
+        text(view, R.id.tvTileGrades).setText("Bảng điểm lớp");
+        text(view, R.id.tvTileDocs).setText("Duyệt đơn");
     }
 
     // ===================== Gọi API =====================
@@ -264,7 +266,9 @@ public class HomeFragment extends Fragment {
     private void openTask(TaskItem t) {
         if (t.getId() == null) return;
         if ("QUIZ".equals(t.getType())) {
-            Toast.makeText(requireContext(), "Quiz sẽ có ở phiên bản sau", Toast.LENGTH_SHORT).show();
+            openChild(isTeacher
+                    ? QuizResultsFragment.newInstance(t.getId())
+                    : QuizLobbyFragment.newInstance(t.getId()));
             return;
         }
         if (isTeacher) {
@@ -322,16 +326,19 @@ public class HomeFragment extends Fragment {
     private void setupClicks(View root) {
         root.findViewById(R.id.btnNotification).setOnClickListener(v -> openChild(new NotificationFragment()));
 
-        bindToast(root, R.id.tileAttendance, "Điểm danh");
-        if (isTeacher) {
-            bindToast(root, R.id.tileTuition, "Lương");   // làm ở bước Lương GV (A2b)
-        } else {
-            root.findViewById(R.id.tileTuition).setOnClickListener(v -> openChild(new TuitionFragment()));
-        }
-        bindToast(root, R.id.tileQuiz, "Quiz");
-        bindToast(root, R.id.tileGrades, "Hồ sơ & Bảng điểm");
+        root.findViewById(R.id.tileAttendance).setOnClickListener(v -> openChild(
+                isTeacher ? new TeacherAttendanceFragment() : new StudentAttendanceFragment()));
+        root.findViewById(R.id.tileTuition).setOnClickListener(v -> openChild(
+                isTeacher ? PayrollFragment.newInstance(null) : new TuitionFragment()));
+        root.findViewById(R.id.tileQuiz).setOnClickListener(v -> openChild(
+                isTeacher
+                        ? TeacherAssignmentsFragment.newInstance(true)
+                        : AssignmentsFragment.newInstance(true)));
+        root.findViewById(R.id.tileGrades).setOnClickListener(v -> openChild(
+                isTeacher ? new TeacherClassGradesFragment() : new GradesFragment()));
         root.findViewById(R.id.tileSchedule).setOnClickListener(v -> openChild(new ScheduleFragment()));
-        bindToast(root, R.id.tileDocs, "Tài liệu");
+        root.findViewById(R.id.tileDocs).setOnClickListener(v -> openChild(
+                isTeacher ? new TeacherLeaveFragment() : new StudentLeaveFragment()));
 
         root.findViewById(R.id.tvViewAllNotifications).setOnClickListener(v -> openChild(new NotificationFragment()));
         root.findViewById(R.id.tvViewAllAssignments).setOnClickListener(v -> openAssignmentsTab());

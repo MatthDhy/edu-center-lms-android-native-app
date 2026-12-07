@@ -1,5 +1,6 @@
 package com.example.celehub.Fragment;
 
+import android.graphics.Color;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -9,6 +10,7 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
@@ -36,19 +38,32 @@ import com.example.celehub.R;
 import com.example.celehub.Util.HomeFormat;
 import com.example.celehub.Util.NotificationBadge;
 
-/** Tab Bài tập của học viên: banner, tab lọc theo trạng thái, danh sách bài tập. */
+/** Tab Bài tập của học viên: chuyển đổi Bài tập tự luận | Quiz, lọc theo trạng thái. */
 public class AssignmentsFragment extends Fragment {
 
+    private static final String ARG_QUIZ_MODE = "quiz_mode";
     private static final int TAB_ALL = 0;
     private static final int TAB_PENDING = 1;
     private static final int TAB_SUBMITTED = 2;
     private static final int TAB_OVERDUE = 3;
 
     private final List<AssignmentItem> all = new ArrayList<>();
+    private boolean quizMode;
     private int tab = TAB_ALL;
     private AssignmentAdapter adapter;
     private TextView[] tabViews;
+    private TextView modeEssay, modeQuiz;
     private Call<ApiResponse<UnreadCountResponse>> badgeCall;
+    private Call<ApiResponse<List<AssignmentItem>>> assignmentsCall;
+    private Call<ApiResponse<List<CourseItem>>> coursesCall;
+
+    public static AssignmentsFragment newInstance(boolean openQuizMode) {
+        AssignmentsFragment f = new AssignmentsFragment();
+        Bundle args = new Bundle();
+        args.putBoolean(ARG_QUIZ_MODE, openQuizMode);
+        f.setArguments(args);
+        return f;
+    }
 
     @Nullable
     @Override
@@ -56,6 +71,9 @@ public class AssignmentsFragment extends Fragment {
                              @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_assignments, container, false);
+        if (getArguments() != null) {
+            quizMode = getArguments().getBoolean(ARG_QUIZ_MODE, false);
+        }
 
         applyStatusBarInset(view.findViewById(R.id.headerContainer));
         text(view, R.id.tvToday).setText(HomeFormat.todayLabel());
@@ -63,16 +81,24 @@ public class AssignmentsFragment extends Fragment {
         badgeCall = NotificationBadge.refreshBadge(this, view.findViewById(R.id.tvBadge));
 
         adapter = new AssignmentAdapter(a -> {
-            if (a.getId() == null) return;
+            if (a.getId() == null || !isAdded() || getParentFragmentManager().isStateSaved()) return;
+            Fragment target = a.isQuiz()
+                    ? QuizLobbyFragment.newInstance(a.getId())
+                    : AssignmentDetailFragment.newInstance(a.getId());
             getParentFragmentManager()
                     .beginTransaction()
-                    .replace(R.id.fragmentContainer, AssignmentDetailFragment.newInstance(a.getId()))
+                    .replace(R.id.fragmentContainer, target)
                     .addToBackStack(null)
                     .commit();
         });
         RecyclerView rv = view.findViewById(R.id.rvAssignments);
         rv.setLayoutManager(new LinearLayoutManager(requireContext()));
         rv.setAdapter(adapter);
+
+        modeEssay = text(view, R.id.modeEssay);
+        modeQuiz = text(view, R.id.modeQuiz);
+        modeEssay.setOnClickListener(v -> { quizMode = false; styleMode(); applyFilter(); updateBanner(); });
+        modeQuiz.setOnClickListener(v -> { quizMode = true; styleMode(); applyFilter(); updateBanner(); });
 
         tabViews = new TextView[]{
                 text(view, R.id.tabAll), text(view, R.id.tabPending),
@@ -81,6 +107,7 @@ public class AssignmentsFragment extends Fragment {
             final int index = i;
             tabViews[i].setOnClickListener(v -> selectTab(index));
         }
+        styleMode();
         selectTab(TAB_ALL);
 
         loadAssignments();
@@ -91,8 +118,9 @@ public class AssignmentsFragment extends Fragment {
     // ===================== Gọi API =====================
 
     private void loadAssignments() {
-        ApiClient.get(requireContext()).getMyAssignments()
-                .enqueue(new Callback<ApiResponse<List<AssignmentItem>>>() {
+        if (assignmentsCall != null) assignmentsCall.cancel();
+        assignmentsCall = ApiClient.get(requireContext()).getMyAssignments();
+        assignmentsCall.enqueue(new Callback<ApiResponse<List<AssignmentItem>>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<List<AssignmentItem>>> call,
                                            Response<ApiResponse<List<AssignmentItem>>> res) {
@@ -127,8 +155,9 @@ public class AssignmentsFragment extends Fragment {
 
     /** Lấy tên giảng viên theo lớp. Lỗi thì thôi, thẻ vẫn hiện, chỉ thiếu tên giảng viên. */
     private void loadTeachers() {
-        ApiClient.get(requireContext()).getMyCourses()
-                .enqueue(new Callback<ApiResponse<List<CourseItem>>>() {
+        if (coursesCall != null) coursesCall.cancel();
+        coursesCall = ApiClient.get(requireContext()).getMyCourses();
+        coursesCall.enqueue(new Callback<ApiResponse<List<CourseItem>>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<List<CourseItem>>> call,
                                            Response<ApiResponse<List<CourseItem>>> res) {
@@ -165,6 +194,25 @@ public class AssignmentsFragment extends Fragment {
         return rx == 2 ? dy.compareTo(dx) : dx.compareTo(dy);
     }
 
+    private void styleMode() {
+        if (modeEssay == null || modeQuiz == null || tabViews == null) return;
+        styleModePill(modeEssay, !quizMode);
+        styleModePill(modeQuiz, quizMode);
+        tabViews[TAB_PENDING].setText(quizMode ? "Chưa làm" : "Chưa nộp");
+        tabViews[TAB_SUBMITTED].setText(quizMode ? "Đã làm" : "Đã nộp");
+    }
+
+    private void styleModePill(TextView pill, boolean active) {
+        if (active) {
+            pill.setBackgroundResource(R.drawable.bg_round_12);
+            pill.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+            pill.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_on_surface));
+        } else {
+            pill.setBackground(null);
+            pill.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_text_muted));
+        }
+    }
+
     private void selectTab(int index) {
         tab = index;
         for (int i = 0; i < tabViews.length; i++) {
@@ -181,21 +229,34 @@ public class AssignmentsFragment extends Fragment {
 
         List<AssignmentItem> shown = new ArrayList<>();
         for (AssignmentItem a : all) {
+            if (quizMode != a.isQuiz()) continue;
             boolean keep;
-            switch (tab) {
-                case TAB_PENDING: keep = a.isPending(); break;
-                case TAB_SUBMITTED: keep = a.isSubmitted() || a.isGraded(); break;
-                case TAB_OVERDUE: keep = a.isOverdue(); break;
-                default: keep = true;
+            if (quizMode) {
+                String qs = a.getQuizStatus() == null ? "NOT_STARTED" : a.getQuizStatus();
+                switch (tab) {
+                    case TAB_PENDING: keep = "NOT_STARTED".equals(qs) || "IN_PROGRESS".equals(qs); break;
+                    case TAB_SUBMITTED: keep = "SUBMITTED".equals(qs); break;
+                    case TAB_OVERDUE: keep = "MISSED".equals(qs); break;
+                    default: keep = true;
+                }
+            } else {
+                switch (tab) {
+                    case TAB_PENDING: keep = a.isPending(); break;
+                    case TAB_SUBMITTED: keep = a.isSubmitted() || a.isGraded(); break;
+                    case TAB_OVERDUE: keep = a.isOverdue(); break;
+                    default: keep = true;
+                }
             }
             if (keep) shown.add(a);
         }
 
         adapter.submit(shown);
-        text(view, R.id.tvCount).setText(shown.size() + " bài tập");
+        text(view, R.id.tvCount).setText(shown.size() + (quizMode ? " bài quiz" : " bài tập"));
 
         if (shown.isEmpty()) {
-            showEmpty(all.isEmpty() ? "Chưa có bài tập nào" : "Không có bài tập ở mục này");
+            showEmpty(quizMode
+                    ? "Chưa có bài kiểm tra Quiz ở mục này"
+                    : (all.isEmpty() ? "Chưa có bài tập nào" : "Không có bài tập ở mục này"));
         } else {
             view.findViewById(R.id.tvEmpty).setVisibility(View.GONE);
         }
@@ -205,18 +266,29 @@ public class AssignmentsFragment extends Fragment {
         View view = getView();
         if (view == null) return;
         int pending = 0;
-        for (AssignmentItem a : all) if (a.isPending()) pending++;
+        for (AssignmentItem a : all) {
+            if (quizMode && a.isQuiz()) {
+                String qs = a.getQuizStatus() == null ? "NOT_STARTED" : a.getQuizStatus();
+                if ("NOT_STARTED".equals(qs) || "IN_PROGRESS".equals(qs)) pending++;
+            } else if (!quizMode && !a.isQuiz() && a.isPending()) {
+                pending++;
+            }
+        }
+        String noun = quizMode ? "bài Quiz" : "bài tập";
         text(view, R.id.tvBanner).setText(pending > 0
-                ? "Bạn còn " + pending + " bài tập cần hoàn thành."
-                : "Bạn đã hoàn thành hết bài tập!");
+                ? "Bạn còn " + pending + " " + noun + " cần hoàn thành."
+                : "Bạn đã hoàn thành hết " + noun + "!");
     }
 
     @Override
     public void onDestroyView() {
-        if (badgeCall != null) {
-            badgeCall.cancel();
-            badgeCall = null;
-        }
+        if (badgeCall != null) { badgeCall.cancel(); badgeCall = null; }
+        if (assignmentsCall != null) { assignmentsCall.cancel(); assignmentsCall = null; }
+        if (coursesCall != null) { coursesCall.cancel(); coursesCall = null; }
+        tabViews = null;
+        modeEssay = null;
+        modeQuiz = null;
+        adapter = null;
         super.onDestroyView();
     }
 
