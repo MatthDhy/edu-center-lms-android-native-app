@@ -25,12 +25,14 @@ import com.celehub.backend.user.UserRepository;
 public class PayrollService {
     public record RateDto(Long teacherId, String fullName, String email, Long hourlyRate) {}
     public record TeacherTotal(Long teacherId, String fullName, long lessons, double hours, long amount) {}
-    public record ItemDto(Long id, Long teacherId, String teacherName, Long lessonId, String description,
-                          LocalDate workDate, double hours, long rate, long amount) {}
+    public record ItemDto(Long id, Long teacherId, String teacherName, Long lessonId, Long courseId, String courseName,
+                          String description, LocalDate workDate, double hours, long rate, long amount) {}
     public record PeriodDto(Long periodId, String month, String status, long total, List<TeacherTotal> teachers) {}
     public record GenerateResult(Long periodId, String month, int items, int skippedNoRate) {}
     /** status: NOT_READY (chưa duyệt) | APPROVED. */
     public record MyPayrollDto(String month, String status, long total, double hours, List<ItemDto> items) {}
+    public record PayrollMonthSummaryDto(String month, String status, long total, double hours) {}
+    public record BankAccountDto(String bankName, String accountNumber, String accountHolder) {}
 
     private final JdbcTemplate jdbc;
     private final UserRepository userRepository;
@@ -155,16 +157,59 @@ public class PayrollService {
                 items.stream().mapToDouble(ItemDto::hours).sum(), items);
     }
 
+    @Transactional(readOnly = true)
+    public List<PayrollMonthSummaryDto> history(Long teacherId, Integer year) {
+        String yearPrefix = year == null ? null : String.format("%04d-%%", year);
+        return jdbc.query("""
+                SELECT p.month, p.status, COALESCE(SUM(i.amount), 0), COALESCE(SUM(i.hours), 0)
+                FROM payroll_periods p
+                JOIN payroll_items i ON i.period_id = p.id
+                WHERE i.teacher_id = ? AND p.status = 'APPROVED' AND (? IS NULL OR p.month LIKE ?)
+                GROUP BY p.id, p.month, p.status
+                ORDER BY p.month DESC""",
+                (rs, n) -> new PayrollMonthSummaryDto(rs.getString(1), rs.getString(2),
+                        rs.getBigDecimal(3).longValue(), rs.getDouble(4)),
+                teacherId, yearPrefix, yearPrefix);
+    }
+
+    @Transactional(readOnly = true)
+    public BankAccountDto getBankAccount(Long teacherId) {
+        var u = userRepository.findById(teacherId)
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản"));
+        return new BankAccountDto(u.getBankName(), u.getBankAccountNumber(), u.getBankAccountHolder());
+    }
+
+    @Transactional
+    public BankAccountDto updateBankAccount(Long teacherId, String bankName, String accountNumber, String accountHolder) {
+        var u = userRepository.findById(teacherId)
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản"));
+        String b = bankName == null ? "" : bankName.trim();
+        String num = accountNumber == null ? "" : accountNumber.trim().replaceAll("\\s+", "");
+        String holder = accountHolder == null ? "" : accountHolder.trim();
+        if (b.isEmpty() || num.isEmpty() || holder.isEmpty()) {
+            throw new AppException(HttpStatus.BAD_REQUEST, "Vui lòng nhập đầy đủ thông tin tài khoản ngân hàng");
+        }
+        u.setBankName(b);
+        u.setBankAccountNumber(num);
+        u.setBankAccountHolder(holder);
+        return new BankAccountDto(u.getBankName(), u.getBankAccountNumber(), u.getBankAccountHolder());
+    }
+
     // ---------- helpers ----------
 
     private List<ItemDto> queryItems(long periodId, Long teacherId) {
         return jdbc.query("""
-                SELECT i.id, i.teacher_id, u.full_name, i.lesson_id, i.description, i.work_date, i.hours, i.rate, i.amount
-                FROM payroll_items i JOIN users u ON u.id = i.teacher_id
+                SELECT i.id, i.teacher_id, u.full_name, i.lesson_id, l.course_id, c.course_name,
+                       i.description, i.work_date, i.hours, i.rate, i.amount
+                FROM payroll_items i
+                JOIN users u ON u.id = i.teacher_id
+                LEFT JOIN lessons l ON l.id = i.lesson_id
+                LEFT JOIN courses c ON c.id = l.course_id
                 WHERE i.period_id = ? AND (? = 0 OR i.teacher_id = ?) ORDER BY i.work_date, i.id""",
-                (rs, n) -> new ItemDto(rs.getLong(1), rs.getLong(2), rs.getString(3), (Long) rs.getObject(4), rs.getString(5),
-                        rs.getDate(6) == null ? null : rs.getDate(6).toLocalDate(), rs.getDouble(7),
-                        rs.getBigDecimal(8).longValue(), rs.getBigDecimal(9).longValue()),
+                (rs, n) -> new ItemDto(rs.getLong(1), rs.getLong(2), rs.getString(3), (Long) rs.getObject(4),
+                        (Long) rs.getObject(5), rs.getString(6), rs.getString(7),
+                        rs.getDate(8) == null ? null : rs.getDate(8).toLocalDate(), rs.getDouble(9),
+                        rs.getBigDecimal(10).longValue(), rs.getBigDecimal(11).longValue()),
                 periodId, teacherId == null ? 0L : teacherId, teacherId == null ? 0L : teacherId);
     }
 

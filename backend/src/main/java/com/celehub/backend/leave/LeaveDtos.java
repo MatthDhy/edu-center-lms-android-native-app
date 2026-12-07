@@ -13,7 +13,8 @@ public final class LeaveDtos {
 
     public record CreateLeaveRequest(@NotNull(message = "Chọn buổi học xin nghỉ") Long lessonId,
                                      @NotBlank(message = "Vui lòng nhập lý do") @Size(max = 1000, message = "Lý do tối đa 1000 ký tự") String reason,
-                                     Long makeupLessonId) {}
+                                     Long makeupLessonId,
+                                     @Size(max = 1000) String attachmentUrl) {}
 
     public record ReviewRequest(@Size(max = 1000, message = "Lý do tối đa 1000 ký tự") String reason) {}
 
@@ -23,7 +24,7 @@ public final class LeaveDtos {
     public record LeaveDto(Long id, Long studentId, String studentName,
                            Long lessonId, Long courseId, String courseName, LocalDateTime lessonStart, LocalDateTime lessonEnd, String room,
                            Long makeupLessonId, String makeupCourseName, LocalDateTime makeupStart, LocalDateTime makeupEnd, String makeupRoom,
-                           String reason, String status, String rejectReason, LocalDateTime createdAt) {
+                           String reason, String attachmentUrl, String status, String rejectReason, LocalDateTime createdAt) {
         public static LeaveDto from(LeaveRequest r) {
             Lesson l = r.getLesson();
             Lesson m = r.getMakeupLesson();
@@ -31,7 +32,7 @@ public final class LeaveDtos {
                     l.getId(), l.getCourse().getId(), l.getCourse().getCourseName(), l.getStartTime(), l.getEndTime(), l.getRoom(),
                     m == null ? null : m.getId(), m == null ? null : m.getCourse().getCourseName(),
                     m == null ? null : m.getStartTime(), m == null ? null : m.getEndTime(), m == null ? null : m.getRoom(),
-                    r.getReason(), r.getStatus().name(), r.getRejectReason(), r.getCreatedAt());
+                    r.getReason(), r.getAttachmentUrl(), r.getStatus().name(), r.getRejectReason(), r.getCreatedAt());
         }
     }
 }

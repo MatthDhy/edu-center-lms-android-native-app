@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.celehub.backend.common.AppException;
 import com.celehub.backend.course.Course;
@@ -24,6 +25,8 @@ import com.celehub.backend.course.dto.LessonDto;
 import com.celehub.backend.leave.LeaveDtos.*;
 import com.celehub.backend.notification.NotificationService;
 import com.celehub.backend.security.AuthUser;
+import com.celehub.backend.storage.StorageService;
+import com.celehub.backend.storage.UploadValidator;
 import com.celehub.backend.user.Role;
 import com.celehub.backend.user.UserRepository;
 
@@ -43,11 +46,13 @@ public class LeaveService {
     private final UserRepository userRepository;
     private final CourseService courseService;
     private final NotificationService notificationService;
+    private final StorageService storageService;
     private final int maxClassSize;
 
     public LeaveService(LeaveRequestRepository repository, LessonRepository lessonRepository,
                         EnrollmentRepository enrollmentRepository, UserRepository userRepository,
                         CourseService courseService, NotificationService notificationService,
+                        StorageService storageService,
                         @Value("${app.makeup.max-class-size:30}") int maxClassSize) {
         this.repository = repository;
         this.lessonRepository = lessonRepository;
@@ -55,7 +60,13 @@ public class LeaveService {
         this.userRepository = userRepository;
         this.courseService = courseService;
         this.notificationService = notificationService;
+        this.storageService = storageService;
         this.maxClassSize = maxClassSize;
+    }
+
+    public String uploadAttachment(MultipartFile file) {
+        UploadValidator.require(file, UploadValidator.DOCUMENTS, 10L * 1024 * 1024, "minh chứng");
+        return storageService.upload(file, "leaves");
     }
 
     @Transactional(readOnly = true)
@@ -76,7 +87,10 @@ public class LeaveService {
                     .flatMap(s -> lessonRepository.findDetail(s.lessonId()))
                     .orElseThrow(() -> new AppException(HttpStatus.BAD_REQUEST, "Buổi học bù không hợp lệ hoặc đã hết chỗ"));
         }
-        LeaveRequest r = repository.save(new LeaveRequest(userRepository.getReferenceById(me.id()), l, makeup, req.reason().trim()));
+        String attachmentUrl = req.attachmentUrl() == null || req.attachmentUrl().isBlank()
+                ? null : req.attachmentUrl().trim();
+        LeaveRequest r = repository.save(new LeaveRequest(
+                userRepository.getReferenceById(me.id()), l, makeup, req.reason().trim(), attachmentUrl));
         notificationService.create(l.getCourse().getTeacher().getId(), "Đơn xin nghỉ mới",
                 userRepository.getReferenceById(me.id()).getFullName() + " xin nghỉ " + l.getCourse().getCourseName()
                         + " (" + l.getStartTime().format(FULL) + ")", l.getCourse().getId(), REF, r.getId());

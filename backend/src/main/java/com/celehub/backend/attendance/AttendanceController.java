@@ -46,6 +46,13 @@ public class AttendanceController {
         return ApiResponse.success(service.live(me, id));
     }
 
+    @PostMapping("/attendance/sessions/{id}/extend")
+    @PreAuthorize("hasRole('TEACHER')")
+    public ApiResponse<SessionDto> extend(@AuthenticationPrincipal AuthUser me, @PathVariable Long id,
+                                          @Valid @RequestBody(required = false) ExtendSessionRequest req) {
+        return ApiResponse.success("Đã gia hạn phiên điểm danh", service.extend(me, id, req));
+    }
+
     @PostMapping("/attendance/sessions/{id}/close")
     @PreAuthorize("hasRole('TEACHER')")
     public ApiResponse<Void> close(@AuthenticationPrincipal AuthUser me, @PathVariable Long id) {

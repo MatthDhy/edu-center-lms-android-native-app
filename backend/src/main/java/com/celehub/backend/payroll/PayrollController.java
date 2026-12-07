@@ -22,13 +22,18 @@ import com.celehub.backend.security.AuthUser;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 @RestController
 @RequestMapping("/api")
 public class PayrollController {
     public record RateRequest(@NotNull(message = "Nhập đơn giá") @Min(value = 0, message = "Đơn giá không hợp lệ") Long hourlyRate,
                               LocalDate effectiveFrom) {}
+    public record UpdateBankAccountRequest(@NotBlank(message = "Chọn ngân hàng") @Size(max = 100) String bankName,
+                                           @NotBlank(message = "Nhập số tài khoản") @Size(max = 50) String accountNumber,
+                                           @NotBlank(message = "Nhập tên chủ tài khoản") @Size(max = 100) String accountHolder) {}
 
     private final PayrollService service;
 
@@ -76,5 +81,26 @@ public class PayrollController {
     @PreAuthorize("hasRole('TEACHER')")
     public ApiResponse<MyPayrollDto> mine(@AuthenticationPrincipal AuthUser me, @RequestParam(required = false) String month) {
         return ApiResponse.success(service.mine(me.id(), month));
+    }
+
+    @GetMapping("/payroll/history")
+    @PreAuthorize("hasRole('TEACHER')")
+    public ApiResponse<List<PayrollMonthSummaryDto>> history(@AuthenticationPrincipal AuthUser me,
+                                                             @RequestParam(required = false) Integer year) {
+        return ApiResponse.success(service.history(me.id(), year));
+    }
+
+    @GetMapping("/payroll/bank-account")
+    @PreAuthorize("hasRole('TEACHER')")
+    public ApiResponse<BankAccountDto> getBankAccount(@AuthenticationPrincipal AuthUser me) {
+        return ApiResponse.success(service.getBankAccount(me.id()));
+    }
+
+    @PutMapping("/payroll/bank-account")
+    @PreAuthorize("hasRole('TEACHER')")
+    public ApiResponse<BankAccountDto> updateBankAccount(@AuthenticationPrincipal AuthUser me,
+                                                         @Valid @RequestBody UpdateBankAccountRequest req) {
+        return ApiResponse.success("Đã cập nhật tài khoản nhận lương",
+                service.updateBankAccount(me.id(), req.bankName(), req.accountNumber(), req.accountHolder()));
     }
 }

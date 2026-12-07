@@ -39,6 +39,9 @@ public class LeaveRequest {
     @Column(nullable = false)
     private String reason;
 
+    @Column(name = "attachment_url")
+    private String attachmentUrl;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private LeaveStatus status = LeaveStatus.PENDING;
@@ -55,11 +58,12 @@ public class LeaveRequest {
 
     protected LeaveRequest() {}
 
-    public LeaveRequest(User student, Lesson lesson, Lesson makeupLesson, String reason) {
+    public LeaveRequest(User student, Lesson lesson, Lesson makeupLesson, String reason, String attachmentUrl) {
         this.student = student;
         this.lesson = lesson;
         this.makeupLesson = makeupLesson;
         this.reason = reason;
+        this.attachmentUrl = attachmentUrl;
     }
 
     public void approve(User reviewer) { this.status = LeaveStatus.APPROVED; this.reviewedBy = reviewer; }
@@ -75,6 +79,7 @@ public class LeaveRequest {
     public Lesson getLesson() { return lesson; }
     public Lesson getMakeupLesson() { return makeupLesson; }
     public String getReason() { return reason; }
+    public String getAttachmentUrl() { return attachmentUrl; }
     public LeaveStatus getStatus() { return status; }
     public String getRejectReason() { return rejectReason; }
     public User getReviewedBy() { return reviewedBy; }

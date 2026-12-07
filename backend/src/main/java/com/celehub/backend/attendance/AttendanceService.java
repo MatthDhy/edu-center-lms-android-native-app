@@ -134,6 +134,17 @@ public class AttendanceService {
     }
 
     @Transactional
+    public SessionDto extend(AuthUser me, Long sessionId, ExtendSessionRequest req) {
+        AttendanceSession s = load(sessionId);
+        courseService.requireTeacherOf(me, s.getCourse().getId());
+        LocalDateTime now = LocalDateTime.now();
+        if (!s.isOpen(now)) throw new AppException(HttpStatus.CONFLICT, "Phiên điểm danh đã đóng");
+        int add = req != null && req.minutes() != null ? req.minutes() : 5;
+        s.setExpiresAt(s.getExpiresAt().plusMinutes(add));
+        return toDto(s, now);
+    }
+
+    @Transactional
     public void close(AuthUser me, Long sessionId) {
         AttendanceSession s = load(sessionId);
         courseService.requireTeacherOf(me, s.getCourse().getId());

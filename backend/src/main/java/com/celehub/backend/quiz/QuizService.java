@@ -567,6 +567,9 @@ public class QuizService {
         if (a.getSubmittedAt() == null) {
             throw new AppException(HttpStatus.CONFLICT, "Chỉ xem lại được sau khi đã nộp bài");
         }
+        if (me.role() == Role.STUDENT && q.getEndTime() != null && LocalDateTime.now().isBefore(q.getEndTime())) {
+            throw new AppException(HttpStatus.CONFLICT, "Chỉ xem lại đáp án sau khi đề đã đóng");
+        }
 
         List<Question> qs = questionRepository.findByQuizWithOptions(q.getId());
         List<StudentAnswer> rawAnswers = answerRepository.findByAttemptId(a.getId());

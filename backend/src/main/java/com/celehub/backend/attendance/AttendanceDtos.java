@@ -14,6 +14,9 @@ public final class AttendanceDtos {
                                        @Min(value = 1, message = "Thời lượng tối thiểu 1 phút")
                                        @Max(value = 60, message = "Thời lượng tối đa 60 phút") Integer durationMinutes) {}
 
+    public record ExtendSessionRequest(@Min(value = 1, message = "Gia hạn tối thiểu 1 phút")
+                                       @Max(value = 30, message = "Gia hạn tối đa 30 phút") Integer minutes) {}
+
     /** qrPayload đổi mỗi 30 giây: app giảng viên gọi lại /live (3s/lần) và vẽ lại QR khi payload đổi. */
     public record SessionDto(Long id, Long courseId, String courseName, Long lessonId, String pinCode,
                              String qrPayload, int qrExpiresInSeconds, LocalDateTime startTime,
