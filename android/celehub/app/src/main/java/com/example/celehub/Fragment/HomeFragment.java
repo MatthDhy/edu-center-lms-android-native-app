@@ -27,6 +27,7 @@ import retrofit2.Response;
 
 import com.example.celehub.API.ApiClient;
 import com.example.celehub.API.ApiErrors;
+import com.example.celehub.Activity.MainActivity;
 import com.example.celehub.Data.SessionManager;
 import com.example.celehub.Model.ApiResponse;
 import com.example.celehub.Model.HomeStudentResponse;
@@ -278,9 +279,13 @@ public class HomeFragment extends Fragment {
         openChild(AssignmentDetailFragment.newInstance(t.getId()));
     }
 
-    private void openAssignmentsTab() {
-        BottomNavigationView nav = requireActivity().findViewById(R.id.bottomNav);
-        nav.setSelectedItemId(R.id.nav_assignments);
+    private void openAssignmentsTab(boolean openQuiz) {
+        if (getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).navigateToAssignments(openQuiz);
+        } else {
+            BottomNavigationView nav = requireActivity().findViewById(R.id.bottomNav);
+            nav.setSelectedItemId(R.id.nav_assignments);
+        }
     }
 
     private void openChild(Fragment fragment) {
@@ -330,10 +335,7 @@ public class HomeFragment extends Fragment {
                 isTeacher ? new TeacherAttendanceFragment() : new StudentAttendanceFragment()));
         root.findViewById(R.id.tileTuition).setOnClickListener(v -> openChild(
                 isTeacher ? PayrollFragment.newInstance(null) : new TuitionFragment()));
-        root.findViewById(R.id.tileQuiz).setOnClickListener(v -> openChild(
-                isTeacher
-                        ? TeacherAssignmentsFragment.newInstance(true)
-                        : AssignmentsFragment.newInstance(true)));
+        root.findViewById(R.id.tileQuiz).setOnClickListener(v -> openAssignmentsTab(true));
         root.findViewById(R.id.tileGrades).setOnClickListener(v -> openChild(
                 isTeacher ? new TeacherClassGradesFragment() : new GradesFragment()));
         root.findViewById(R.id.tileSchedule).setOnClickListener(v -> openChild(new ScheduleFragment()));
@@ -341,7 +343,7 @@ public class HomeFragment extends Fragment {
                 isTeacher ? new TeacherLeaveFragment() : new StudentLeaveFragment()));
 
         root.findViewById(R.id.tvViewAllNotifications).setOnClickListener(v -> openChild(new NotificationFragment()));
-        root.findViewById(R.id.tvViewAllAssignments).setOnClickListener(v -> openAssignmentsTab());
+        root.findViewById(R.id.tvViewAllAssignments).setOnClickListener(v -> openAssignmentsTab(false));
     }
 
     private void bindToast(View root, int viewId, String message) {

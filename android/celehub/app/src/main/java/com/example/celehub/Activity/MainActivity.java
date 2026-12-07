@@ -30,6 +30,8 @@ import com.google.android.material.bottomnavigation.BottomNavigationView;
 public class MainActivity extends AppCompatActivity {
 
     private Intent pendingPushIntent;
+    private boolean pendingOpenQuiz = false;
+    private BottomNavigationView bottomNav;
 
     private final ActivityResultLauncher<String> notificationPermission =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> { });
@@ -39,7 +41,7 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        BottomNavigationView bottomNav = findViewById(R.id.bottomNav);
+         bottomNav = findViewById(R.id.bottomNav);
         // Ẩn thanh điều hướng khi bàn phím mở bằng WindowInsetsCompat (không đè lên adjustResize)
         final View mainRoot = findViewById(R.id.mainRoot);
         ViewCompat.setOnApplyWindowInsetsListener(mainRoot, (v, insets) -> {
@@ -74,7 +76,10 @@ public class MainActivity extends AppCompatActivity {
 
         // Mở app lần đầu thì chọn sẵn tab Trang chủ
         if (savedInstanceState == null) {
-            bottomNav.setSelectedItemId(R.id.nav_home);
+            getSupportFragmentManager().beginTransaction()
+                    .replace(R.id.fragmentContainer, new HomeFragment())
+                    .commit();
+            bottomNav.getMenu().findItem(R.id.nav_home).setChecked(true);
             queuePushIntent(getIntent());   // app mở từ việc bấm thông báo
             askNotificationPermission();
         }
@@ -138,6 +143,10 @@ public class MainActivity extends AppCompatActivity {
 
         NotificationRouter.route(this, SessionManager.get(this), refType, refId, courseId, null);
     }
+    public void navigateToAssignments(boolean openQuiz) {
+        this.pendingOpenQuiz = openQuiz;
+        bottomNav.setSelectedItemId(R.id.nav_assignments);
+    }
 
     /** Mỗi tab tương ứng một Fragment. */
     private Fragment fragmentFor(int menuId) {
@@ -146,8 +155,12 @@ public class MainActivity extends AppCompatActivity {
         } else if (menuId == R.id.nav_courses) {
             return new CoursesFragment();
         } else if (menuId == R.id.nav_assignments) {
+            boolean openQuiz = pendingOpenQuiz;
+            pendingOpenQuiz = false;
             boolean teacher = SessionManager.get(this).isTeacher();
-            return teacher ? new TeacherAssignmentsFragment() : new AssignmentsFragment();
+            return teacher
+                    ? TeacherAssignmentsFragment.newInstance(openQuiz)
+                    : AssignmentsFragment.newInstance(openQuiz);
         } else if (menuId == R.id.nav_profile) {
             return new ProfileFragment();
         }
