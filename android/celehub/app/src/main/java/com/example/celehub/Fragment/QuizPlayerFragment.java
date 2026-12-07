@@ -1,20 +1,27 @@
 package com.example.celehub.Fragment;
 
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.os.CountDownTimer;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
+import android.text.InputFilter;
 import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.os.SystemClock;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
@@ -60,6 +67,10 @@ import retrofit2.Response;
 public class QuizPlayerFragment extends Fragment {
 
     private static final String ARG_QUIZ_ID = "quiz_id";
+    private static final int DEFAULT_MAX_EXITS = 2;
+    private static final long SHORT_ANSWER_DEBOUNCE_MS = 600L;
+    private static final long RETRY_SAVE_DELAY_MS = 3000L;
+    private long lastImageClickMs = 0L;
 
     private long quizId;
     private QuizFlowViewModel flowVm;
@@ -72,16 +83,26 @@ public class QuizPlayerFragment extends Fragment {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<Call<?>> activeCalls = new ArrayList<>();
 
+    // Giữ tham chiếu view của câu hiện tại để cập nhật chọn/bỏ chọn tại chỗ, tránh load lại KaTeX WebView
+    private final Map<Long, McqRowHolder> currentMcqHolders = new LinkedHashMap<>();
+    private final Map<Long, TfRowHolder> currentTfHolders = new LinkedHashMap<>();
+    private TextView tvTfProgress;
+
     private int currentIndex = 0;
     private boolean bindingQuestion;
     private boolean submittedOrLeaving;
+    private boolean leftAppWhileActive;
+    private boolean openingImageViewer;
     private int inFlightSaves = 0;
     private boolean pendingSubmitAfterFlush;
     private boolean pendingSubmitAuto;
     private Runnable shortAnswerDebounce;
+    private final Runnable retryFlushRunnable = this::flushQueue;
     private CountDownTimer timer;
     private BottomSheetDialog gridDialog;
 
+    private ViewGroup rootContainer;
+    private View exitBannerView;
     private TextView tvQuizTitle, tvExitBadge, tvTimer, tvQuestionIndex, tvSaveStatus, btnFlag;
     private WebView wvQuestion;
     private LinearLayout llMcqOptions, llTrueFalseStatements, llShortAnswer;
@@ -102,6 +123,9 @@ public class QuizPlayerFragment extends Fragment {
                              @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         View root = inflater.inflate(R.layout.fragment_quiz_player, container, false);
+        if (root instanceof ViewGroup) {
+            rootContainer = (ViewGroup) root;
+        }
         InsetsUtil.applyStatusBar(root.findViewById(R.id.playerHeader));
         flowVm = new ViewModelProvider(requireActivity()).get(QuizFlowViewModel.class);
         quizId = getArguments() != null ? getArguments().getLong(ARG_QUIZ_ID, 0L) : 0L;
@@ -120,17 +144,25 @@ public class QuizPlayerFragment extends Fragment {
         btnPrev = root.findViewById(R.id.btnPrev);
         btnNext = root.findViewById(R.id.btnNext);
 
+        // Giới hạn tối đa 4 ký tự theo chuẩn Phần III THPT
+        etShortAnswer.setFilters(new InputFilter[]{new InputFilter.LengthFilter(4)});
+
         root.findViewById(R.id.btnBack).setOnClickListener(v -> confirmExit());
         root.findViewById(R.id.btnSubmitTop).setOnClickListener(v -> confirmSubmit());
-        root.findViewById(R.id.btnQuestionList).setOnClickListener(v -> showQuestionGridSheet());
+        root.findViewById(R.id.btnQuestionList).setOnClickListener(v -> {
+            flushPendingShortAnswer();
+            showQuestionGridSheet();
+        });
         btnFlag.setOnClickListener(v -> toggleFlagCurrent());
         btnPrev.setOnClickListener(v -> {
             if (currentIndex > 0) {
+                flushPendingShortAnswer();
                 currentIndex--;
                 renderCurrentQuestion();
             }
         });
         btnNext.setOnClickListener(v -> {
+            flushPendingShortAnswer();
             if (currentIndex < questions.size() - 1) {
                 currentIndex++;
                 renderCurrentQuestion();
@@ -148,6 +180,9 @@ public class QuizPlayerFragment extends Fragment {
                 if (!"SHORT_ANSWER".equals(q.getType()) || q.getId() == null) return;
                 String raw = s.toString();
                 String filtered = raw.replaceAll("[^0-9\\-.,]", "");
+                if (filtered.length() > 4) {
+                    filtered = filtered.substring(0, 4);
+                }
                 if (!filtered.equals(raw)) {
                     bindingQuestion = true;
                     etShortAnswer.setText(filtered);
@@ -158,8 +193,9 @@ public class QuizPlayerFragment extends Fragment {
                 ans.answerText = filtered;
                 if (shortAnswerDebounce != null) handler.removeCallbacks(shortAnswerDebounce);
                 final long qId = q.getId();
-                shortAnswerDebounce = () -> enqueueSave(new AnswerRequest(qId, null, null, filtered));
-                handler.postDelayed(shortAnswerDebounce, 450L);
+                final String finalVal = filtered;
+                shortAnswerDebounce = () -> enqueueSave(new AnswerRequest(qId, null, null, finalVal));
+                handler.postDelayed(shortAnswerDebounce, SHORT_ANSWER_DEBOUNCE_MS);
             }
         });
 
@@ -179,9 +215,37 @@ public class QuizPlayerFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         session = flowVm.getActiveSession();
         if (session != null && (quizId <= 0 || Long.valueOf(quizId).equals(session.getQuizId()))) {
+            if (session.isFinished()) {
+                handleAutoSubmittedConflict("Bài làm đã kết thúc và được nộp tự động");
+                return;
+            }
             initFromSession(session);
         } else {
-            reloadSession();
+            reloadSession(false);
+        }
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        openingImageViewer = false;
+        if (leftAppWhileActive && !submittedOrLeaving && isAdded()) {
+            leftAppWhileActive = false;
+            reloadSession(true);
+        }
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        if (!submittedOrLeaving
+                && isAdded()
+                && !requireActivity().isChangingConfigurations()
+                && !openingImageViewer
+                && session != null
+                && !session.isFinished()) {
+            flushPendingShortAnswer();
+            leftAppWhileActive = true;
         }
     }
 
@@ -193,9 +257,14 @@ public class QuizPlayerFragment extends Fragment {
         activeCalls.clear();
         if (gridDialog != null && gridDialog.isShowing()) gridDialog.dismiss();
         gridDialog = null;
+        dismissExitBanner();
+        currentMcqHolders.clear();
+        currentTfHolders.clear();
+        tvTfProgress = null;
         clearDynamicWebViews();
         KatexViewHelper.destroy(wvQuestion);
         wvQuestion = null;
+        rootContainer = null;
         tvQuizTitle = null;
         tvExitBadge = null;
         tvTimer = null;
@@ -211,7 +280,10 @@ public class QuizPlayerFragment extends Fragment {
         super.onDestroyView();
     }
 
-    private void reloadSession() {
+    private void reloadSession(boolean isResumeFromBackground) {
+        if (quizId <= 0 && session != null && session.getQuizId() != null) {
+            quizId = session.getQuizId();
+        }
         Call<ApiResponse<QuizSessionDto>> call = ApiClient.get(requireContext()).startQuiz(quizId);
         activeCalls.add(call);
         call.enqueue(new Callback<ApiResponse<QuizSessionDto>>() {
@@ -224,14 +296,20 @@ public class QuizPlayerFragment extends Fragment {
                     session = res.body().getData();
                     flowVm.setActiveSession(session);
                     if (session.isFinished()) {
-                        openResultScreen(session.getAttemptId());
+                        handleAutoSubmittedConflict("Hết giờ hoặc vượt quá số lần rời bài, bài đã được nộp tự động");
                         return;
                     }
-                    initFromSession(session);
+                    if (isResumeFromBackground) {
+                        syncSessionStateOnResume(session);
+                    } else {
+                        initFromSession(session);
+                    }
                 } else {
-                    Toast.makeText(requireContext(),
-                            ApiErrors.messageOf(res, "Không tải được phiên làm bài"), Toast.LENGTH_LONG).show();
-                    if (!getParentFragmentManager().isStateSaved()) getParentFragmentManager().popBackStack();
+                    if (!isResumeFromBackground) {
+                        Toast.makeText(requireContext(),
+                                ApiErrors.messageOf(res, "Không tải được phiên làm bài"), Toast.LENGTH_LONG).show();
+                        if (!getParentFragmentManager().isStateSaved()) getParentFragmentManager().popBackStack();
+                    }
                 }
             }
 
@@ -239,19 +317,19 @@ public class QuizPlayerFragment extends Fragment {
             public void onFailure(@NonNull Call<ApiResponse<QuizSessionDto>> call, @NonNull Throwable t) {
                 activeCalls.remove(call);
                 if (call.isCanceled() || !isAdded()) return;
-                Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_SHORT).show();
+                if (!isResumeFromBackground) {
+                    Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_SHORT).show();
+                }
             }
         });
     }
 
     private void initFromSession(QuizSessionDto s) {
         tvQuizTitle.setText(s.getTitle());
-        int maxExits = s.getMaxExits() > 0 ? s.getMaxExits() : 2;
+        int maxExits = getMaxExits(s);
         tvExitBadge.setText("Thoát: " + s.getExitCount() + "/" + maxExits);
         if (s.getExitCount() > 0) {
-            Toast.makeText(requireContext(),
-                    "Cảnh báo: bạn đã thoát " + s.getExitCount() + "/" + maxExits + " lần!",
-                    Toast.LENGTH_LONG).show();
+            showExitWarningBanner(s.getExitCount(), maxExits);
         }
 
         questions.clear();
@@ -270,11 +348,84 @@ public class QuizPlayerFragment extends Fragment {
             }
         }
 
-        startCountdown(Math.max(1L, s.getRemainingSeconds()));
+        long rem = s.getRemainingSeconds();
+        if (rem <= 0L) {
+            performSubmit(true);
+            return;
+        }
+        startCountdown(rem);
         if (!questions.isEmpty()) {
             currentIndex = 0;
             renderCurrentQuestion();
         }
+    }
+
+    private void syncSessionStateOnResume(QuizSessionDto s) {
+        int maxExits = getMaxExits(s);
+        tvExitBadge.setText("Thoát: " + s.getExitCount() + "/" + maxExits);
+        showExitWarningBanner(s.getExitCount(), maxExits);
+
+        long rem = s.getRemainingSeconds();
+        if (rem <= 0L) {
+            performSubmit(true);
+            return;
+        }
+        startCountdown(rem);
+        if (!pendingQueue.isEmpty()) {
+            flushQueue();
+        }
+    }
+
+    private void showExitWarningBanner(int exitCount, int maxExits) {
+        if (!isAdded() || rootContainer == null) return;
+        dismissExitBanner();
+
+        float density = getResources().getDisplayMetrics().density;
+        int padH = Math.round(14 * density);
+        int padV = Math.round(10 * density);
+
+        LinearLayout banner = new LinearLayout(requireContext());
+        banner.setOrientation(LinearLayout.HORIZONTAL);
+        banner.setGravity(Gravity.CENTER_VERTICAL);
+        banner.setBackgroundColor(Color.parseColor("#DC2626"));
+        banner.setPadding(padH, padV, padH, padV);
+        banner.setElevation(8 * density);
+
+        TextView tvMsg = new TextView(requireContext());
+        LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tvMsg.setLayoutParams(msgLp);
+        tvMsg.setTextColor(Color.WHITE);
+        tvMsg.setTextSize(12.5f);
+        String msg = exitCount >= maxExits
+                ? "Bạn vừa rời khỏi ứng dụng (lần " + exitCount + "/" + maxExits + "). Lần rời tiếp theo bài sẽ tự động nộp."
+                : "Bạn vừa rời khỏi ứng dụng (lần " + exitCount + "/" + maxExits + "). Rời quá " + maxExits + " lần, bài sẽ tự động nộp.";
+        tvMsg.setText(msg);
+
+        TextView btnDismiss = new TextView(requireContext());
+        btnDismiss.setText("Đã hiểu");
+        btnDismiss.setTextColor(Color.WHITE);
+        btnDismiss.setTextSize(12.5f);
+        btnDismiss.setPadding(Math.round(10 * density), Math.round(4 * density), 0, Math.round(4 * density));
+        btnDismiss.setOnClickListener(v -> dismissExitBanner());
+
+        banner.addView(tvMsg);
+        banner.addView(btnDismiss);
+
+        if (rootContainer instanceof FrameLayout) {
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
+            rootContainer.addView(banner, lp);
+        } else {
+            rootContainer.addView(banner, 0);
+        }
+        exitBannerView = banner;
+    }
+
+    private void dismissExitBanner() {
+        if (exitBannerView != null && exitBannerView.getParent() instanceof ViewGroup) {
+            ((ViewGroup) exitBannerView.getParent()).removeView(exitBannerView);
+        }
+        exitBannerView = null;
     }
 
     private void startCountdown(long secondsLeft) {
@@ -286,9 +437,12 @@ public class QuizPlayerFragment extends Fragment {
                 long sec = millisUntilFinished / 1000L;
                 long min = sec / 60L;
                 long rem = sec % 60L;
-                tvTimer.setText(String.format(Locale.US, "%02d:%02d", min, rem));
                 if (sec <= 60) {
+                    tvTimer.setText(String.format(Locale.US, "%02d:%02d • Sắp hết giờ", min, rem));
                     tvTimer.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_danger));
+                } else {
+                    tvTimer.setText(String.format(Locale.US, "%02d:%02d", min, rem));
+                    tvTimer.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_primary));
                 }
             }
 
@@ -304,6 +458,9 @@ public class QuizPlayerFragment extends Fragment {
     private void renderCurrentQuestion() {
         if (questions.isEmpty() || currentIndex < 0 || currentIndex >= questions.size()) return;
         bindingQuestion = true;
+        currentMcqHolders.clear();
+        currentTfHolders.clear();
+        tvTfProgress = null;
         clearDynamicWebViews();
         llMcqOptions.removeAllViews();
         llTrueFalseStatements.removeAllViews();
@@ -337,6 +494,7 @@ public class QuizPlayerFragment extends Fragment {
     private void renderMcqOptions(QuizQuestionDto q, @Nullable LocalAnswer ans) {
         Long selectedOpt = ans != null ? ans.selectedOptionId : null;
         float density = getResources().getDisplayMetrics().density;
+        float tapSlop = 24f * density;
         int pad = Math.round(12 * density);
 
         for (QuizOptionDto opt : q.getOptions()) {
@@ -348,53 +506,121 @@ public class QuizPlayerFragment extends Fragment {
             card.setLayoutParams(cardLp);
             card.setRadius(14 * density);
             card.setCardElevation(0f);
-            card.setStrokeWidth(Math.round((isSelected ? 2f : 1f) * density));
-            card.setStrokeColor(ContextCompat.getColor(requireContext(),
-                    isSelected ? R.color.color_primary : R.color.color_outline));
-            card.setCardBackgroundColor(isSelected ? Color.parseColor("#F5F2FF") : Color.WHITE);
 
             LinearLayout row = new LinearLayout(requireContext());
             row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(pad, pad, pad, pad);
 
             TextView badge = new TextView(requireContext());
             int badgeSize = Math.round(30 * density);
             LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(badgeSize, badgeSize);
             badge.setLayoutParams(bLp);
-            badge.setGravity(android.view.Gravity.CENTER);
+            badge.setGravity(Gravity.CENTER);
             badge.setText(opt.getLabel() != null ? opt.getLabel() : "•");
             badge.setTextSize(13f);
             badge.setBackgroundResource(R.drawable.bg_circle);
-            badge.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                    isSelected ? ContextCompat.getColor(requireContext(), R.color.color_primary) : Color.parseColor("#F4F4F6")));
-            badge.setTextColor(isSelected ? Color.WHITE : ContextCompat.getColor(requireContext(), R.color.color_on_surface));
             row.addView(badge);
 
             WebView wvOpt = new WebView(requireContext());
             LinearLayout.LayoutParams wvLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             wvLp.setMarginStart(Math.round(10 * density));
             wvOpt.setLayoutParams(wvLp);
+            wvOpt.setFocusable(false);
+            wvOpt.setFocusableInTouchMode(false);
+            wvOpt.setLongClickable(false);
+            wvOpt.setOnLongClickListener(v -> true);
+            wvOpt.setHapticFeedbackEnabled(false);
+
+            final boolean hasImage = (opt.getImageUrl() != null && !opt.getImageUrl().trim().isEmpty())
+                    || (opt.getContent() != null && opt.getContent().contains("<img"));
+            final float[] downPos = new float[2];
+            final long[] downTime = new long[1];
+
+            wvOpt.setOnTouchListener((v, event) -> {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downPos[0] = event.getX();
+                        downPos[1] = event.getY();
+                        downTime[0] = SystemClock.uptimeMillis();
+                        card.setPressed(true);
+                        return false;
+                    case MotionEvent.ACTION_MOVE:
+                        if (Math.hypot(event.getX() - downPos[0], event.getY() - downPos[1]) > tapSlop) {
+                            card.setPressed(false);
+                        }
+                        return false;
+                    case MotionEvent.ACTION_CANCEL:
+                        card.setPressed(false);
+                        return false;
+                    case MotionEvent.ACTION_UP:
+                        card.setPressed(false);
+                        boolean isTap = Math.hypot(event.getX() - downPos[0], event.getY() - downPos[1]) <= tapSlop
+                                && (SystemClock.uptimeMillis() - downTime[0]) < 600L;
+                        if (!isTap) return false;
+                        if (!hasImage) {
+                            card.performClick();
+                            return true;
+                        }
+                        handler.postDelayed(() -> {
+                            if (isAdded() && SystemClock.uptimeMillis() - lastImageClickMs > 300L) {
+                                card.performClick();
+                            }
+                        }, 60L);
+                        return false;
+                }
+                return false;
+            });
+
             dynamicWebViews.add(wvOpt);
             KatexViewHelper.bindCompact(wvOpt, opt.getContent(), opt.getImageUrl(), opt.getImageWidth(), this::openZoomImage);
             row.addView(wvOpt);
 
-            // Overlay click so tapping anywhere on card selects option cleanly
+            McqRowHolder holder = new McqRowHolder(card, badge);
+            styleMcqCard(holder, isSelected, density);
+            if (opt.getId() != null) {
+                currentMcqHolders.put(opt.getId(), holder);
+            }
+
             card.setOnClickListener(v -> {
                 if (q.getId() == null || opt.getId() == null) return;
                 LocalAnswer la = getOrCreateAnswer(q.getId());
                 la.selectedOptionId = opt.getId().equals(la.selectedOptionId) ? null : opt.getId();
                 enqueueSave(new AnswerRequest(q.getId(), la.selectedOptionId, null, null));
-                renderCurrentQuestion();
+                for (Map.Entry<Long, McqRowHolder> entry : currentMcqHolders.entrySet()) {
+                    styleMcqCard(entry.getValue(), entry.getKey().equals(la.selectedOptionId), density);
+                }
             });
             card.addView(row);
             llMcqOptions.addView(card);
         }
     }
 
+    private void styleMcqCard(McqRowHolder holder, boolean isSelected, float density) {
+        holder.card.setStrokeWidth(Math.round((isSelected ? 2f : 1f) * density));
+        holder.card.setStrokeColor(ContextCompat.getColor(requireContext(),
+                isSelected ? R.color.color_primary : R.color.color_outline));
+        holder.card.setCardBackgroundColor(isSelected ? Color.parseColor("#F5F2FF") : Color.WHITE);
+        holder.badge.setBackgroundTintList(ColorStateList.valueOf(
+                isSelected ? ContextCompat.getColor(requireContext(), R.color.color_primary) : Color.parseColor("#F4F4F6")));
+        holder.badge.setTextColor(isSelected ? Color.WHITE : ContextCompat.getColor(requireContext(), R.color.color_on_surface));
+    }
+
     private void renderTrueFalseOptions(QuizQuestionDto q, @Nullable LocalAnswer ans) {
         float density = getResources().getDisplayMetrics().density;
         int pad = Math.round(12 * density);
+        int totalStmts = q.getOptions().size();
+        int initialChosen = ans != null ? ans.tfChoices.size() : 0;
+
+        tvTfProgress = new TextView(requireContext());
+        LinearLayout.LayoutParams progLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        progLp.bottomMargin = Math.round(8 * density);
+        tvTfProgress.setLayoutParams(progLp);
+        tvTfProgress.setTextSize(12.5f);
+        tvTfProgress.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_text_secondary));
+        tvTfProgress.setText("Đã chọn " + initialChosen + "/" + totalStmts + " ý");
+        llTrueFalseStatements.addView(tvTfProgress);
 
         for (QuizOptionDto opt : q.getOptions()) {
             Boolean chosen = (ans != null && opt.getId() != null) ? ans.tfChoices.get(opt.getId()) : null;
@@ -415,7 +641,7 @@ public class QuizPlayerFragment extends Fragment {
 
             LinearLayout headerRow = new LinearLayout(requireContext());
             headerRow.setOrientation(LinearLayout.HORIZONTAL);
-            headerRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            headerRow.setGravity(Gravity.CENTER_VERTICAL);
 
             TextView lbl = new TextView(requireContext());
             lbl.setText((opt.getLabel() != null ? opt.getLabel() : "") + ")");
@@ -447,8 +673,12 @@ public class QuizPlayerFragment extends Fragment {
             btnRow.addView(btnTrue, b1Lp);
             btnRow.addView(btnFalse, b2Lp);
 
-            btnTrue.setOnClickListener(v -> toggleTfChoice(q.getId(), opt.getId(), true));
-            btnFalse.setOnClickListener(v -> toggleTfChoice(q.getId(), opt.getId(), false));
+            if (opt.getId() != null) {
+                currentTfHolders.put(opt.getId(), new TfRowHolder(btnTrue, btnFalse));
+            }
+
+            btnTrue.setOnClickListener(v -> toggleTfChoice(q, opt.getId(), true));
+            btnFalse.setOnClickListener(v -> toggleTfChoice(q, opt.getId(), false));
 
             box.addView(btnRow);
             card.addView(box);
@@ -463,26 +693,46 @@ public class QuizPlayerFragment extends Fragment {
         btn.setInsetTop(0);
         btn.setInsetBottom(0);
         btn.setCornerRadius(Math.round(10 * density));
-        if (selected) {
-            btn.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                    ContextCompat.getColor(requireContext(), R.color.color_primary)));
-            btn.setTextColor(Color.WHITE);
-        } else {
-            btn.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#F4F4F6")));
-            btn.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_on_surface));
-        }
+        styleTfButton(btn, selected);
         return btn;
     }
 
-    private void toggleTfChoice(@Nullable Long qId, @Nullable Long optId, boolean value) {
-        if (qId == null || optId == null) return;
-        LocalAnswer la = getOrCreateAnswer(qId);
+    private void styleTfButton(MaterialButton btn, boolean selected) {
+        if (selected) {
+            btn.setBackgroundTintList(ColorStateList.valueOf(
+                    ContextCompat.getColor(requireContext(), R.color.color_primary)));
+            btn.setTextColor(Color.WHITE);
+        } else {
+            btn.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#F4F4F6")));
+            btn.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_on_surface));
+        }
+    }
+
+    private void toggleTfChoice(QuizQuestionDto q, @Nullable Long optId, boolean value) {
+        if (q.getId() == null || optId == null) return;
+        LocalAnswer la = getOrCreateAnswer(q.getId());
         Boolean prev = la.tfChoices.get(optId);
         Boolean next = (prev != null && prev == value) ? null : value;
         if (next == null) la.tfChoices.remove(optId);
         else la.tfChoices.put(optId, next);
-        enqueueSave(new AnswerRequest(qId, optId, next, null));
-        renderCurrentQuestion();
+        enqueueSave(new AnswerRequest(q.getId(), optId, next, null));
+
+        TfRowHolder holder = currentTfHolders.get(optId);
+        if (holder != null) {
+            styleTfButton(holder.btnTrue, Boolean.TRUE.equals(next));
+            styleTfButton(holder.btnFalse, Boolean.FALSE.equals(next));
+        }
+        if (tvTfProgress != null && q.getOptions() != null) {
+            tvTfProgress.setText("Đã chọn " + la.tfChoices.size() + "/" + q.getOptions().size() + " ý");
+        }
+    }
+
+    private void flushPendingShortAnswer() {
+        if (shortAnswerDebounce != null) {
+            handler.removeCallbacks(shortAnswerDebounce);
+            shortAnswerDebounce.run();
+            shortAnswerDebounce = null;
+        }
     }
 
     private void enqueueSave(AnswerRequest req) {
@@ -496,15 +746,21 @@ public class QuizPlayerFragment extends Fragment {
     }
 
     private void flushQueue() {
-        if (session == null || session.getAttemptId() == null || pendingQueue.isEmpty()) return;
-        List<Map.Entry<String, AnswerRequest>> snapshot = new ArrayList<>(pendingQueue.entrySet());
+        handler.removeCallbacks(retryFlushRunnable);
+        if (session == null || session.getAttemptId() == null || pendingQueue.isEmpty()) {
+            return;
+        }
+        List<AnswerRequest> snapshot = new ArrayList<>(pendingQueue.values());
         pendingQueue.clear();
-        tvSaveStatus.setText("Đang lưu...");
+        if (tvSaveStatus != null) {
+            tvSaveStatus.setText("Đang lưu...");
+        }
 
-        for (Map.Entry<String, AnswerRequest> item : snapshot) {
+        for (AnswerRequest item : snapshot) {
+            final String key = reqKey(item);
             inFlightSaves++;
             Call<ApiResponse<Void>> call = ApiClient.get(requireContext())
-                    .saveQuizAnswer(session.getAttemptId(), item.getValue());
+                    .saveQuizAnswer(session.getAttemptId(), item);
             activeCalls.add(call);
             call.enqueue(new Callback<ApiResponse<Void>>() {
                 @Override
@@ -519,10 +775,13 @@ public class QuizPlayerFragment extends Fragment {
                         }
                     } else if (res.code() == 409) {
                         pendingSubmitAfterFlush = false;
-                        handleAutoSubmittedConflict(ApiErrors.messageOf(res, "Bài làm đã hết giờ và được tự động nộp"));
+                        handleAutoSubmittedConflict(ApiErrors.messageOf(res, "Đã hết giờ, bài đã được nộp tự động"));
                     } else {
-                        pendingQueue.put(item.getKey(), item.getValue());
-                        tvSaveStatus.setText("Lưu chưa thành công — sẽ thử lại");
+                        if (!pendingQueue.containsKey(key)) {
+                            pendingQueue.put(key, item);
+                        }
+                        tvSaveStatus.setText("Chưa lưu được, đang thử lại...");
+                        scheduleRetryFlush();
                         if (inFlightSaves == 0 && pendingSubmitAfterFlush) maybeProceedDeferredSubmit();
                     }
                 }
@@ -532,12 +791,20 @@ public class QuizPlayerFragment extends Fragment {
                     activeCalls.remove(call);
                     inFlightSaves = Math.max(0, inFlightSaves - 1);
                     if (call.isCanceled() || !isAdded() || getView() == null) return;
-                    pendingQueue.put(item.getKey(), item.getValue());
-                    tvSaveStatus.setText("Mất kết nối — sẽ lưu lại khi có mạng");
+                    if (!pendingQueue.containsKey(key)) {
+                        pendingQueue.put(key, item);
+                    }
+                    tvSaveStatus.setText("Chưa lưu được, đang thử lại...");
+                    scheduleRetryFlush();
                     if (inFlightSaves == 0 && pendingSubmitAfterFlush) maybeProceedDeferredSubmit();
                 }
             });
         }
+    }
+
+    private void scheduleRetryFlush() {
+        handler.removeCallbacks(retryFlushRunnable);
+        handler.postDelayed(retryFlushRunnable, RETRY_SAVE_DELAY_MS);
     }
 
     private void maybeProceedDeferredSubmit() {
@@ -580,6 +847,7 @@ public class QuizPlayerFragment extends Fragment {
         TextView chipAll = sheet.findViewById(R.id.chipAll);
         TextView chipUnanswered = sheet.findViewById(R.id.chipUnanswered);
         TextView chipFlagged = sheet.findViewById(R.id.chipFlagged);
+        chipFlagged.setText("Đã đánh dấu (" + flaggedIds.size() + ")");
         RecyclerView rvGrid = sheet.findViewById(R.id.rvQuestionGrid);
         rvGrid.setLayoutManager(new GridLayoutManager(requireContext(), 5));
 
@@ -597,8 +865,9 @@ public class QuizPlayerFragment extends Fragment {
             styleSheetChip(chipFlagged, filter[0] == 2);
             List<Integer> indices = new ArrayList<>();
             for (int i = 0; i < questions.size(); i++) {
-                Long qId = questions.get(i).getId();
-                boolean answered = isAnswered(qId);
+                QuizQuestionDto q = questions.get(i);
+                Long qId = q.getId();
+                boolean answered = isAnswered(q);
                 boolean flagged = flaggedIds.contains(qId);
                 if (filter[0] == 1 && answered) continue;
                 if (filter[0] == 2 && !flagged) continue;
@@ -629,12 +898,18 @@ public class QuizPlayerFragment extends Fragment {
 
     private void confirmExit() {
         if (!isAdded()) return;
+        flushPendingShortAnswer();
+        int exitCount = session != null ? session.getExitCount() : 0;
+        int maxExits = getMaxExits(session);
+        String msg = "Thoát bây giờ, lần vào lại sẽ tính 1 lần rời bài (đã rời "
+                + exitCount + "/" + maxExits + "). Rời quá " + maxExits + " lần, bài tự động nộp.";
         new MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Thoát màn làm bài?")
-                .setMessage("Các đáp án đã chọn đã được tự động lưu. Thoát khi chưa nộp sẽ tính 1 lần thoát app khi bạn quay lại làm tiếp.")
-                .setNegativeButton("Ở lại làm tiếp", null)
-                .setPositiveButton("Thoát ra", (d, w) -> {
+                .setTitle("Thoát bài quiz?")
+                .setMessage(msg)
+                .setNegativeButton("Tiếp tục làm", null)
+                .setPositiveButton("Chấp nhận và thoát", (d, w) -> {
                     submittedOrLeaving = true;
+                    flowVm.setActiveSession(null);
                     if (isAdded() && !getParentFragmentManager().isStateSaved()) {
                         getParentFragmentManager().popBackStack();
                     }
@@ -644,16 +919,25 @@ public class QuizPlayerFragment extends Fragment {
 
     private void confirmSubmit() {
         if (!isAdded()) return;
+        flushPendingShortAnswer();
         int unanswered = 0;
         for (QuizQuestionDto q : questions) {
-            if (!isAnswered(q.getId())) unanswered++;
+            if (!isAnswered(q)) unanswered++;
         }
-        String msg = unanswered > 0
-                ? "Bạn còn " + unanswered + " câu chưa hoàn thành. Bạn chắc chắn muốn nộp bài ngay?"
-                : "Bạn đã hoàn thành tất cả câu hỏi. Xác nhận nộp bài?";
+        int flaggedCount = flaggedIds.size();
+        StringBuilder msg = new StringBuilder();
+        if (unanswered > 0) {
+            msg.append("Bạn còn ").append(unanswered).append(" câu chưa hoàn thành");
+            if (flaggedCount > 0) msg.append(" và ").append(flaggedCount).append(" câu đã đánh dấu");
+            msg.append(". Bạn chắc chắn muốn nộp bài ngay?");
+        } else if (flaggedCount > 0) {
+            msg.append("Bạn còn ").append(flaggedCount).append(" câu đã đánh dấu xem lại. Xác nhận nộp bài?");
+        } else {
+            msg.append("Bạn đã hoàn thành tất cả câu hỏi. Xác nhận nộp bài?");
+        }
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle("Nộp bài Quiz?")
-                .setMessage(msg)
+                .setMessage(msg.toString())
                 .setNegativeButton(R.string.common_cancel, null)
                 .setPositiveButton("Nộp bài", (d, w) -> performSubmit(false))
                 .show();
@@ -664,12 +948,7 @@ public class QuizPlayerFragment extends Fragment {
         submittedOrLeaving = true;
         if (timer != null) timer.cancel();
 
-        // Flush any queued short answer / answer updates and wait before calling submitQuiz
-        if (shortAnswerDebounce != null) {
-            handler.removeCallbacks(shortAnswerDebounce);
-            shortAnswerDebounce.run();
-            shortAnswerDebounce = null;
-        }
+        flushPendingShortAnswer();
         if (!pendingQueue.isEmpty() || inFlightSaves > 0) {
             pendingSubmitAfterFlush = true;
             pendingSubmitAuto = autoDueToTimer;
@@ -713,6 +992,8 @@ public class QuizPlayerFragment extends Fragment {
 
     private void openResultScreen(@Nullable Long attemptId) {
         if (!isAdded() || attemptId == null || getParentFragmentManager().isStateSaved()) return;
+        flaggedIds.clear();
+        flowVm.setActiveSession(null);
         getParentFragmentManager().popBackStack();
         getParentFragmentManager()
                 .beginTransaction()
@@ -722,13 +1003,32 @@ public class QuizPlayerFragment extends Fragment {
                 .commit();
     }
 
-    private boolean isAnswered(@Nullable Long qId) {
-        if (qId == null) return false;
-        LocalAnswer a = answers.get(qId);
+    private boolean isAnswered(@Nullable QuizQuestionDto q) {
+        if (q == null || q.getId() == null) return false;
+        LocalAnswer a = answers.get(q.getId());
         if (a == null) return false;
-        if (a.selectedOptionId != null) return true;
-        if (!a.tfChoices.isEmpty()) return true;
-        return a.answerText != null && !a.answerText.trim().isEmpty();
+        String type = q.getType() != null ? q.getType() : "MCQ";
+        if ("TRUE_FALSE".equals(type)) {
+            int expected = (q.getOptions() != null && !q.getOptions().isEmpty()) ? q.getOptions().size() : 4;
+            return a.tfChoices.size() >= expected;
+        }
+        if ("SHORT_ANSWER".equals(type)) {
+            return a.answerText != null && !a.answerText.trim().isEmpty();
+        }
+        return a.selectedOptionId != null;
+    }
+
+    private boolean isPartiallyAnswered(@Nullable QuizQuestionDto q) {
+        if (q == null || q.getId() == null) return false;
+        if (!"TRUE_FALSE".equals(q.getType())) return false;
+        LocalAnswer a = answers.get(q.getId());
+        if (a == null) return false;
+        int expected = (q.getOptions() != null && !q.getOptions().isEmpty()) ? q.getOptions().size() : 4;
+        return !a.tfChoices.isEmpty() && a.tfChoices.size() < expected;
+    }
+
+    private int getMaxExits(@Nullable QuizSessionDto s) {
+        return (s != null && s.getMaxExits() > 0) ? s.getMaxExits() : DEFAULT_MAX_EXITS;
     }
 
     private LocalAnswer getOrCreateAnswer(long qId) {
@@ -741,7 +1041,9 @@ public class QuizPlayerFragment extends Fragment {
     }
 
     private void openZoomImage(String url) {
+        lastImageClickMs = SystemClock.uptimeMillis();
         if (!isAdded() || getParentFragmentManager().isStateSaved()) return;
+        openingImageViewer = true;
         ImageViewerDialogFragment.newInstance(url).show(getParentFragmentManager(), "image_viewer");
     }
 
@@ -762,6 +1064,26 @@ public class QuizPlayerFragment extends Fragment {
         Long selectedOptionId;
         final Map<Long, Boolean> tfChoices = new HashMap<>();
         String answerText;
+    }
+
+    private static class McqRowHolder {
+        final MaterialCardView card;
+        final TextView badge;
+
+        McqRowHolder(MaterialCardView card, TextView badge) {
+            this.card = card;
+            this.badge = badge;
+        }
+    }
+
+    private static class TfRowHolder {
+        final MaterialButton btnTrue;
+        final MaterialButton btnFalse;
+
+        TfRowHolder(MaterialButton btnTrue, MaterialButton btnFalse) {
+            this.btnTrue = btnTrue;
+            this.btnFalse = btnFalse;
+        }
     }
 
     interface OnGridPick { void onPick(int index); }
@@ -787,7 +1109,7 @@ public class QuizPlayerFragment extends Fragment {
             int m = Math.round(4 * parent.getResources().getDisplayMetrics().density);
             lp.setMargins(m, m, m, m);
             tv.setLayoutParams(lp);
-            tv.setGravity(android.view.Gravity.CENTER);
+            tv.setGravity(Gravity.CENTER);
             tv.setTextSize(14f);
             return new VH(tv);
         }
@@ -795,19 +1117,24 @@ public class QuizPlayerFragment extends Fragment {
         @Override
         public void onBindViewHolder(@NonNull VH h, int position) {
             int idx = indices.get(position);
-            Long qId = questions.get(idx).getId();
-            boolean answered = isAnswered(qId);
+            QuizQuestionDto q = questions.get(idx);
+            Long qId = q.getId();
+            boolean answered = isAnswered(q);
+            boolean partial = isPartiallyAnswered(q);
             boolean flagged = flaggedIds.contains(qId);
             h.tv.setText((idx + 1) + (flagged ? " ★" : ""));
             h.tv.setBackgroundResource(R.drawable.bg_round_12);
             if (idx == currentIndex) {
-                h.tv.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#3B2A78")));
+                h.tv.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#3B2A78")));
                 h.tv.setTextColor(Color.WHITE);
             } else if (answered) {
-                h.tv.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#EFEAFB")));
+                h.tv.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#EFEAFB")));
                 h.tv.setTextColor(Color.parseColor("#3B2A78"));
+            } else if (partial) {
+                h.tv.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#FEF3C7")));
+                h.tv.setTextColor(Color.parseColor("#B45309"));
             } else {
-                h.tv.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#F4F4F6")));
+                h.tv.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#F4F4F6")));
                 h.tv.setTextColor(Color.parseColor("#18181B"));
             }
             h.tv.setOnClickListener(v -> onPick.onPick(idx));

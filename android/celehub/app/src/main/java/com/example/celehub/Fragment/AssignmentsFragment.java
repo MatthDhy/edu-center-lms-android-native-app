@@ -97,8 +97,8 @@ public class AssignmentsFragment extends Fragment {
 
         modeEssay = text(view, R.id.modeEssay);
         modeQuiz = text(view, R.id.modeQuiz);
-        modeEssay.setOnClickListener(v -> { quizMode = false; styleMode(); applyFilter(); updateBanner(); });
-        modeQuiz.setOnClickListener(v -> { quizMode = true; styleMode(); applyFilter(); updateBanner(); });
+        modeEssay.setOnClickListener(v -> switchMode(false));
+        modeQuiz.setOnClickListener(v -> switchMode(true));
 
         tabViews = new TextView[]{
                 text(view, R.id.tabAll), text(view, R.id.tabPending),
@@ -114,12 +114,26 @@ public class AssignmentsFragment extends Fragment {
         loadTeachers();
         return view;
     }
+    private void switchMode(boolean toQuiz) {
+        if (quizMode == toQuiz) return;
+        quizMode = toQuiz;
+        styleMode();
+        all.clear();
+        if (adapter != null) adapter.submit(Collections.emptyList());
+        loadAssignments();
+    }
 
     // ===================== Gọi API =====================
 
     private void loadAssignments() {
+        View view = getView();
+        if (view != null) {
+            view.findViewById(R.id.progressLoading).setVisibility(View.VISIBLE);
+            view.findViewById(R.id.tvEmpty).setVisibility(View.GONE);
+        }
         if (assignmentsCall != null) assignmentsCall.cancel();
-        assignmentsCall = ApiClient.get(requireContext()).getMyAssignments();
+        String type = quizMode ? "QUIZ" : "ESSAY";
+        assignmentsCall = ApiClient.get(requireContext()).getMyAssignments(null, null, type);
         assignmentsCall.enqueue(new Callback<ApiResponse<List<AssignmentItem>>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<List<AssignmentItem>>> call,

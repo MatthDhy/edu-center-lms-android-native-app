@@ -54,6 +54,7 @@ public class TeacherClassGradesFragment extends Fragment {
 
     private Call<ApiResponse<List<CourseItem>>> coursesCall;
     private Call<ApiResponse<ClassGradesResponse>> gradesCall;
+    private static final String STATE_COURSE_ID = "selected_course_id";
 
     @Nullable
     @Override
@@ -81,6 +82,9 @@ public class TeacherClassGradesFragment extends Fragment {
         root.findViewById(R.id.boxCourse).setOnClickListener(v -> showCoursePicker());
         btnSort.setOnClickListener(v -> {
             sortByAvgDesc = !sortByAvgDesc;
+            if (!selectedCourseName.isEmpty()) {
+                tvCourseName.setText(selectedCourseName);
+            }
             btnSort.setText(sortByAvgDesc ? "TB cao→thấp" : "Tên A→Z");
             renderStudents();
         });
@@ -94,6 +98,21 @@ public class TeacherClassGradesFragment extends Fragment {
         });
 
         return root;
+    }
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (savedInstanceState != null && savedInstanceState.containsKey(STATE_COURSE_ID)) {
+            selectedCourseId = savedInstanceState.getLong(STATE_COURSE_ID);
+        }
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (selectedCourseId != null) {
+            outState.putLong(STATE_COURSE_ID, selectedCourseId);
+        }
     }
 
     @Override
@@ -137,9 +156,20 @@ public class TeacherClassGradesFragment extends Fragment {
                         tvEmpty.setVisibility(View.VISIBLE);
                         return;
                     }
-                    CourseItem c = courses.get(0);
-                    selectedCourseId = c.getId();
-                    selectedCourseName = c.getCourseName();
+                    CourseItem chosen = null;
+                    if (selectedCourseId != null) {
+                        for (CourseItem item : courses) {
+                            if (selectedCourseId.equals(item.getId())) {
+                                chosen = item;
+                                break;
+                            }
+                        }
+                    }
+                    if (chosen == null) {
+                        chosen = courses.get(0);
+                    }
+                    selectedCourseId = chosen.getId();
+                    selectedCourseName = chosen.getCourseName();
                     tvCourseName.setText(selectedCourseName);
                     if (selectedCourseId != null) loadClassGrades(selectedCourseId);
                 } else {
