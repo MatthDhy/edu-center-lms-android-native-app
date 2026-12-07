@@ -9,7 +9,20 @@ interface SelectContextValue {
   setOpen: (open: boolean) => void;
   labels: Record<string, string>;
   registerLabel: (val: string, label: string) => void;
+  unregisterLabel: (val: string, label: string) => void;
   disabled?: boolean;
+}
+
+function extractTextLabel(node: React.ReactNode): string {
+  if (node === null || node === undefined || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) {
+    return node.map(extractTextLabel).join('').replace(/\s+/g, ' ').trim();
+  }
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    return extractTextLabel(node.props.children);
+  }
+  return '';
 }
 
 const SelectContext = React.createContext<SelectContextValue | null>(null);
@@ -50,6 +63,15 @@ export function Select({
     setLabels((prev) => (prev[val] === label ? prev : { ...prev, [val]: label }));
   }, []);
 
+  const unregisterLabel = React.useCallback((val: string, label: string) => {
+    setLabels((prev) => {
+      if (prev[val] !== label) return prev;
+      const next = { ...prev };
+      delete next[val];
+      return next;
+    });
+  }, []);
+
   React.useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: MouseEvent) => {
@@ -77,6 +99,7 @@ export function Select({
         setOpen,
         labels,
         registerLabel,
+        unregisterLabel,
         disabled,
       }}
     >
@@ -117,7 +140,7 @@ SelectTrigger.displayName = 'SelectTrigger';
 export function SelectValue({ placeholder }: { placeholder?: string }) {
   const ctx = React.useContext(SelectContext);
   if (!ctx) throw new Error('SelectValue must be used inside Select');
-  const label = ctx.value ? ctx.labels[ctx.value] ?? ctx.value : '';
+  const label = ctx.value ? ctx.labels[ctx.value] : undefined;
   return (
     <span className={cn(!label && 'text-muted-foreground')}>
       {label || placeholder || 'Chọn...'}
@@ -149,11 +172,13 @@ export function SelectContent({
 
 export function SelectItem({
   value,
+  textValue,
   children,
   className,
   disabled,
 }: {
   value: string;
+  textValue?: string;
   children: React.ReactNode;
   className?: string;
   disabled?: boolean;
@@ -161,10 +186,12 @@ export function SelectItem({
   const ctx = React.useContext(SelectContext);
   if (!ctx) throw new Error('SelectItem must be used inside Select');
 
-  const textLabel = typeof children === 'string' ? children : String(value);
-  React.useEffect(() => {
-    ctx.registerLabel(value, textLabel);
-  }, [ctx, value, textLabel]);
+  const { registerLabel, unregisterLabel } = ctx;
+  const textLabel = (textValue ?? extractTextLabel(children)) || String(value);
+  React.useLayoutEffect(() => {
+    registerLabel(value, textLabel);
+    return () => unregisterLabel(value, textLabel);
+  }, [registerLabel, unregisterLabel, value, textLabel]);
 
   const selected = ctx.value === value;
   return (

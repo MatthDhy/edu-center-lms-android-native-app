@@ -48,13 +48,23 @@ export function CreateBillsModal({
 
   React.useEffect(() => {
     if (!open) return;
-    setCourseId(defaultCourseId ? String(defaultCourseId) : '');
+    const validDefault =
+      defaultCourseId && courses.some((c) => c.id === defaultCourseId)
+        ? String(defaultCourseId)
+        : '';
+    setCourseId(validDefault);
     setTitle('');
     setAmount('');
     setDueDate('');
     setError(null);
     setResult(null);
-  }, [open, defaultCourseId]);
+  }, [open, defaultCourseId, courses]);
+
+  React.useEffect(() => {
+    if (open && courseId && !courses.some((c) => String(c.id) === courseId)) {
+      setCourseId('');
+    }
+  }, [open, courses, courseId]);
 
   const selectedCourse = courses.find((c) => String(c.id) === courseId);
 

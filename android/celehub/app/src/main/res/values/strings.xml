@@ -28,6 +28,17 @@
     <string name="notif_load_error">Không tải được thông báo</string>
     <string name="notif_mark_read_error">Không thể đánh dấu đã đọc</string>
     <string name="notif_not_found">Nội dung không còn tồn tại hoặc đã bị xóa</string>
+    <string name="notif_action_assignment">Xem bài tập</string>
+    <string name="notif_action_quiz_student">Xem bài kiểm tra</string>
+    <string name="notif_action_quiz_teacher">Xem kết quả bài kiểm tra</string>
+    <string name="notif_action_leave_student">Xem đơn xin nghỉ</string>
+    <string name="notif_action_leave_teacher">Xem đơn xin nghỉ</string>
+    <string name="notif_action_material">Xem tài liệu lớp học</string>
+    <string name="notif_action_course">Xem lớp học</string>
+    <string name="notif_action_lesson">Xem lịch học</string>
+    <string name="notif_action_tuition">Xem học phí</string>
+    <string name="notif_action_payroll">Xem bảng lương</string>
+    <string name="notif_action_default">Xem chi tiết</string>
 
     <!-- Hồ sơ & Ảnh đại diện -->
     <string name="profile_change_avatar">Đổi ảnh đại diện</string>

@@ -131,8 +131,8 @@ public final class QuizDtos {
 
     // ---------- giảng viên: kết quả ----------
     /** status: NOT_STARTED | IN_PROGRESS | SUBMITTED */
-    public record StudentResultDto(Long studentId, String fullName, String email, String status, BigDecimal score,
-                                   int exitCount, boolean autoSubmitted, LocalDateTime startedAt,
+    public record StudentResultDto(Long studentId, Long attemptId, String fullName, String email, String status,
+                                   BigDecimal score, int exitCount, boolean autoSubmitted, LocalDateTime startedAt,
                                    LocalDateTime submittedAt, Long durationSeconds) {}
 
     public record OptionStatDto(Long optionId, String label, long answeredCount, long correctCount, Double correctRate) {}

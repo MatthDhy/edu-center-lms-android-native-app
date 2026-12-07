@@ -41,6 +41,7 @@ import retrofit2.Response;
 public class QuizReviewFragment extends Fragment {
 
     private static final String ARG_ATTEMPT_ID = "attempt_id";
+    private static final String ARG_TITLE = "header_title";
     private static final int FILTER_ALL = 0;
     private static final int FILTER_WRONG = 1;
     private static final int FILTER_CORRECT = 2;
@@ -56,9 +57,16 @@ public class QuizReviewFragment extends Fragment {
     private Call<ApiResponse<QuizReviewDto>> reviewCall;
 
     public static QuizReviewFragment newInstance(long attemptId) {
+        return newInstance(attemptId, null);
+    }
+
+    public static QuizReviewFragment newInstance(long attemptId, @Nullable String headerTitle) {
         QuizReviewFragment f = new QuizReviewFragment();
         Bundle args = new Bundle();
         args.putLong(ARG_ATTEMPT_ID, attemptId);
+        if (headerTitle != null && !headerTitle.trim().isEmpty()) {
+            args.putString(ARG_TITLE, headerTitle.trim());
+        }
         f.setArguments(args);
         return f;
     }
@@ -69,7 +77,8 @@ public class QuizReviewFragment extends Fragment {
                              @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         View root = inflater.inflate(R.layout.fragment_quiz_review, container, false);
-        ChildHeader.bind(this, root, "Xem lại đáp án");
+        String customTitle = getArguments() != null ? getArguments().getString(ARG_TITLE) : null;
+        ChildHeader.bind(this, root, customTitle != null && !customTitle.isEmpty() ? customTitle : "Xem lại đáp án");
 
         attemptId = getArguments() != null ? getArguments().getLong(ARG_ATTEMPT_ID, 0L) : 0L;
         chipAll = root.findViewById(R.id.chipAll);

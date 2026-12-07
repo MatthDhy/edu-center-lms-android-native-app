@@ -218,10 +218,12 @@ public class QuizResultsFragment extends Fragment {
                 info.addView(tvName);
 
                 String st = s.getStatus() == null ? "NOT_STARTED" : s.getStatus();
+                boolean canViewAttempt = "SUBMITTED".equals(st) && s.getAttemptId() != null && s.getAttemptId() > 0;
                 String sub;
                 if ("SUBMITTED".equals(st)) {
                     sub = "Nộp lúc " + HomeFormat.dateTime(s.getSubmittedAt())
-                            + (s.getExitCount() > 0 ? " · Thoát: " + s.getExitCount() : "");
+                            + (s.getExitCount() > 0 ? " · Thoát: " + s.getExitCount() : "")
+                            + (canViewAttempt ? " · Xem bài làm ›" : "");
                 } else if ("IN_PROGRESS".equals(st)) {
                     sub = "Đang làm dở · Thoát: " + s.getExitCount();
                 } else {
@@ -230,7 +232,9 @@ public class QuizResultsFragment extends Fragment {
                 TextView tvSub = new TextView(requireContext());
                 tvSub.setText(sub);
                 tvSub.setTextSize(12f);
-                tvSub.setTextColor(0xFF6B7280);
+                tvSub.setTextColor(canViewAttempt
+                        ? ContextCompat.getColor(requireContext(), R.color.color_primary)
+                        : 0xFF6B7280);
                 info.addView(tvSub);
                 row.addView(info);
 
@@ -247,6 +251,21 @@ public class QuizResultsFragment extends Fragment {
                 }
                 row.addView(tvRight);
                 card.addView(row);
+                if (canViewAttempt) {
+                    card.setClickable(true);
+                    card.setFocusable(true);
+                    final long attemptId = s.getAttemptId();
+                    final String studentTitle = "Bài làm: "
+                            + (s.getFullName() != null && !s.getFullName().isEmpty() ? s.getFullName() : "Học viên");
+                    card.setOnClickListener(v -> {
+                        if (!isAdded() || getParentFragmentManager().isStateSaved()) return;
+                        getParentFragmentManager().beginTransaction()
+                                .replace(R.id.fragmentContainer,
+                                        QuizReviewFragment.newInstance(attemptId, studentTitle))
+                                .addToBackStack(null)
+                                .commit();
+                    });
+                }
                 llListContainer.addView(card);
             }
         } else {

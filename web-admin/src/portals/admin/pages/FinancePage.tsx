@@ -202,6 +202,13 @@ export function FinancePage() {
   const courses = coursesQuery.data ?? [];
   const ov = overviewQuery.data;
 
+  React.useEffect(() => {
+    if (coursesQuery.isLoading) return;
+    if (billCourseId !== 'ALL' && !courses.some((c) => String(c.id) === billCourseId)) {
+      setBillCourseId('ALL');
+    }
+  }, [coursesQuery.isLoading, courses, billCourseId]);
+
   const totalBilled = (ov?.courses ?? []).reduce((s, c) => s + c.billed, 0);
   const totalPaid = (ov?.courses ?? []).reduce((s, c) => s + c.paid, 0);
   const collectRate = totalBilled > 0 ? Math.round((totalPaid * 1000) / totalBilled) / 10 : 0;

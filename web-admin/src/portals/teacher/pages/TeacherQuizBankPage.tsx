@@ -59,10 +59,19 @@ export function TeacherQuizBankPage() {
   const courses = coursesQuery.data ?? [];
 
   React.useEffect(() => {
-    if (!targetCourseId && courses.length > 0) {
-      setTargetCourseId(preselectedCourseId || String(courses[0].id));
+    if (coursesQuery.isLoading) return;
+    if (courses.length === 0) {
+      if (targetCourseId) setTargetCourseId('');
+      return;
     }
-  }, [courses, targetCourseId, preselectedCourseId]);
+    if (!targetCourseId || !courses.some((c) => String(c.id) === targetCourseId)) {
+      const validPre =
+        preselectedCourseId && courses.some((c) => String(c.id) === preselectedCourseId)
+          ? preselectedCourseId
+          : String(courses[0].id);
+      setTargetCourseId(validPre);
+    }
+  }, [coursesQuery.isLoading, courses, targetCourseId, preselectedCourseId]);
 
   const bankQuery = useQuery({
     queryKey: queryKeys.teacherQuizBank({
@@ -83,9 +92,12 @@ export function TeacherQuizBankPage() {
   const openCloneDialog = (item: QuizBankItemDto) => {
     setCloneTarget(item);
     setCloneTitle(item.title);
-    if (preselectedCourseId) {
+    if (preselectedCourseId && courses.some((c) => String(c.id) === preselectedCourseId)) {
       setTargetCourseId(preselectedCourseId);
-    } else if (!targetCourseId && courses[0]) {
+    } else if (
+      courses[0] &&
+      (!targetCourseId || !courses.some((c) => String(c.id) === targetCourseId))
+    ) {
       setTargetCourseId(String(courses[0].id));
     }
   };

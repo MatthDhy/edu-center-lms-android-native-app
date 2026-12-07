@@ -1,5 +1,6 @@
 package com.celehub.backend.quiz;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -62,6 +63,64 @@ public class QuizWordParser implements QuizFileParser {
     @Override
     public boolean supports(String ext) {
         return "docx".equalsIgnoreCase(ext);
+    }
+
+    @Override
+    public byte[] template() {
+        try (XWPFDocument doc = new XWPFDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            XWPFRun titleRun = doc.createParagraph().createRun();
+            titleRun.setBold(true);
+            titleRun.setFontSize(13);
+            titleRun.setText("MẪU ĐỀ QUIZ WORD (.docx) — CELEHUB (3 PHẦN THPT)");
+
+            doc.createParagraph().createRun().setText(
+                    "Quy ước: Chia theo PHẦN I (Trắc nghiệm), PHẦN II (Đúng/Sai 4 ý a,b,c,d), PHẦN III (Trả lời ngắn). "
+                            + "Mỗi câu bắt đầu bằng \"Câu 1: ...\". Đánh dấu đáp án đúng bằng gạch chân/tô đỏ hoặc ghi dòng \"Đáp án: ...\"; "
+                            + "có thể kèm dòng \"Lời giải: ...\" và chèn ảnh PNG/JPEG trực tiếp.");
+
+            XWPFRun s1 = doc.createParagraph().createRun();
+            s1.setBold(true);
+            s1.setText("PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn");
+            doc.createParagraph().createRun().setText(
+                    "Câu 1: Trong không gian Oxyz, vectơ nào sau đây là một vectơ pháp tuyến của mặt phẳng (P): 2x - y + 3z - 1 = 0?");
+            doc.createParagraph().createRun().setText("A. (2; 1; 3)");
+            XWPFRun bRun = doc.createParagraph().createRun();
+            bRun.setText("B. (2; -1; 3)");
+            bRun.setUnderline(UnderlinePatterns.SINGLE);
+            bRun.setColor("D32F2F");
+            doc.createParagraph().createRun().setText("C. (-2; -1; 3)");
+            doc.createParagraph().createRun().setText("D. (2; -1; -3)");
+            doc.createParagraph().createRun().setText("Đáp án: B");
+            doc.createParagraph().createRun().setText(
+                    "Lời giải: Mặt phẳng Ax + By + Cz + D = 0 có một vectơ pháp tuyến là n = (A; B; C) = (2; -1; 3).");
+
+            XWPFRun s2 = doc.createParagraph().createRun();
+            s2.setBold(true);
+            s2.setText("PHẦN II. Câu trắc nghiệm đúng sai");
+            doc.createParagraph().createRun().setText(
+                    "Câu 2: Cho hàm số f(x) = x^2 - 4x + 3. Xét tính đúng sai của các mệnh đề sau:");
+            doc.createParagraph().createRun().setText("a) Tập xác định của hàm số là R.");
+            doc.createParagraph().createRun().setText("b) Đạo hàm của hàm số là f'(x) = 2x + 4.");
+            doc.createParagraph().createRun().setText("c) Hàm số đạt cực tiểu tại x = 2.");
+            doc.createParagraph().createRun().setText("d) Phương trình f(x) = 0 có 3 nghiệm phân biệt.");
+            doc.createParagraph().createRun().setText("Đáp án: Đ,S,Đ,S");
+            doc.createParagraph().createRun().setText(
+                    "Lời giải: f'(x) = 2x - 4 = 0 tại x = 2; phương trình x^2 - 4x + 3 = 0 có 2 nghiệm x = 1 và x = 3.");
+
+            XWPFRun s3 = doc.createParagraph().createRun();
+            s3.setBold(true);
+            s3.setText("PHẦN III. Câu trắc nghiệm trả lời ngắn");
+            doc.createParagraph().createRun().setText(
+                    "Câu 3: Giá trị lớn nhất của biểu thức P = 2,5 - (x - 1)^2 bằng bao nhiêu?");
+            doc.createParagraph().createRun().setText("Đáp án: 2,5");
+            doc.createParagraph().createRun().setText(
+                    "Lời giải: Vì (x - 1)^2 >= 0 với mọi x nên P <= 2,5. Dấu bằng xảy ra khi x = 1.");
+
+            doc.write(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException("Không tạo được file mẫu Word", e);
+        }
     }
 
     @Override

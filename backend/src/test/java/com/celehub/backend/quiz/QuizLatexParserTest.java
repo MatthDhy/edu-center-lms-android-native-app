@@ -82,4 +82,18 @@ class QuizLatexParserTest {
         assertEquals("5", q3.correctAnswer());
         assertEquals("Theo Vi-ét tổng nghiệm là $5$.", q3.explanation());
     }
+
+    @Test
+    void template_generatesValidTexThatParsesCleanlyAcross3Types() {
+        byte[] tex = parser.template();
+        assertTrue(tex != null && tex.length > 0);
+
+        QuizParseResult res = parser.parse(new ByteArrayInputStream(tex), "quiz_template.tex");
+        assertEquals(3, res.questions().size());
+        assertEquals(QuestionType.MCQ, res.questions().get(0).type());
+        assertEquals(QuestionType.TRUE_FALSE, res.questions().get(1).type());
+        assertEquals(QuestionType.SHORT_ANSWER, res.questions().get(2).type());
+        assertTrue(res.warnings().isEmpty());
+        assertTrue(res.missingImages().isEmpty());
+    }
 }

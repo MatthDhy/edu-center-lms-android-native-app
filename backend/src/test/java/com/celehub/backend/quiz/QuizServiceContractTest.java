@@ -40,7 +40,10 @@ import com.celehub.backend.notification.NotificationService;
 import com.celehub.backend.quiz.QuizDtos.BatchImagesUploadResponse;
 import com.celehub.backend.quiz.QuizDtos.QuizOptionInput;
 import com.celehub.backend.quiz.QuizDtos.QuizQuestionInput;
+import com.celehub.backend.quiz.QuizDtos.QuizResultsDto;
+import com.celehub.backend.quiz.QuizDtos.QuizReviewDto;
 import com.celehub.backend.quiz.QuizDtos.QuizSessionDto;
+import com.celehub.backend.quiz.QuizDtos.StudentResultDto;
 import com.celehub.backend.quiz.QuizDtos.UploadedImageDto;
 import com.celehub.backend.security.AuthUser;
 import com.celehub.backend.storage.ImageProcessor;
@@ -266,6 +269,81 @@ class QuizServiceContractTest {
 
         verify(quizRepository).delete(quiz);
         verify(storageService, never()).delete(any());
+    }
+
+    @Test
+    void results_returnsAttemptIdForSubmittedStudentAndNullForNotStarted() {
+        AuthUser teacher = new AuthUser(2L, "gv@celehub.vn", Role.TEACHER);
+        Course course = mock(Course.class);
+        when(course.getId()).thenReturn(3L);
+        Quiz quiz = new Quiz(course, "Kiểm tra 15p", null, 15, null, null);
+        setId(quiz, 70L);
+
+        User s1 = mock(User.class);
+        when(s1.getId()).thenReturn(11L);
+        when(s1.getFullName()).thenReturn("An Nguyễn");
+        when(s1.getEmail()).thenReturn("an@celehub.vn");
+        Enrollment e1 = mock(Enrollment.class);
+        when(e1.getStudent()).thenReturn(s1);
+
+        User s2 = mock(User.class);
+        when(s2.getId()).thenReturn(12L);
+        when(s2.getFullName()).thenReturn("Bình Trần");
+        when(s2.getEmail()).thenReturn("binh@celehub.vn");
+        Enrollment e2 = mock(Enrollment.class);
+        when(e2.getStudent()).thenReturn(s2);
+
+        LocalDateTime now = LocalDateTime.now();
+        QuizAttempt attempt = new QuizAttempt(quiz, s1, now.minusMinutes(10), now.plusMinutes(20));
+        setId(attempt, 501L);
+        attempt.finish(BigDecimal.valueOf(8.5), now, false);
+
+        when(quizRepository.findDetail(70L)).thenReturn(Optional.of(quiz));
+        when(courseService.requireTeacherOf(teacher, 3L)).thenReturn(course);
+        when(enrollmentRepository.findActiveByCourse(3L)).thenReturn(List.of(e1, e2));
+        when(attemptRepository.findByQuiz(70L)).thenReturn(List.of(attempt));
+        when(questionRepository.findByQuizWithOptions(70L)).thenReturn(List.of());
+        when(answerRepository.findSubmittedByQuizId(70L)).thenReturn(List.of());
+
+        QuizResultsDto res = quizService.results(teacher, 70L);
+
+        assertEquals(2, res.students().size());
+        StudentResultDto rowAn = res.students().stream().filter(r -> r.studentId().equals(11L)).findFirst().orElseThrow();
+        StudentResultDto rowBinh = res.students().stream().filter(r -> r.studentId().equals(12L)).findFirst().orElseThrow();
+        assertEquals(501L, rowAn.attemptId());
+        assertEquals("SUBMITTED", rowAn.status());
+        assertNull(rowBinh.attemptId());
+        assertEquals("NOT_STARTED", rowBinh.status());
+    }
+
+    @Test
+    void review_allowsTeacherBeforeEndTime() {
+        AuthUser teacher = new AuthUser(2L, "gv@celehub.vn", Role.TEACHER);
+        Course course = mock(Course.class);
+        when(course.getId()).thenReturn(3L);
+        Quiz quiz = new Quiz(course, "Đề đang mở", null, 30,
+                LocalDateTime.now().minusMinutes(10), LocalDateTime.now().plusHours(2));
+        setId(quiz, 71L);
+
+        User student = mock(User.class);
+        LocalDateTime now = LocalDateTime.now();
+        QuizAttempt attempt = new QuizAttempt(quiz, student, now.minusMinutes(10), now.plusHours(2));
+        setId(attempt, 502L);
+        attempt.finish(BigDecimal.TEN, now, false);
+
+        Question q = new Question(quiz, QuestionType.SHORT_ANSWER, null, "1 + 1 = ?", "Bằng 2", 1, "2");
+        setId(q, 801L);
+
+        when(attemptRepository.findDetail(502L)).thenReturn(Optional.of(attempt));
+        when(questionRepository.findByQuizWithOptions(71L)).thenReturn(List.of(q));
+        when(answerRepository.findByAttemptId(502L)).thenReturn(List.of());
+
+        QuizReviewDto dto = quizService.review(teacher, 502L);
+
+        assertEquals(502L, dto.summary().attemptId());
+        assertEquals("Đề đang mở", dto.title());
+        assertEquals(1, dto.questions().size());
+        verify(courseService).requireAccess(teacher, 3L);
     }
 
     private static void setId(Object entity, Long id) {

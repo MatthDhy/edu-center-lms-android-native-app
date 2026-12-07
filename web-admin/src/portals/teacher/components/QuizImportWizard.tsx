@@ -4,8 +4,9 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
-  Download,
+  FileCode2,
   FileSpreadsheet,
+  FileText,
   ImagePlus,
   Loader2,
 } from 'lucide-react';
@@ -66,17 +67,18 @@ export function QuizImportWizard({
   const [importRes, setImportRes] = React.useState<QuizImportResponseDto | null>(null);
   const [batchRes, setBatchRes] = React.useState<BatchImagesUploadResponseDto | null>(null);
   const [uploadingImages, setUploadingImages] = React.useState(false);
+  const [downloadingFormat, setDownloadingFormat] = React.useState<'xlsx' | 'docx' | 'tex' | null>(null);
 
   React.useEffect(() => {
     if (!open) return;
     setStep(1);
-    setCourseId(
-      defaultCourseId
+    const defaultValid =
+      defaultCourseId && courses.some((c) => c.id === defaultCourseId)
         ? String(defaultCourseId)
         : courses[0]
           ? String(courses[0].id)
-          : ''
-    );
+          : '';
+    setCourseId(defaultValid);
     setTitle('');
     setDurationMinutes('45');
     setExcelFile(null);
@@ -85,12 +87,26 @@ export function QuizImportWizard({
     setBatchRes(null);
   }, [open, defaultCourseId, courses]);
 
-  const handleDownloadTemplate = async () => {
+  React.useEffect(() => {
+    if (!open) return;
+    if (courses.length === 0) {
+      if (courseId) setCourseId('');
+      return;
+    }
+    if (courseId && !courses.some((c) => String(c.id) === courseId)) {
+      setCourseId(String(courses[0].id));
+    }
+  }, [open, courses, courseId]);
+
+  const handleDownloadTemplate = async (format: 'xlsx' | 'docx' | 'tex') => {
+    setDownloadingFormat(format);
     try {
-      const blob = await assessmentsApi.quizTemplate();
-      downloadBlob(blob, 'quiz_template.xlsx');
+      const blob = await assessmentsApi.quizTemplate(format);
+      downloadBlob(blob, `quiz_template.${format}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Không tải được file mẫu');
+    } finally {
+      setDownloadingFormat(null);
     }
   };
 
@@ -178,20 +194,69 @@ export function QuizImportWizard({
 
         {step === 1 ? (
           <form onSubmit={handleImportExcel} className="mt-4 space-y-4">
-            <div className="flex items-center justify-between rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
-              <span className="text-muted-foreground">
-                Mẫu chuẩn 14 cột (Phần I, II, III THPT)
-              </span>
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                className="h-auto p-0"
-                onClick={() => void handleDownloadTemplate()}
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                Tải file mẫu Excel 14 cột
-              </Button>
+            <div className="space-y-2.5 rounded-md border border-border bg-muted/40 p-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium text-foreground">
+                  Tải file mẫu chuẩn THPT (3 dạng câu hỏi)
+                </span>
+                <span className="text-muted-foreground">Excel · Word · LaTeX</span>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="justify-start bg-card"
+                  disabled={downloadingFormat !== null}
+                  onClick={() => void handleDownloadTemplate('xlsx')}
+                >
+                  {downloadingFormat === 'xlsx' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <FileSpreadsheet className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  )}
+                  Mẫu Excel (.xlsx)
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="justify-start bg-card"
+                  disabled={downloadingFormat !== null}
+                  onClick={() => void handleDownloadTemplate('docx')}
+                >
+                  {downloadingFormat === 'docx' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <FileText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  )}
+                  Mẫu Word (.docx)
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="justify-start bg-card"
+                  disabled={downloadingFormat !== null}
+                  onClick={() => void handleDownloadTemplate('tex')}
+                >
+                  {downloadingFormat === 'tex' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <FileCode2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  )}
+                  Mẫu LaTeX (.tex)
+                </Button>
+              </div>
+              <p className="leading-relaxed text-muted-foreground">
+                <strong className="font-medium text-foreground">Excel:</strong> 14 cột chuẩn.{' '}
+                <strong className="font-medium text-foreground">Word:</strong> chia{' '}
+                <code>PHẦN I/II/III</code>, mỗi câu <code>Câu 1: ...</code>, đáp án đúng tô đỏ/gạch
+                chân hoặc ghi <code>Đáp án: ...</code>.{' '}
+                <strong className="font-medium text-foreground">LaTeX:</strong> khối{' '}
+                <code>\begin{'{ex}'}...\end{'{ex}'}</code> với <code>\choice</code>,{' '}
+                <code>\choiceTF</code>, <code>\shortans</code>, <code>\True</code>.
+              </p>
             </div>
 
             <div className="space-y-1.5">
@@ -217,7 +282,7 @@ export function QuizImportWizard({
                   id="imp-title"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Để trống sẽ lấy tên file .xlsx"
+                  placeholder="Để trống sẽ lấy theo tên tệp đề"
                 />
               </div>
               <div className="space-y-1.5">

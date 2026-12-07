@@ -27,6 +27,7 @@ public class QuizResultsDto {
 
     public static class StudentResultDto {
         private Long studentId;
+        private Long attemptId;
         private String fullName;
         private String email;
         private String status; // NOT_STARTED | IN_PROGRESS | SUBMITTED
@@ -38,6 +39,7 @@ public class QuizResultsDto {
         private Long durationSeconds;
 
         public Long getStudentId() { return studentId; }
+        public Long getAttemptId() { return attemptId; }
         public String getFullName() { return fullName; }
         public String getEmail() { return email; }
         public String getStatus() { return status; }

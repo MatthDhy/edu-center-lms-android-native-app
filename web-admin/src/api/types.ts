@@ -305,6 +305,7 @@ export interface AttendanceMatrixDto {
   sessions: Array<{ id: number; startTime: string }>;
   students: Array<{
     studentId: number;
+    attemptId: number | null;
     fullName: string;
     cells: AttendanceStatus[];
     present: number;
@@ -526,6 +527,7 @@ export interface QuizResultsDto {
   histogram: number[];
   students: Array<{
     studentId: number;
+    attemptId: number | null;
     fullName: string;
     email: string;
     status: 'NOT_STARTED' | 'IN_PROGRESS' | 'SUBMITTED';
@@ -546,6 +548,41 @@ export interface QuizResultsDto {
     correctRate: number | null;
     optionStats?: OptionStatDto[];
   }>;
+}
+
+export interface QuizReviewQuestionDto {
+  id: number;
+  orderIndex: number;
+  type: QuestionType;
+  points: number | null;
+  content: string;
+  explanation: string | null;
+  imageUrl?: string | null;
+  imageWidth?: number | null;
+  imageHeight?: number | null;
+  pendingImage?: string | null;
+  correctAnswer?: string | null;
+  options: QuizOptionDto[];
+  selectedOptionId: number | null;
+  tfChoices: Record<string, boolean> | null;
+  answerText: string | null;
+  earnedPoints: number | null;
+  correct: boolean | null;
+}
+
+export interface QuizAttemptReviewDto {
+  summary: {
+    attemptId: number;
+    quizId: number;
+    score: number;
+    correctCount: number;
+    totalQuestions: number;
+    autoSubmitted: boolean;
+    submittedAt: string | null;
+  };
+  title: string;
+  exitCount: number;
+  questions: QuizReviewQuestionDto[];
 }
 
 export interface NotificationDto {

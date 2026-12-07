@@ -35,10 +35,15 @@ export function AttendancePage() {
   const courses = coursesQuery.data ?? [];
 
   React.useEffect(() => {
-    if (!courseId && courses.length > 0) {
+    if (coursesQuery.isLoading) return;
+    if (courses.length === 0) {
+      if (courseId) setCourseId('');
+      return;
+    }
+    if (!courseId || !courses.some((c) => String(c.id) === courseId)) {
       setCourseId(String(courses[0].id));
     }
-  }, [courses, courseId]);
+  }, [coursesQuery.isLoading, courses, courseId]);
 
   const matrixQuery = useQuery({
     queryKey: queryKeys.adminAttendance(courseId || 0, from || undefined, to || undefined),

@@ -93,9 +93,17 @@ export function BroadcastsPage() {
   });
 
   const courses = coursesQuery.data ?? [];
+  const selectedCourse = courses.find((c) => String(c.id) === courseId);
   const activeTarget = TARGETS.find((t) => t.id === target)!;
   const canSend =
-    title.trim().length > 0 && (target !== 'COURSE' || Boolean(courseId));
+    title.trim().length > 0 && (target !== 'COURSE' || Boolean(selectedCourse));
+
+  React.useEffect(() => {
+    if (coursesQuery.isLoading) return;
+    if (courseId && !courses.some((c) => String(c.id) === courseId)) {
+      setCourseId('');
+    }
+  }, [coursesQuery.isLoading, courses, courseId]);
 
   const handleSend = async () => {
     setSending(true);
@@ -426,7 +434,9 @@ export function BroadcastsPage() {
         description={
           target === 'ALL'
             ? `Cảnh báo: Bạn sắp gửi thông báo "${title}" tới TOÀN TRUNG TÂM${image ? ' kèm 1 ảnh' : ''}. Thao tác này không thể thu hồi.`
-            : `Gửi thông báo "${title}" tới ${activeTarget.label.toLowerCase()}${image ? ' kèm 1 ảnh' : ''}?`
+            : target === 'COURSE'
+              ? `Gửi thông báo "${title}" tới lớp ${selectedCourse?.courseName ?? 'đã chọn'}${image ? ' kèm 1 ảnh' : ''}?`
+              : `Gửi thông báo "${title}" tới ${activeTarget.label.toLowerCase()}${image ? ' kèm 1 ảnh' : ''}?`
         }
         confirmLabel="Gửi ngay"
         loading={sending}

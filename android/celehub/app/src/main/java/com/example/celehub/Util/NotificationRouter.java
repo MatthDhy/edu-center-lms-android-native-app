@@ -2,6 +2,7 @@ package com.example.celehub.Util;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
 import androidx.fragment.app.FragmentManager;
@@ -79,6 +80,32 @@ public final class NotificationRouter {
                 return true;
             default:
                 return false;
+        }
+    }
+
+    /** Trả về nhãn nút hành động phù hợp với loại thông báo và vai trò người dùng. */
+    @StringRes
+    public static int relatedActionLabelRes(@Nullable String refType, boolean isTeacher) {
+        if (refType == null) return R.string.notif_action_default;
+        switch (refType) {
+            case "ASSIGNMENT":
+                return R.string.notif_action_assignment;
+            case "QUIZ":
+                return isTeacher ? R.string.notif_action_quiz_teacher : R.string.notif_action_quiz_student;
+            case "LEAVE":
+                return isTeacher ? R.string.notif_action_leave_teacher : R.string.notif_action_leave_student;
+            case "MATERIAL":
+                return R.string.notif_action_material;
+            case "COURSE":
+                return R.string.notif_action_course;
+            case "LESSON":
+                return R.string.notif_action_lesson;
+            case "TUITION":
+                return R.string.notif_action_tuition;
+            case "PAYROLL":
+                return R.string.notif_action_payroll;
+            default:
+                return R.string.notif_action_default;
         }
     }
 

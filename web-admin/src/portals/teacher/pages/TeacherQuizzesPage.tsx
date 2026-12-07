@@ -68,10 +68,19 @@ export function TeacherQuizzesPage() {
   const courses = coursesQuery.data ?? [];
 
   React.useEffect(() => {
-    if (!newCourseId && courses.length > 0) {
+    if (coursesQuery.isLoading) return;
+    if (courses.length === 0) {
+      if (newCourseId) setNewCourseId('');
+      if (courseFilter !== 'ALL') setCourseFilter('ALL');
+      return;
+    }
+    if (!newCourseId || !courses.some((c) => String(c.id) === newCourseId)) {
       setNewCourseId(String(courses[0].id));
     }
-  }, [courses, newCourseId]);
+    if (courseFilter !== 'ALL' && !courses.some((c) => String(c.id) === courseFilter)) {
+      setCourseFilter('ALL');
+    }
+  }, [coursesQuery.isLoading, courses, newCourseId, courseFilter]);
 
   const quizzesQuery = useQuery({
     queryKey: ['teacher', 'quizzes', courseFilter, courses.map((c) => c.id)],

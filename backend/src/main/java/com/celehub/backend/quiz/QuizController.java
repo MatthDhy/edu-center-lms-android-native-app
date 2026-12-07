@@ -40,11 +40,23 @@ public class QuizController {
 
     @GetMapping("/quizzes/template")
     @PreAuthorize("hasRole('TEACHER')")
-    public ResponseEntity<byte[]> template() {
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"quiz_template.xlsx\"")
-                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .body(quizService.template());
+    public ResponseEntity<byte[]> template(@RequestParam(defaultValue = "xlsx") String format) {
+        String fmt = format == null ? "xlsx" : format.trim().toLowerCase(java.util.Locale.ROOT);
+        byte[] bytes = quizService.template(fmt);
+        return switch (fmt) {
+            case "docx" -> ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"quiz_template.docx\"")
+                    .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+                    .body(bytes);
+            case "tex" -> ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"quiz_template.tex\"")
+                    .contentType(MediaType.parseMediaType("text/plain; charset=UTF-8"))
+                    .body(bytes);
+            default -> ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"quiz_template.xlsx\"")
+                    .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                    .body(bytes);
+        };
     }
 
     /** Tạo tay (JSON). Xuất bản sau bằng POST /quizzes/{id}/publish. */

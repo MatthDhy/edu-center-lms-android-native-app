@@ -6,7 +6,9 @@ import { queryKeys } from '@/api/query-keys';
 import { DateText } from '@/components/shared/DateText';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { MathText } from '@/components/shared/MathText';
+import { QuizAttemptReviewDialog } from '@/components/shared/QuizAttemptReviewDialog';
 import { StatusBadge } from '@/components/shared/StatusBadge';
+import { Button } from '@/components/ui/button';
 import {
   ChartContainer,
   ChartTooltip,
@@ -43,9 +45,17 @@ interface QuizResultsModalProps {
 
 export function QuizResultsModal({ open, onOpenChange, quizId }: QuizResultsModalProps) {
   const [tab, setTab] = React.useState('students');
+  const [reviewStudent, setReviewStudent] = React.useState<{
+    attemptId: number;
+    fullName: string;
+    email: string;
+  } | null>(null);
 
   React.useEffect(() => {
-    if (open) setTab('students');
+    if (open) {
+      setTab('students');
+      setReviewStudent(null);
+    }
   }, [open, quizId]);
 
   const query = useQuery({
@@ -137,6 +147,7 @@ export function QuizResultsModal({ open, onOpenChange, quizId }: QuizResultsModa
                         <TableHead>Điểm</TableHead>
                         <TableHead>Thoát app</TableHead>
                         <TableHead>Nộp lúc</TableHead>
+                        <TableHead className="text-right">Bài làm</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -167,6 +178,26 @@ export function QuizResultsModal({ open, onOpenChange, quizId }: QuizResultsModa
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground">
                             <DateText value={s.submittedAt} mode="datetime" />
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {s.status === 'SUBMITTED' && s.attemptId != null ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  setReviewStudent({
+                                    attemptId: s.attemptId!,
+                                    fullName: s.fullName,
+                                    email: s.email,
+                                  })
+                                }
+                              >
+                                Xem bài làm
+                              </Button>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">—</span>
+                            )}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -251,6 +282,16 @@ export function QuizResultsModal({ open, onOpenChange, quizId }: QuizResultsModa
           </div>
         ) : null}
       </DialogContent>
+
+      <QuizAttemptReviewDialog
+        open={Boolean(reviewStudent)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setReviewStudent(null);
+        }}
+        attemptId={reviewStudent?.attemptId ?? null}
+        studentName={reviewStudent?.fullName}
+        studentEmail={reviewStudent?.email}
+      />
     </Dialog>
   );
 }

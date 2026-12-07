@@ -161,7 +161,23 @@ public class QuizService {
     }
 
     public byte[] template() {
-        return excelParser.template();
+        return template("xlsx");
+    }
+
+    public byte[] template(String format) {
+        String fmt = format == null || format.isBlank() ? "xlsx" : format.trim().toLowerCase(Locale.ROOT);
+        if ("xlsx".equals(fmt)) {
+            return excelParser.template();
+        }
+        if ("docx".equals(fmt) || "tex".equals(fmt)) {
+            return fileParsers.stream()
+                    .filter(p -> p.supports(fmt))
+                    .findFirst()
+                    .map(QuizFileParser::template)
+                    .filter(bytes -> bytes != null && bytes.length > 0)
+                    .orElseThrow(() -> new AppException(HttpStatus.NOT_IMPLEMENTED, "Chưa có file mẫu cho định dạng ." + fmt));
+        }
+        throw bad("Định dạng file mẫu không hợp lệ (chỉ hỗ trợ xlsx, docx, tex)");
     }
 
     @Transactional(readOnly = true)
@@ -382,11 +398,12 @@ public class QuizService {
     }
 
     private StudentResultDto row(Long id, String name, String email, QuizAttempt a) {
-        if (a == null) return new StudentResultDto(id, name, email, "NOT_STARTED", null, 0, false, null, null, null);
+        if (a == null) return new StudentResultDto(id, null, name, email, "NOT_STARTED", null, 0, false, null, null, null);
         boolean done = a.getSubmittedAt() != null;
         Long dur = done ? Duration.between(a.getStartedAt(), a.getSubmittedAt()).getSeconds() : null;
-        return new StudentResultDto(id, name, email, done ? "SUBMITTED" : "IN_PROGRESS", done ? a.getScore() : null,
-                a.getExitCount(), a.isAutoSubmitted(), a.getStartedAt(), a.getSubmittedAt(), dur);
+        return new StudentResultDto(id, a.getId(), name, email, done ? "SUBMITTED" : "IN_PROGRESS",
+                done ? a.getScore() : null, a.getExitCount(), a.isAutoSubmitted(),
+                a.getStartedAt(), a.getSubmittedAt(), dur);
     }
 
     // =====================================================================

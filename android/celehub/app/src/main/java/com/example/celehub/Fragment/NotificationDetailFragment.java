@@ -20,6 +20,7 @@ import com.example.celehub.Util.ChildHeader;
 import com.example.celehub.Util.HomeFormat;
 import com.example.celehub.Util.ImageDisplay;
 import com.example.celehub.Util.NotificationRouter;
+import com.google.android.material.button.MaterialButton;
 
 /**
  * Chi tiết một thông báo: tiêu đề, thời gian, loại, ảnh (nếu có), nội dung đầy đủ.
@@ -115,7 +116,9 @@ public class NotificationDetailFragment extends Fragment {
         if (!NotificationRouter.canOpenRelated(refType, refId, courseId, session.isTeacher())) return;
 
         view.findViewById(R.id.bottomBar).setVisibility(View.VISIBLE);
-        view.findViewById(R.id.btnOpenRelated).setOnClickListener(v ->
+        MaterialButton btnOpenRelated = view.findViewById(R.id.btnOpenRelated);
+        btnOpenRelated.setText(NotificationRouter.relatedActionLabelRes(refType, session.isTeacher()));
+        btnOpenRelated.setOnClickListener(v ->
                 NotificationRouter.route(requireActivity(), session, refType, refId, courseId, null));
     }
 }

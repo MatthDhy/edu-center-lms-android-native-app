@@ -2,6 +2,7 @@ import { http, multipartConfig } from '../http';
 import type {
   AssignmentDto,
   BatchImagesUploadResponseDto,
+  QuizAttemptReviewDto,
   QuizBankItemDto,
   QuizDetailDto,
   QuizDto,
@@ -53,7 +54,8 @@ export const assessmentsApi = {
   courseQuizzes: (courseId: number) =>
     http.get<QuizDto[]>(`/api/courses/${courseId}/quizzes`),
 
-  quizTemplate: () => http.getBlob('/api/quizzes/template'),
+  quizTemplate: (format: 'xlsx' | 'docx' | 'tex' = 'xlsx') =>
+    http.getBlob('/api/quizzes/template', { params: { format } }),
 
   createQuiz: (
     courseId: number,
@@ -114,6 +116,9 @@ export const assessmentsApi = {
   deleteQuiz: (quizId: number) => http.delete<void>(`/api/quizzes/${quizId}`),
 
   quizResults: (quizId: number) => http.get<QuizResultsDto>(`/api/quizzes/${quizId}/results`),
+
+  reviewQuizAttempt: (attemptId: number) =>
+    http.get<QuizAttemptReviewDto>(`/api/quiz-attempts/${attemptId}/review`),
 
   // Quiz Bank (P6)
   teacherBank: (params?: { scope?: 'mine' | 'shared'; gradeLevel?: string; subject?: string }) =>

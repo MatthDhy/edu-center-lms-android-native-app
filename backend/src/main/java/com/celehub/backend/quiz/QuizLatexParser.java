@@ -44,6 +44,53 @@ public class QuizLatexParser implements QuizFileParser {
     }
 
     @Override
+    public byte[] template() {
+        String content = """
+                % =====================================================================
+                % MẪU ĐỀ QUIZ LATEX (ex_test) — CELEHUB (3 PHẦN THPT)
+                % =====================================================================
+                % Hướng dẫn:
+                %  - Mỗi câu đặt trong \\begin{ex} ... \\end{ex}
+                %  - Dạng 1 (Trắc nghiệm 1 đáp án): dùng \\choice{A}{B}{C}{D} và đánh dấu \\True ở đáp án đúng
+                %  - Dạng 2 (Đúng/Sai 4 ý): dùng \\choiceTF{a}{b}{c}{d} và đánh dấu \\True ở các ý đúng
+                %  - Dạng 3 (Trả lời ngắn): dùng \\shortans{đáp án}
+                %  - Lời giải (tùy chọn): \\loigiai{...}
+                %  - Ảnh (tùy chọn): \\includegraphics{ten_anh.png} (upload ảnh/ZIP ở Bước 2)
+                % =====================================================================
+
+                % PHẦN I: Trắc nghiệm nhiều phương án lựa chọn
+                \\begin{ex}
+                  Cho hàm số $y = \\dfrac{x + 1}{x - 1}$. Tiệm cận đứng của đồ thị hàm số là đường thẳng:
+                  \\choice
+                    {$x = -1$}
+                    {\\True $x = 1$}
+                    {$y = 1$}
+                    {$y = -1$}
+                  \\loigiai{Mẫu số $x - 1 = 0 \\Leftrightarrow x = 1$, tử số tại $x = 1$ bằng $2 \\neq 0$ nên tiệm cận đứng là $x = 1$.}
+                \\end{ex}
+
+                % PHẦN II: Trắc nghiệm đúng sai (4 ý a, b, c, d)
+                \\begin{ex}
+                  Cho phương trình $x^2 - 5x + 6 = 0$. Xét tính đúng sai của các mệnh đề sau:
+                  \\choiceTF
+                    {\\True Phương trình có hai nghiệm phân biệt}
+                    {Tổng hai nghiệm bằng $-5$}
+                    {\\True Tích hai nghiệm bằng $6$}
+                    {Số $x = 1$ là một nghiệm của phương trình}
+                  \\loigiai{Phương trình có hai nghiệm $x = 2$ và $x = 3$, nên tổng bằng $5$ và tích bằng $6$.}
+                \\end{ex}
+
+                % PHẦN III: Trắc nghiệm trả lời ngắn
+                \\begin{ex}
+                  Giá trị lớn nhất của biểu thức $P = 2{,}5 - (x - 1)^2$ bằng bao nhiêu?
+                  \\shortans{2,5}
+                  \\loigiai{Vì $(x - 1)^2 \\ge 0$ với mọi $x \\in \\mathbb{R}$ nên $P \\le 2{,}5$, dấu bằng xảy ra tại $x = 1$.}
+                \\end{ex}
+                """;
+        return content.getBytes(StandardCharsets.UTF_8);
+    }
+
+    @Override
     public QuizParseResult parse(InputStream in, String filename) {
         String raw;
         try {

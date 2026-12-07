@@ -53,6 +53,8 @@ export const queryKeys = {
 
   quizPreview: (id: number | string) => ['quizzes', Number(id), 'preview'] as const,
   quizResults: (id: number | string) => ['quizzes', Number(id), 'results'] as const,
+  quizAttemptReview: (attemptId: number | string) =>
+    ['quiz-attempts', Number(attemptId), 'review'] as const,
   teacherQuizBank: (params?: { scope?: string; gradeLevel?: string; subject?: string }) =>
     ['teacher', 'quizzes', 'bank', params ?? {}] as const,
   adminQuizBank: (params?: { gradeLevel?: string; subject?: string }) =>

@@ -78,6 +78,24 @@ class QuizWordParserTest {
         assertTrue(res.warnings().stream().anyMatch(w -> w.contains("OMML")));
     }
 
+    @Test
+    void template_generatesValidDocxThatParsesCleanlyAcross3Types() {
+        ImageProcessor imageProcessor = new ImageProcessor();
+        StorageService storageService = mock(StorageService.class);
+        QuizWordParser parser = new QuizWordParser(imageProcessor, storageService);
+
+        byte[] docx = parser.template();
+        assertTrue(docx != null && docx.length > 0);
+
+        QuizParseResult res = parser.parse(new ByteArrayInputStream(docx), "quiz_template.docx");
+        assertEquals(3, res.questions().size());
+        assertEquals(QuestionType.MCQ, res.questions().get(0).type());
+        assertEquals(QuestionType.TRUE_FALSE, res.questions().get(1).type());
+        assertEquals(QuestionType.SHORT_ANSWER, res.questions().get(2).type());
+        assertTrue(res.warnings().isEmpty());
+        assertTrue(res.missingImages().isEmpty());
+    }
+
     private static byte[] buildSampleDocx() throws Exception {
         try (XWPFDocument doc = new XWPFDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             // PHẦN I
