@@ -53,7 +53,10 @@ public class QuizReviewFragment extends Fragment {
 
     private TextView chipAll, chipWrong, chipCorrect;
     private ProgressBar progressLoading;
+    private View scrollReviewContent;
     private LinearLayout llReviewContainer;
+    private LinearLayout layoutEmptyFilter;
+    private TextView tvEmptyFilterTitle, tvEmptyFilterSub;
     private Call<ApiResponse<QuizReviewDto>> reviewCall;
 
     public static QuizReviewFragment newInstance(long attemptId) {
@@ -86,6 +89,10 @@ public class QuizReviewFragment extends Fragment {
         chipCorrect = root.findViewById(R.id.chipCorrect);
         progressLoading = root.findViewById(R.id.progressLoading);
         llReviewContainer = root.findViewById(R.id.llReviewContainer);
+        scrollReviewContent = root.findViewById(R.id.scrollReviewContent);
+        layoutEmptyFilter = root.findViewById(R.id.layoutEmptyFilter);
+        tvEmptyFilterTitle = root.findViewById(R.id.tvEmptyFilterTitle);
+        tvEmptyFilterSub = root.findViewById(R.id.tvEmptyFilterSub);
 
         chipAll.setOnClickListener(v -> { filter = FILTER_ALL; styleChips(); render(); });
         chipWrong.setOnClickListener(v -> { filter = FILTER_WRONG; styleChips(); render(); });
@@ -110,6 +117,10 @@ public class QuizReviewFragment extends Fragment {
         chipCorrect = null;
         progressLoading = null;
         llReviewContainer = null;
+        scrollReviewContent = null;
+        layoutEmptyFilter = null;
+        tvEmptyFilterTitle = null;
+        tvEmptyFilterSub = null;
         super.onDestroyView();
     }
 
@@ -162,12 +173,14 @@ public class QuizReviewFragment extends Fragment {
 
         float density = getResources().getDisplayMetrics().density;
         int pad = Math.round(14 * density);
+        int shownCount = 0;
 
         for (int i = 0; i < questions.size(); i++) {
             QuizQuestionDto q = questions.get(i);
             boolean isCorrect = Boolean.TRUE.equals(q.getCorrect());
             if (filter == FILTER_WRONG && isCorrect) continue;
             if (filter == FILTER_CORRECT && !isCorrect) continue;
+            shownCount++;
 
             MaterialCardView card = new MaterialCardView(requireContext());
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -310,6 +323,25 @@ public class QuizReviewFragment extends Fragment {
             card.addView(box);
             llReviewContainer.addView(card);
         }
+        if (shownCount == 0) {
+            if (scrollReviewContent != null) scrollReviewContent.setVisibility(View.GONE);
+            if (layoutEmptyFilter != null) {
+                layoutEmptyFilter.setVisibility(View.VISIBLE);
+                if (filter == FILTER_WRONG) {
+                    tvEmptyFilterTitle.setText("Không có câu sai nào!");
+                    tvEmptyFilterSub.setText("Xuất sắc! Bạn đã trả lời đúng toàn bộ bài quiz này.");
+                } else if (filter == FILTER_CORRECT) {
+                    tvEmptyFilterTitle.setText("Chưa có câu trả lời đúng");
+                    tvEmptyFilterSub.setText("Bạn chưa trả lời đúng câu nào trong lần làm bài này.");
+                } else {
+                    tvEmptyFilterTitle.setText("Không có dữ liệu câu hỏi");
+                    tvEmptyFilterSub.setText("");
+                }
+            }
+        } else {
+            if (layoutEmptyFilter != null) layoutEmptyFilter.setVisibility(View.GONE);
+            if (scrollReviewContent != null) scrollReviewContent.setVisibility(View.VISIBLE);
+        }
     }
 
     private void openZoomImage(String url) {
@@ -323,4 +355,5 @@ public class QuizReviewFragment extends Fragment {
         }
         activeWebViews.clear();
     }
+
 }
