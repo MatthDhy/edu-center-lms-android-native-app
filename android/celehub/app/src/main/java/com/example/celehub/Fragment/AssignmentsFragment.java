@@ -71,7 +71,9 @@ public class AssignmentsFragment extends Fragment {
                              @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_assignments, container, false);
-        if (getArguments() != null) {
+        if (savedInstanceState != null) {
+            quizMode = savedInstanceState.getBoolean(ARG_QUIZ_MODE, false);
+        } else if (getArguments() != null) {
             quizMode = getArguments().getBoolean(ARG_QUIZ_MODE, false);
         }
 
@@ -114,9 +116,17 @@ public class AssignmentsFragment extends Fragment {
         loadTeachers();
         return view;
     }
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(ARG_QUIZ_MODE, quizMode);
+    }
     private void switchMode(boolean toQuiz) {
         if (quizMode == toQuiz) return;
         quizMode = toQuiz;
+        if (getArguments() != null) {
+            getArguments().putBoolean(ARG_QUIZ_MODE, toQuiz);
+        }
         styleMode();
         all.clear();
         if (adapter != null) adapter.submit(Collections.emptyList());

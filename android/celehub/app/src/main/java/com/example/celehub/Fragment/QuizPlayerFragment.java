@@ -82,6 +82,9 @@ public class QuizPlayerFragment extends Fragment {
     private final List<WebView> dynamicWebViews = new ArrayList<>();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<Call<?>> activeCalls = new ArrayList<>();
+    private static final int MAX_SUBMIT_FLUSH_RETRIES = 5;
+    private static final int MAX_AUTO_SUBMIT_RETRIES = 10;
+    private final Set<String> inFlightKeys = new HashSet<>();
 
     // Giữ tham chiếu view của câu hiện tại để cập nhật chọn/bỏ chọn tại chỗ, tránh load lại KaTeX WebView
     private final Map<Long, McqRowHolder> currentMcqHolders = new LinkedHashMap<>();
@@ -93,7 +96,9 @@ public class QuizPlayerFragment extends Fragment {
     private boolean submittedOrLeaving;
     private boolean leftAppWhileActive;
     private boolean openingImageViewer;
-    private int inFlightSaves = 0;
+    private int submitFlushRetries = 0;
+    private int submitAutoRetries = 0;
+    private long deadlineElapsedMs = 0L;
     private boolean pendingSubmitAfterFlush;
     private boolean pendingSubmitAuto;
     private Runnable shortAnswerDebounce;
@@ -255,6 +260,7 @@ public class QuizPlayerFragment extends Fragment {
         handler.removeCallbacksAndMessages(null);
         for (Call<?> c : activeCalls) c.cancel();
         activeCalls.clear();
+        inFlightKeys.clear();
         if (gridDialog != null && gridDialog.isShowing()) gridDialog.dismiss();
         gridDialog = null;
         dismissExitBanner();
@@ -430,6 +436,7 @@ public class QuizPlayerFragment extends Fragment {
 
     private void startCountdown(long secondsLeft) {
         if (timer != null) timer.cancel();
+        deadlineElapsedMs = android.os.SystemClock.elapsedRealtime() + secondsLeft * 1000L;
         timer = new CountDownTimer(secondsLeft * 1000L, 1000L) {
             @Override
             public void onTick(long millisUntilFinished) {
@@ -742,23 +749,41 @@ public class QuizPlayerFragment extends Fragment {
     }
 
     private String reqKey(AnswerRequest r) {
-        return r.getQuestionId() + ":" + (r.getOptionId() != null ? r.getOptionId() : "0");
+        if (isTrueFalseQuestion(r.getQuestionId())) {
+            return r.getQuestionId() + ":tf:" + r.getOptionId();
+        }
+        return r.getQuestionId() + ":single";   // MCQ, Trả lời ngắn: 1 khóa cho mỗi câu
+    }
+
+    private boolean isTrueFalseQuestion(@Nullable Long questionId) {
+        if (questionId == null) return false;
+        for (QuizQuestionDto q : questions) {
+            if (questionId.equals(q.getId())) return "TRUE_FALSE".equals(q.getType());
+        }
+        return false;
+    }
+
+    private void setSaveStatus(String text) {
+        if (tvSaveStatus != null) tvSaveStatus.setText(text);
     }
 
     private void flushQueue() {
         handler.removeCallbacks(retryFlushRunnable);
-        if (session == null || session.getAttemptId() == null || pendingQueue.isEmpty()) {
-            return;
-        }
-        List<AnswerRequest> snapshot = new ArrayList<>(pendingQueue.values());
-        pendingQueue.clear();
-        if (tvSaveStatus != null) {
-            tvSaveStatus.setText("Đang lưu...");
-        }
+        if (session == null || session.getAttemptId() == null || pendingQueue.isEmpty()) return;
+        if (!isAdded()) return;
 
-        for (AnswerRequest item : snapshot) {
-            final String key = reqKey(item);
-            inFlightSaves++;
+        List<Map.Entry<String, AnswerRequest>> ready = new ArrayList<>();
+        for (Map.Entry<String, AnswerRequest> e : pendingQueue.entrySet()) {
+            if (!inFlightKeys.contains(e.getKey())) ready.add(e);
+        }
+        if (ready.isEmpty()) return;
+        setSaveStatus("Đang lưu...");
+
+        for (Map.Entry<String, AnswerRequest> entry : ready) {
+            final String key = entry.getKey();
+            final AnswerRequest item = entry.getValue();
+            pendingQueue.remove(key);
+            inFlightKeys.add(key);
             Call<ApiResponse<Void>> call = ApiClient.get(requireContext())
                     .saveQuizAnswer(session.getAttemptId(), item);
             activeCalls.add(call);
@@ -766,40 +791,58 @@ public class QuizPlayerFragment extends Fragment {
                 @Override
                 public void onResponse(@NonNull Call<ApiResponse<Void>> call, @NonNull Response<ApiResponse<Void>> res) {
                     activeCalls.remove(call);
-                    inFlightSaves = Math.max(0, inFlightSaves - 1);
-                    if (!isAdded() || getView() == null) return;
+                    inFlightKeys.remove(key);
+                    if (call.isCanceled() || !isAdded() || getView() == null) return;
                     if (res.isSuccessful()) {
-                        if (pendingQueue.isEmpty() && inFlightSaves == 0) {
-                            tvSaveStatus.setText("Đã lưu tự động");
+                        if (!pendingQueue.isEmpty()) {
+                            flushQueue();
+                        } else if (inFlightKeys.isEmpty()) {
+                            setSaveStatus("Đã lưu tự động");
                             maybeProceedDeferredSubmit();
                         }
                     } else if (res.code() == 409) {
                         pendingSubmitAfterFlush = false;
                         handleAutoSubmittedConflict(ApiErrors.messageOf(res, "Đã hết giờ, bài đã được nộp tự động"));
                     } else {
-                        if (!pendingQueue.containsKey(key)) {
-                            pendingQueue.put(key, item);
-                        }
-                        tvSaveStatus.setText("Chưa lưu được, đang thử lại...");
-                        scheduleRetryFlush();
-                        if (inFlightSaves == 0 && pendingSubmitAfterFlush) maybeProceedDeferredSubmit();
+                        onSaveFailed(key, item);
                     }
                 }
 
                 @Override
                 public void onFailure(@NonNull Call<ApiResponse<Void>> call, @NonNull Throwable t) {
                     activeCalls.remove(call);
-                    inFlightSaves = Math.max(0, inFlightSaves - 1);
+                    inFlightKeys.remove(key);
                     if (call.isCanceled() || !isAdded() || getView() == null) return;
-                    if (!pendingQueue.containsKey(key)) {
-                        pendingQueue.put(key, item);
-                    }
-                    tvSaveStatus.setText("Chưa lưu được, đang thử lại...");
-                    scheduleRetryFlush();
-                    if (inFlightSaves == 0 && pendingSubmitAfterFlush) maybeProceedDeferredSubmit();
+                    onSaveFailed(key, item);
                 }
             });
         }
+    }
+
+    private void onSaveFailed(String key, AnswerRequest item) {
+        if (!pendingQueue.containsKey(key)) pendingQueue.put(key, item);   // đáp án mới hơn thì giữ
+        setSaveStatus("Chưa lưu được, đang thử lại...");
+        scheduleRetryFlush();
+        if (!pendingSubmitAfterFlush) return;
+
+        submitFlushRetries++;
+        if (submitFlushRetries <= MAX_SUBMIT_FLUSH_RETRIES) return;
+        pendingSubmitAfterFlush = false;
+        submitFlushRetries = 0;
+        if (pendingSubmitAuto) {
+            sendSubmitRequest(true);   // hết giờ rồi, server cũng không nhận thêm đáp án
+            return;
+        }
+        submittedOrLeaving = false;   // nộp thủ công: hủy lần nộp, cho làm tiếp
+        long remainMs = deadlineElapsedMs - android.os.SystemClock.elapsedRealtime();
+        if (remainMs > 0) {
+            startCountdown((remainMs + 999L) / 1000L);
+        } else {
+            performSubmit(true);
+            return;
+        }
+        Toast.makeText(requireContext(),
+                "Chưa lưu được đáp án, vui lòng kiểm tra mạng rồi nộp lại", Toast.LENGTH_LONG).show();
     }
 
     private void scheduleRetryFlush() {
@@ -949,7 +992,8 @@ public class QuizPlayerFragment extends Fragment {
         if (timer != null) timer.cancel();
 
         flushPendingShortAnswer();
-        if (!pendingQueue.isEmpty() || inFlightSaves > 0) {
+        submitFlushRetries = 0;
+        if (!pendingQueue.isEmpty() || !inFlightKeys.isEmpty()) {
             pendingSubmitAfterFlush = true;
             pendingSubmitAuto = autoDueToTimer;
             flushQueue();
@@ -973,6 +1017,8 @@ public class QuizPlayerFragment extends Fragment {
                     openResultScreen(session.getAttemptId());
                 } else if (res.code() == 409) {
                     openResultScreen(session.getAttemptId());
+                } else if (autoDueToTimer && res.code() >= 500 && submitAutoRetries < MAX_AUTO_SUBMIT_RETRIES) {
+                    scheduleAutoSubmitRetry();
                 } else {
                     submittedOrLeaving = false;
                     Toast.makeText(requireContext(),
@@ -985,7 +1031,19 @@ public class QuizPlayerFragment extends Fragment {
                 activeCalls.remove(call);
                 if (call.isCanceled() || !isAdded()) return;
                 submittedOrLeaving = false;
-                if (!autoDueToTimer) Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_SHORT).show();
+                if (autoDueToTimer && submitAutoRetries < MAX_AUTO_SUBMIT_RETRIES) {
+                    scheduleAutoSubmitRetry();
+                    return;
+                }
+                submittedOrLeaving = false;
+                Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_SHORT).show();
+            }
+            private void scheduleAutoSubmitRetry() {
+                submitAutoRetries++;
+                setSaveStatus("Đang nộp bài, vui lòng giữ kết nối mạng...");
+                handler.postDelayed(() -> {
+                    if (isAdded() && getView() != null) sendSubmitRequest(true);
+                }, RETRY_SAVE_DELAY_MS);
             }
         });
     }
