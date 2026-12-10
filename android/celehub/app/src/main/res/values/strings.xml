@@ -77,4 +77,52 @@
     <string name="leave_create_title">Tạo đơn xin nghỉ</string>
     <string name="grades_student_title">Kết quả học tập</string>
     <string name="grades_teacher_title">Bảng điểm lớp học</string>
+    <!-- Topic, Curriculum & Knowledge Links (GĐ 2) -->
+    <string name="topic_pick_curriculum">Chọn khung chương trình</string>
+    <string name="topic_no_curriculum">Lớp chưa gắn khung chương trình</string>
+    <string name="topic_picker_title">Chọn Chương / Bài</string>
+    <string name="topic_uncategorized">Chưa phân loại</string>
+    <string name="topic_pending_badge">Chờ duyệt</string>
+    <string name="topic_propose_lesson">+ Đề xuất bài mới</string>
+    <string name="topic_propose_title">Đề xuất bài học mới</string>
+    <string name="topic_propose_hint">Nhập tên bài học mới</string>
+    <string name="topic_propose_chapter_label">Thuộc chương: %1$s</string>
+    <string name="topic_propose_success">Đã thêm bài đề xuất (chỉ mình bạn thấy cho đến khi duyệt)</string>
+    <string name="mat_show_all_lessons">Hiện tất cả bài trong khung</string>
+    <string name="mat_classify">Phân loại</string>
+    <string name="mat_page_hint_label">Ghi chú trang / mục (tuỳ chọn)</string>
+    <string name="mat_page_hint_placeholder">VD: Trang 12-15, Mục 2.1</string>
+    <string name="mat_chapter_materials">Tài liệu chung của chương</string>
+    <string name="mat_empty_in_curriculum">Chưa có tài liệu nào được gắn vào khung.</string>
+    <string name="knowledge_title">Kiến thức liên quan</string>
+    <string name="knowledge_note_label">Ghi chú kiến thức</string>
+    <string name="knowledge_materials_label">Tài liệu cùng lớp</string>
+    <string name="knowledge_chapter_fallback">Từ tài liệu chương</string>
+    <string name="knowledge_open_material">Mở tài liệu</string>
+    <string name="knowledge_empty_default">Chưa có ghi chú kiến thức hay tài liệu phù hợp trong lớp này.</string>
+    <string name="quiz_difficulty_label">Mức độ nhận thức</string>
+    <string name="quiz_diff_none">Chưa gán</string>
+    <string name="quiz_diff_nb">NB</string>
+    <string name="quiz_diff_th">TH</string>
+    <string name="quiz_diff_vd">VD</string>
+    <string name="quiz_diff_vdc">VDC</string>
+    <string name="quiz_knowledge_note_label">Ghi chú kiến thức (KaTeX, tuỳ chọn)</string>
+    <string name="quiz_knowledge_note_hint">VD: Công thức nguyên hàm cơ bản $\\int x^n dx = ...$</string>
+    <string name="quiz_show_difficulty_students">Hiện mức độ câu hỏi cho học viên</string>
+    <string name="quiz_show_difficulty_locked">Đã có học viên làm bài — không thể thay đổi cài đặt hiển thị độ khó trên đề kiểm tra.</string>
+    <string name="quiz_blueprint_title">Ma trận mục tiêu vs thực tế</string>
+    <string name="quiz_blueprint_clear">Xóa ma trận</string>
+    <string name="quiz_blueprint_summary">Thực tế / Mục tiêu: NB %1$d/%2$d · TH %3$d/%4$d · VD %5$d/%6$d · VDC %7$d/%8$d</string>
+
+    <!-- Giai đoạn 3: Nhắc hạn, Khẩn cấp, C0 & Thống kê độ khó -->
+    <string name="home_urgent_section">Cần làm gấp</string>
+    <string name="home_urgent_count">%1$d việc gấp</string>
+    <string name="home_task_empty">Không có bài tập sắp đến hạn</string>
+    <string name="home_other_tasks_empty">Các bài sắp hạn đã hiển thị ở mục Cần làm gấp</string>
+    <string name="notif_priority_urgent">Gấp</string>
+    <string name="notif_priority_warning">Nhắc hạn</string>
+    <string name="quiz_import_c0_title">Chủ đề / Bài mặc định cho cả file (tuỳ chọn)</string>
+    <string name="quiz_import_c0_hint">Chọn Bài mặc định cho câu chưa gắn chủ đề…</string>
+    <string name="quiz_import_c0_inherit">Tự kế thừa chủ đề từ câu liền trước</string>
+    <string name="quiz_diff_stats_title">Thống kê theo độ khó</string>
 </resources>

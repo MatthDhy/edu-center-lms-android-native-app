@@ -4,6 +4,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -18,6 +19,7 @@ import com.example.celehub.API.ApiErrors;
 import com.example.celehub.Data.QuizFlowViewModel;
 import com.example.celehub.Model.ApiResponse;
 import com.example.celehub.Model.AssignmentItem;
+import com.example.celehub.Model.QuizAttemptSummaryDto;
 import com.example.celehub.Model.QuizDto;
 import com.example.celehub.Model.QuizResultDto;
 import com.example.celehub.Model.QuizSessionDto;
@@ -48,14 +50,16 @@ public class QuizLobbyFragment extends Fragment {
     private AssignmentItem taskMeta;
 
     private ProgressBar progressLoading;
-    private View llError, llContent, cardScore;
-    private TextView tvError, tvStatusChip, tvQuizTitle, tvCourseName;
-    private TextView tvQuestionCount, tvDuration, tvExitCount;
+    private View llError, llContent, cardScore, llExitBox, cardAttemptHistory;
+    private LinearLayout llAttemptHistory;
+    private TextView tvError, tvStatusChip, tvModeChip, tvQuizTitle, tvCourseName;
+    private TextView tvQuestionCount, tvDuration, tvExitCount, tvRules;
     private TextView tvScoreValue, tvSubmittedMeta, tvTimeWindow, tvDescription;
     private MaterialButton btnPrimaryAction;
 
     private Call<ApiResponse<QuizDto>> infoCall;
     private Call<ApiResponse<List<AssignmentItem>>> metaCall;
+    private Call<ApiResponse<List<QuizAttemptSummaryDto>>> attemptsCall;
     private Call<ApiResponse<QuizSessionDto>> startCall;
 
     public static QuizLobbyFragment newInstance(long quizId) {
@@ -81,12 +85,17 @@ public class QuizLobbyFragment extends Fragment {
         tvError = root.findViewById(R.id.tvError);
         llContent = root.findViewById(R.id.llContent);
         cardScore = root.findViewById(R.id.cardScore);
+        llExitBox = root.findViewById(R.id.llExitBox);
+        cardAttemptHistory = root.findViewById(R.id.cardAttemptHistory);
+        llAttemptHistory = root.findViewById(R.id.llAttemptHistory);
         tvStatusChip = root.findViewById(R.id.tvStatusChip);
+        tvModeChip = root.findViewById(R.id.tvModeChip);
         tvQuizTitle = root.findViewById(R.id.tvQuizTitle);
         tvCourseName = root.findViewById(R.id.tvCourseName);
         tvQuestionCount = root.findViewById(R.id.tvQuestionCount);
         tvDuration = root.findViewById(R.id.tvDuration);
         tvExitCount = root.findViewById(R.id.tvExitCount);
+        tvRules = root.findViewById(R.id.tvRules);
         tvScoreValue = root.findViewById(R.id.tvScoreValue);
         tvSubmittedMeta = root.findViewById(R.id.tvSubmittedMeta);
         tvTimeWindow = root.findViewById(R.id.tvTimeWindow);
@@ -108,6 +117,7 @@ public class QuizLobbyFragment extends Fragment {
         super.onResume();
         if (isAdded() && getView() != null && quizInfo != null) {
             loadMetaOnly();
+            loadAttemptHistory();
         }
     }
 
@@ -115,18 +125,24 @@ public class QuizLobbyFragment extends Fragment {
     public void onDestroyView() {
         if (infoCall != null) infoCall.cancel();
         if (metaCall != null) metaCall.cancel();
+        if (attemptsCall != null) attemptsCall.cancel();
         if (startCall != null) startCall.cancel();
         progressLoading = null;
         llError = null;
         llContent = null;
         cardScore = null;
+        llExitBox = null;
+        cardAttemptHistory = null;
+        llAttemptHistory = null;
         tvError = null;
         tvStatusChip = null;
+        tvModeChip = null;
         tvQuizTitle = null;
         tvCourseName = null;
         tvQuestionCount = null;
         tvDuration = null;
         tvExitCount = null;
+        tvRules = null;
         tvScoreValue = null;
         tvSubmittedMeta = null;
         tvTimeWindow = null;
@@ -158,6 +174,7 @@ public class QuizLobbyFragment extends Fragment {
                     quizInfo = res.body().getData();
                     flowVm.setActiveQuizEndTime(quizInfo.getEndTime());
                     loadMetaOnly();
+                    loadAttemptHistory();
                 } else {
                     progressLoading.setVisibility(View.GONE);
                     llError.setVisibility(View.VISIBLE);
@@ -205,16 +222,109 @@ public class QuizLobbyFragment extends Fragment {
         });
     }
 
+    private void loadAttemptHistory() {
+        if (attemptsCall != null) attemptsCall.cancel();
+        attemptsCall = ApiClient.get(requireContext()).getMyQuizAttempts(quizId);
+        attemptsCall.enqueue(new Callback<ApiResponse<List<QuizAttemptSummaryDto>>>() {
+            @Override
+            public void onResponse(@NonNull Call<ApiResponse<List<QuizAttemptSummaryDto>>> call,
+                                   @NonNull Response<ApiResponse<List<QuizAttemptSummaryDto>>> res) {
+                if (!isAdded() || getView() == null || cardAttemptHistory == null || llAttemptHistory == null) return;
+                if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
+                    bindAttemptHistory(res.body().getData());
+                }
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<ApiResponse<List<QuizAttemptSummaryDto>>> call, @NonNull Throwable t) { }
+        });
+    }
+
+    private void bindAttemptHistory(List<QuizAttemptSummaryDto> list) {
+        if (cardAttemptHistory == null || llAttemptHistory == null) return;
+        llAttemptHistory.removeAllViews();
+        if (list == null || list.isEmpty()) {
+            cardAttemptHistory.setVisibility(View.GONE);
+            return;
+        }
+        cardAttemptHistory.setVisibility(View.VISIBLE);
+        float density = getResources().getDisplayMetrics().density;
+        int pad = Math.round(10 * density);
+        for (QuizAttemptSummaryDto item : list) {
+            LinearLayout row = new LinearLayout(requireContext());
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setBackgroundResource(R.drawable.bg_round_12);
+            row.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFF9F8FE));
+            row.setPadding(pad, pad, pad, pad);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = Math.round(6 * density);
+            row.setLayoutParams(lp);
+
+            LinearLayout left = new LinearLayout(requireContext());
+            left.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            left.setLayoutParams(leftLp);
+
+            TextView tvTitle = new TextView(requireContext());
+            String sStr = item.getScore() != null ? HomeFormat.score(item.getScore()) + " đ" : "--";
+            tvTitle.setText("Lượt #" + item.getAttemptNo() + " • " + sStr);
+            tvTitle.setTextSize(13f);
+            tvTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+            tvTitle.setTextColor(requireContext().getColor(R.color.color_on_surface));
+            left.addView(tvTitle);
+
+            TextView tvSub = new TextView(requireContext());
+            tvSub.setText(item.getCorrectCount() + "/" + item.getTotalQuestions() + " câu đúng • "
+                    + HomeFormat.shortDateTime(item.getSubmittedAt()));
+            tvSub.setTextSize(11.5f);
+            tvSub.setTextColor(requireContext().getColor(R.color.color_text_muted));
+            left.addView(tvSub);
+
+            TextView tvAction = new TextView(requireContext());
+            tvAction.setText(item.isReviewAvailable() ? "Xem lại ›" : "Đang khóa");
+            tvAction.setTextSize(12f);
+            tvAction.setTypeface(null, android.graphics.Typeface.BOLD);
+            tvAction.setTextColor(requireContext().getColor(
+                    item.isReviewAvailable() ? R.color.color_primary : R.color.color_text_muted));
+
+            row.addView(left);
+            row.addView(tvAction);
+            row.setOnClickListener(v -> {
+                if (item.getAttemptId() == null) return;
+                if (item.isReviewAvailable()) {
+                    openChild(QuizReviewFragment.newInstance(item.getAttemptId()));
+                } else {
+                    String msg = item.getReviewLockReason() != null && !item.getReviewLockReason().isEmpty()
+                            ? item.getReviewLockReason()
+                            : "Chưa mở xem lại đáp án";
+                    Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show();
+                }
+            });
+            llAttemptHistory.addView(row);
+        }
+    }
+
     private void bindUi() {
         if (quizInfo == null) return;
         llContent.setVisibility(View.VISIBLE);
+        boolean practice = quizInfo.isPractice();
+        StatusChip.apply(tvModeChip, practice ? "Ôn tập" : "Kiểm tra",
+                practice ? StatusChip.Variant.PRIMARY : StatusChip.Variant.WARNING);
         tvQuizTitle.setText(quizInfo.getTitle());
         tvCourseName.setText(quizInfo.getCourseName() != null ? quizInfo.getCourseName() : "");
         tvQuestionCount.setText(String.valueOf(quizInfo.getQuestionCount()));
-        tvDuration.setText((quizInfo.getDurationMinutes() != null ? quizInfo.getDurationMinutes() : 0) + " phút");
+        tvDuration.setText(quizInfo.getDurationMinutes() != null
+                ? quizInfo.getDurationMinutes() + " phút"
+                : "Không giới hạn");
 
+        llExitBox.setVisibility(practice ? View.GONE : View.VISIBLE);
         int exits = taskMeta != null && taskMeta.getExitCount() != null ? taskMeta.getExitCount() : 0;
         tvExitCount.setText(exits + "/" + MAX_EXITS);
+        tvRules.setText(practice
+                ? "• Chế độ Ôn tập: Không tính điểm vào bảng điểm chính thức.\n• Bấm \"Kiểm tra đáp án\" từng câu để xem đáp án và lời giải ngay.\n• Bạn có thể làm lại không giới hạn số lượt."
+                : "• Đáp án được tự động lưu ngay khi chọn.\n• Mỗi lần thoát màn hình làm bài hoặc rời ứng dụng sẽ tính 1 lần thoát. Tối đa 2 lần; lần thứ 3 hệ thống tự động nộp bài.");
 
         String openStr = quizInfo.getStartTime() != null ? HomeFormat.dateTime(quizInfo.getStartTime()) : "Mở ngay";
         String closeStr = quizInfo.getEndTime() != null ? HomeFormat.dateTime(quizInfo.getEndTime()) : "Không giới hạn";
@@ -239,7 +349,44 @@ public class QuizLobbyFragment extends Fragment {
         btnPrimaryAction.setEnabled(true);
         btnPrimaryAction.setAlpha(1.0f);
 
-        // 1. Đã nộp
+        // Chế độ Ôn tập: luôn cho phép làm lại / tiếp tục nếu đang trong thời gian mở đề
+        if (practice) {
+            int attemptCount = taskMeta != null && taskMeta.getAttemptCount() != null ? taskMeta.getAttemptCount() : 0;
+            Double best = taskMeta != null && taskMeta.getBestScore() != null
+                    ? taskMeta.getBestScore()
+                    : (taskMeta != null ? taskMeta.getQuizScore() : null);
+            if (attemptCount > 0 || "SUBMITTED".equals(qs)) {
+                cardScore.setVisibility(View.VISIBLE);
+                tvScoreValue.setText(best != null ? HomeFormat.score(best) : "--");
+                tvSubmittedMeta.setText("Điểm cao nhất sau " + Math.max(1, attemptCount) + " lượt ôn tập");
+            }
+            if ("IN_PROGRESS".equals(qs) && !afterEnd) {
+                StatusChip.apply(tvStatusChip, "Đang ôn tập dở", StatusChip.Variant.WARNING);
+                btnPrimaryAction.setText("Tiếp tục ôn tập");
+                btnPrimaryAction.setOnClickListener(v -> requestStartOrResume(false));
+                return;
+            }
+            if (afterEnd) {
+                StatusChip.apply(tvStatusChip, attemptCount > 0 ? "Đã hoàn thành" : "Đã đóng", StatusChip.Variant.NEUTRAL);
+                btnPrimaryAction.setText("Đã hết hạn mở đề");
+                btnPrimaryAction.setEnabled(false);
+                btnPrimaryAction.setAlpha(0.5f);
+                return;
+            }
+            if (beforeStart) {
+                StatusChip.apply(tvStatusChip, "Chưa mở đề", StatusChip.Variant.WARNING);
+                btnPrimaryAction.setText("Mở lúc " + openStr);
+                btnPrimaryAction.setEnabled(false);
+                btnPrimaryAction.setAlpha(0.5f);
+                return;
+            }
+            StatusChip.apply(tvStatusChip, attemptCount > 0 ? "Sẵn sàng lượt mới" : "Sẵn sàng ôn tập", StatusChip.Variant.PRIMARY);
+            btnPrimaryAction.setText(attemptCount > 0 ? "Làm lại lượt mới" : "Bắt đầu ôn tập");
+            btnPrimaryAction.setOnClickListener(v -> confirmStart());
+            return;
+        }
+
+        // 1. Đã nộp (Kiểm tra)
         if ("SUBMITTED".equals(qs)) {
             StatusChip.apply(tvStatusChip, "Đã nộp bài", StatusChip.Variant.SUCCESS);
             cardScore.setVisibility(View.VISIBLE);
@@ -303,6 +450,19 @@ public class QuizLobbyFragment extends Fragment {
 
     private void confirmStart() {
         if (!isAdded() || quizInfo == null) return;
+        String durStr = quizInfo.getDurationMinutes() != null
+                ? quizInfo.getDurationMinutes() + " phút"
+                : "không giới hạn thời gian";
+        if (quizInfo.isPractice()) {
+            new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("Bắt đầu ôn tập?")
+                    .setMessage("Thời gian: " + durStr + " (" + quizInfo.getQuestionCount() + " câu).\n"
+                            + "Bạn có thể kiểm tra đáp án từng câu ngay khi làm và làm lại nhiều lần.")
+                    .setNegativeButton(R.string.common_cancel, null)
+                    .setPositiveButton("Bắt đầu", (d, w) -> requestStartOrResume(true))
+                    .show();
+            return;
+        }
         int dur = quizInfo.getDurationMinutes() != null ? quizInfo.getDurationMinutes() : 0;
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle("Bắt đầu làm bài?")

@@ -16,6 +16,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
@@ -24,6 +25,7 @@ import com.example.celehub.API.ApiClient;
 import com.example.celehub.API.ApiErrors;
 import com.example.celehub.Data.QuizFlowViewModel;
 import com.example.celehub.Model.ApiResponse;
+import com.example.celehub.Model.CourseItem;
 import com.example.celehub.Model.QuizOptionInput;
 import com.example.celehub.Model.QuizQuestionInput;
 import com.example.celehub.Model.UploadedImageDto;
@@ -51,6 +53,8 @@ public class QuizQuestionEditorFragment extends Fragment {
     private static final String ARG_INDEX = "question_index";
     private static final String ARG_TYPE = "question_type";
 
+    private static final String TOPIC_PICKER_KEY = "quiz_question_editor_topic";
+
     private long quizId;
     private int editIndex;
     private String type;
@@ -59,10 +63,15 @@ public class QuizQuestionEditorFragment extends Fragment {
     private String imageUrl;
     private Integer imageWidth;
     private Integer imageHeight;
+    @Nullable private String selectedDifficulty;
+    @Nullable private Long selectedTopicId;
+    @Nullable private String selectedTopicName;
     private int mcqCorrectIdx = 0;
     private final boolean[] tfCorrect = new boolean[]{true, false, true, false};
 
-    private EditText etContent, etShortCorrect, etPoints, etExplanation;
+    private EditText etContent, etShortCorrect, etPoints, etExplanation, etKnowledgeNote;
+    private TextView tvQuestionTopicValue;
+    private TextView chipDiffNone, chipDiffNb, chipDiffTh, chipDiffVd, chipDiffVdc;
     private final EditText[] optInputs = new EditText[4];
     private final RadioButton[] mcqRadios = new RadioButton[4];
     private final MaterialButton[] tfTrueBtns = new MaterialButton[4];
@@ -70,6 +79,7 @@ public class QuizQuestionEditorFragment extends Fragment {
     private View boxQuestionImage;
     private ImageView ivQuestionImage;
     private Call<ApiResponse<UploadedImageDto>> uploadCall;
+    private Call<ApiResponse<CourseItem>> courseCall;
 
     private final ActivityResultLauncher<String> pickImageLauncher =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
@@ -106,8 +116,29 @@ public class QuizQuestionEditorFragment extends Fragment {
         etShortCorrect = root.findViewById(R.id.etShortCorrect);
         etPoints = root.findViewById(R.id.etPoints);
         etExplanation = root.findViewById(R.id.etExplanation);
+        etKnowledgeNote = root.findViewById(R.id.etKnowledgeNote);
+        tvQuestionTopicValue = root.findViewById(R.id.tvQuestionTopicValue);
+        chipDiffNone = root.findViewById(R.id.chipDiffNone);
+        chipDiffNb = root.findViewById(R.id.chipDiffNb);
+        chipDiffTh = root.findViewById(R.id.chipDiffTh);
+        chipDiffVd = root.findViewById(R.id.chipDiffVd);
+        chipDiffVdc = root.findViewById(R.id.chipDiffVdc);
         boxQuestionImage = root.findViewById(R.id.boxQuestionImage);
         ivQuestionImage = root.findViewById(R.id.ivQuestionImage);
+
+        chipDiffNone.setOnClickListener(v -> { selectedDifficulty = null; refreshDifficultyChips(); });
+        chipDiffNb.setOnClickListener(v -> { selectedDifficulty = "NB"; refreshDifficultyChips(); });
+        chipDiffTh.setOnClickListener(v -> { selectedDifficulty = "TH"; refreshDifficultyChips(); });
+        chipDiffVd.setOnClickListener(v -> { selectedDifficulty = "VD"; refreshDifficultyChips(); });
+        chipDiffVdc.setOnClickListener(v -> { selectedDifficulty = "VDC"; refreshDifficultyChips(); });
+
+        getParentFragmentManager().setFragmentResultListener(TOPIC_PICKER_KEY, getViewLifecycleOwner(), (k, bundle) -> {
+            long tid = bundle.getLong(TopicPickerBottomSheet.RESULT_TOPIC_ID, -1L);
+            selectedTopicId = tid > 0L ? tid : null;
+            selectedTopicName = bundle.getString(TopicPickerBottomSheet.RESULT_TOPIC_LABEL);
+            refreshTopicLabel();
+        });
+        root.findViewById(R.id.boxQuestionTopic).setOnClickListener(v -> openTopicPicker());
 
         if ("TRUE_FALSE".equals(type)) {
             StatusChip.apply(tvTypeBadge, "Đúng / Sai (4 ý)", StatusChip.Variant.WARNING);
@@ -132,6 +163,9 @@ public class QuizQuestionEditorFragment extends Fragment {
         else if ("TRUE_FALSE".equals(type)) buildTfRows(llTf);
 
         prefillIfEditing();
+        refreshDifficultyChips();
+        refreshTopicLabel();
+        ensureCourseCurriculumLoaded();
 
         root.findViewById(R.id.btnInsertFormula).setOnClickListener(v -> {
             int pos = Math.max(0, etContent.getSelectionStart());
@@ -162,10 +196,19 @@ public class QuizQuestionEditorFragment extends Fragment {
     public void onDestroyView() {
         if (uploadCall != null) uploadCall.cancel();
         uploadCall = null;
+        if (courseCall != null) courseCall.cancel();
+        courseCall = null;
         etContent = null;
         etShortCorrect = null;
         etPoints = null;
         etExplanation = null;
+        etKnowledgeNote = null;
+        tvQuestionTopicValue = null;
+        chipDiffNone = null;
+        chipDiffNb = null;
+        chipDiffTh = null;
+        chipDiffVd = null;
+        chipDiffVdc = null;
         boxQuestionImage = null;
         ivQuestionImage = null;
         for (int i = 0; i < 4; i++) {
@@ -289,6 +332,10 @@ public class QuizQuestionEditorFragment extends Fragment {
         etContent.setText(q.getContent() != null ? q.getContent() : "");
         if (q.getPoints() != null) etPoints.setText(String.valueOf(q.getPoints()));
         etExplanation.setText(q.getExplanation() != null ? q.getExplanation() : "");
+        etKnowledgeNote.setText(q.getKnowledgeNote() != null ? q.getKnowledgeNote() : "");
+        selectedDifficulty = q.getDifficulty();
+        selectedTopicId = q.getTopicId();
+        selectedTopicName = q.getTopicName();
         imageUrl = q.getImageUrl();
         imageWidth = q.getImageWidth();
         imageHeight = q.getImageHeight();
@@ -368,6 +415,11 @@ public class QuizQuestionEditorFragment extends Fragment {
         input.setContent(content);
         String exp = etExplanation.getText().toString().trim();
         input.setExplanation(exp.isEmpty() ? null : exp);
+        String kNote = etKnowledgeNote.getText().toString().trim();
+        input.setKnowledgeNote(kNote.isEmpty() ? null : kNote);
+        input.setDifficulty(selectedDifficulty);
+        input.setTopicId(selectedTopicId);
+        input.setTopicName(selectedTopicName);
         input.setImageUrl(imageUrl);
         input.setImageWidth(imageWidth);
         input.setImageHeight(imageHeight);
@@ -418,6 +470,71 @@ public class QuizQuestionEditorFragment extends Fragment {
         }
         if (isAdded() && !getParentFragmentManager().isStateSaved()) {
             getParentFragmentManager().popBackStack();
+        }
+    }
+
+    private void ensureCourseCurriculumLoaded() {
+        if (flowVm.getActiveCourseCurriculumRootId() != null) return;
+        Long cid = flowVm.getActiveCourseId();
+        if (cid == null || cid <= 0L) return;
+        courseCall = ApiClient.get(requireContext()).getCourse(cid);
+        courseCall.enqueue(new Callback<ApiResponse<CourseItem>>() {
+            @Override
+            public void onResponse(@NonNull Call<ApiResponse<CourseItem>> call,
+                                   @NonNull Response<ApiResponse<CourseItem>> res) {
+                if (call.isCanceled() || !isAdded() || getView() == null) return;
+                if (res.isSuccessful() && res.body() != null && res.body().getData() != null
+                        && res.body().getData().getCurriculumRootId() != null) {
+                    flowVm.setActiveCourseCurriculumRootId(res.body().getData().getCurriculumRootId());
+                }
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<ApiResponse<CourseItem>> call, @NonNull Throwable t) { }
+        });
+    }
+
+    private void openTopicPicker() {
+        if (!isAdded() || getParentFragmentManager().isStateSaved()) return;
+        Long rootId = flowVm.getActiveCourseCurriculumRootId();
+        if (rootId == null || rootId <= 0L) {
+            toast(getString(R.string.topic_no_curriculum));
+            return;
+        }
+        TopicPickerBottomSheet.newInstance(rootId, selectedTopicId, true, true, TOPIC_PICKER_KEY)
+                .show(getParentFragmentManager(), "quiz_question_topic");
+    }
+
+    private void refreshTopicLabel() {
+        if (tvQuestionTopicValue == null) return;
+        if (selectedTopicId != null && selectedTopicName != null && !selectedTopicName.trim().isEmpty()) {
+            tvQuestionTopicValue.setText(selectedTopicName.trim());
+        } else if (selectedTopicId != null) {
+            tvQuestionTopicValue.setText("Bài #" + selectedTopicId);
+        } else {
+            tvQuestionTopicValue.setText(R.string.topic_uncategorized);
+        }
+    }
+
+    private void refreshDifficultyChips() {
+        styleDiffChip(chipDiffNone, selectedDifficulty == null, R.color.color_text_secondary, R.color.color_primary_container);
+        styleDiffChip(chipDiffNb, "NB".equals(selectedDifficulty), R.color.color_info, R.color.color_primary_container);
+        styleDiffChip(chipDiffTh, "TH".equals(selectedDifficulty), R.color.color_success, R.color.color_success_container);
+        styleDiffChip(chipDiffVd, "VD".equals(selectedDifficulty), R.color.color_warning, R.color.color_warning_container);
+        styleDiffChip(chipDiffVdc, "VDC".equals(selectedDifficulty), R.color.color_danger, R.color.color_danger_container);
+    }
+
+    private void styleDiffChip(TextView tv, boolean active, int activeFgRes, int activeBgRes) {
+        if (tv == null || !isAdded()) return;
+        tv.setBackgroundResource(R.drawable.bg_round_12);
+        if (active) {
+            tv.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(requireContext(), activeFgRes)));
+            tv.setTextColor(ContextCompat.getColor(requireContext(), R.color.white));
+        } else {
+            tv.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(requireContext(), activeBgRes)));
+            tv.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_on_surface));
         }
     }
 

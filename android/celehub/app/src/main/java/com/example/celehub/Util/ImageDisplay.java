@@ -35,7 +35,8 @@ public final class ImageDisplay {
     public static final String KATEX_WEBVIEW_CSS =
             "body { margin: 0; padding: 0; overflow-x: hidden; word-wrap: break-word; }\n"
             + "img { max-width: 100%; height: auto; display: block; margin: 8px auto; object-fit: contain; }\n"
-            + ".katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }";
+            + ".katex { font-size: 1.06em; }\n"
+            + ".katex-display { overflow-x: auto; overflow-y: hidden; padding: 6px 0; max-width: 100%; }";
 
     private ImageDisplay() { }
 

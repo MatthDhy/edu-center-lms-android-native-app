@@ -16,6 +16,7 @@ import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.ArrayList;
@@ -35,6 +36,7 @@ import com.example.celehub.Model.GradeRow;
 import com.example.celehub.Model.StudentBrief;
 import com.example.celehub.Model.SubmissionItem;
 import com.example.celehub.Model.SubmissionsOverview;
+import com.example.celehub.Model.UpdateAssignmentBody;
 import com.example.celehub.R;
 import com.example.celehub.Util.ChildHeader;
 import com.example.celehub.Util.FileUtils;
@@ -78,6 +80,7 @@ public class TeacherAssignmentDetailFragment extends Fragment {
         view.findViewById(R.id.tabSubmitted).setOnClickListener(v -> selectTab(true));
         view.findViewById(R.id.tabNotSubmitted).setOnClickListener(v -> selectTab(false));
         view.findViewById(R.id.btnRemindAll).setOnClickListener(v -> confirmRemind());
+        view.findViewById(R.id.btnToggleLock).setOnClickListener(v -> confirmToggleLock());
         view.findViewById(R.id.btnEdit).setOnClickListener(v -> openChild(EditAssignmentFragment.newInstance(assignmentId)));
         view.findViewById(R.id.btnDelete).setOnClickListener(v -> confirmDelete());
 
@@ -154,6 +157,22 @@ public class TeacherAssignmentDetailFragment extends Fragment {
         } else {
             text(v, R.id.tvStats).setText(submitted.size() + "/" + total + " đã nộp • Không chấm điểm");
         }
+
+        TextView tvBadges = text(v, R.id.tvMetaBadges);
+        List<String> notes = new ArrayList<>();
+        if (a.isLocked()) notes.add("Đã khóa nộp bài");
+        if (!a.isAllowLate()) notes.add("Không cho nộp trễ sau hạn");
+        if (notes.isEmpty()) {
+            tvBadges.setVisibility(View.GONE);
+        } else {
+            tvBadges.setText(String.join(" • ", notes));
+            tvBadges.setVisibility(View.VISIBLE);
+        }
+
+        MaterialButton btnLock = v.findViewById(R.id.btnToggleLock);
+        btnLock.setVisibility(View.VISIBLE);
+        btnLock.setText(a.isLocked() ? "Mở lại nộp bài" : "Khóa nộp bài");
+        btnLock.setEnabled(!busy);
 
         // Mô tả và tệp đề bài
         boolean hasDesc = a.getDescription() != null && !a.getDescription().trim().isEmpty();
@@ -276,6 +295,57 @@ public class TeacherAssignmentDetailFragment extends Fragment {
                 .replace(R.id.fragmentContainer, fragment)
                 .addToBackStack(null)
                 .commit();
+    }
+
+    // ===================== Khóa / Mở lại nộp bài =====================
+
+    private void confirmToggleLock() {
+        if (busy || assignment == null) return;
+        boolean nextLocked = !assignment.isLocked();
+        String title = nextLocked ? "Khóa nộp bài?" : "Mở lại nộp bài?";
+        String msg = nextLocked
+                ? "Học viên sẽ không thể nộp mới, sửa hoặc xóa bài nộp. Hệ thống sẽ gửi thông báo cho lớp."
+                : "Học viên có thể tiếp tục nộp hoặc chỉnh sửa bài theo hạn nộp.";
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(title)
+                .setMessage(msg)
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton(nextLocked ? "Khóa" : "Mở lại", (d, w) -> toggleLock(nextLocked))
+                .show();
+    }
+
+    private void toggleLock(boolean nextLocked) {
+        busy = true;
+        UpdateAssignmentBody body = new UpdateAssignmentBody(null, null, null, null, null, nextLocked);
+        Call<ApiResponse<AssignmentItem>> call = ApiClient.get(requireContext()).updateAssignment(assignmentId, body);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<AssignmentItem>>() {
+            @Override
+            public void onResponse(Call<ApiResponse<AssignmentItem>> call,
+                                   Response<ApiResponse<AssignmentItem>> res) {
+                activeCalls.remove(call);
+                busy = false;
+                if (call.isCanceled() || !isAdded()) return;
+                if (res.isSuccessful()) {
+                    Toast.makeText(requireContext(),
+                            nextLocked ? "Đã khóa nộp bài" : "Đã mở lại nộp bài",
+                            Toast.LENGTH_SHORT).show();
+                    load();
+                } else {
+                    Toast.makeText(requireContext(),
+                            ApiErrors.messageOf(res, "Cập nhật thất bại"),
+                            Toast.LENGTH_LONG).show();
+                }
+            }
+
+            @Override
+            public void onFailure(Call<ApiResponse<AssignmentItem>> call, Throwable t) {
+                activeCalls.remove(call);
+                busy = false;
+                if (call.isCanceled() || !isAdded()) return;
+                Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     // ===================== Nhắc nộp bài =====================

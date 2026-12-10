@@ -222,6 +222,7 @@ export function TeacherLeavePage() {
           rowKey={(r) => r.id}
           loading={query.isLoading}
           stickyFirstCol
+          stickyLastCol
           emptyTitle="Không có đơn xin nghỉ nào"
           emptyDescription="Chưa có đơn xin nghỉ nào ở trạng thái đang lọc."
           emptyAction={

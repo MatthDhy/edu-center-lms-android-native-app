@@ -15,4 +15,6 @@ public record CourseDto(
         long studentCount,
         long lessonCount,
         long heldCount,
-        LocalDateTime createdAt) {}
+        LocalDateTime createdAt,
+        Long curriculumRootId,
+        String curriculumLabel) {}

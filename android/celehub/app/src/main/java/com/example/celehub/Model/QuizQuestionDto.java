@@ -15,6 +15,11 @@ public class QuizQuestionDto {
     private Integer imageHeight;
     private String pendingImage;
     private String correctAnswer;
+    private String difficulty; // NB | TH | VD | VDC
+    private Long topicId;
+    private String topicName;
+    private String topicPath;
+    private String knowledgeNote;
     private List<QuizOptionDto> options;
 
     // Cho ReviewQuestionDto
@@ -35,6 +40,11 @@ public class QuizQuestionDto {
     public Integer getImageHeight() { return imageHeight; }
     public String getPendingImage() { return pendingImage; }
     public String getCorrectAnswer() { return correctAnswer; }
+    public String getDifficulty() { return difficulty; }
+    public Long getTopicId() { return topicId; }
+    public String getTopicName() { return topicName; }
+    public String getTopicPath() { return topicPath; }
+    public String getKnowledgeNote() { return knowledgeNote; }
     public List<QuizOptionDto> getOptions() { return options; }
 
     public Long getSelectedOptionId() { return selectedOptionId; }

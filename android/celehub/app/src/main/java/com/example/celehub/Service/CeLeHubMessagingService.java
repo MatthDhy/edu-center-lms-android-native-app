@@ -43,6 +43,7 @@ public class CeLeHubMessagingService extends FirebaseMessagingService {
     private static final String TAG = "CeLeHubPush";
     /** Trùng với kênh backend gửi (PushService) và meta-data trong manifest. */
     public static final String CHANNEL_ID = "celehub_default";
+    public static final String CHANNEL_REMINDERS = "celehub_reminders";
     public static final String EXTRA_FROM_PUSH = "from_push";
 
     @Override
@@ -81,7 +82,9 @@ public class CeLeHubMessagingService extends FirebaseMessagingService {
                 (int) (System.currentTimeMillis() & 0x0FFFFFFF), open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
+        String targetChannel = CHANNEL_REMINDERS.equals(data.get("channelId"))
+                ? CHANNEL_REMINDERS : CHANNEL_ID;
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, targetChannel)
                 .setSmallIcon(R.drawable.ic_nav_notifications)
                 .setContentTitle(title)
                 .setContentText(body)
@@ -104,9 +107,14 @@ public class CeLeHubMessagingService extends FirebaseMessagingService {
     /** Android 8+ bắt buộc có kênh thông báo. */
     public static void ensureChannel(Context context) {
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel channel = new NotificationChannel(
+            NotificationManager nm = context.getSystemService(NotificationManager.class);
+            if (nm == null) return;
+            NotificationChannel defaultCh = new NotificationChannel(
                     CHANNEL_ID, "Thông báo CeLeHub", NotificationManager.IMPORTANCE_HIGH);
-            context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
+            NotificationChannel remindersCh = new NotificationChannel(
+                    CHANNEL_REMINDERS, "Nhắc hạn nộp bài & kiểm tra", NotificationManager.IMPORTANCE_HIGH);
+            nm.createNotificationChannel(defaultCh);
+            nm.createNotificationChannel(remindersCh);
         }
     }
 

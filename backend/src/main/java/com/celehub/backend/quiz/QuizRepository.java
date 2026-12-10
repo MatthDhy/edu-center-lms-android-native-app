@@ -11,10 +11,11 @@ import org.springframework.data.repository.query.Param;
 
 public interface QuizRepository extends JpaRepository<Quiz, Long> {
 
-    /** Quiz đã xuất bản, đang mở, chưa nộp (làm dở vẫn hiện), hạn gần nhất lên đầu. (Home học viên) */
+    /** Quiz EXAM đã xuất bản, đang mở, chưa nộp (làm dở vẫn hiện), hạn gần nhất lên đầu. (Home học viên) */
     @Query("""
             SELECT q FROM Quiz q JOIN FETCH q.course c
             WHERE q.published = true AND q.template = false AND q.course IS NOT NULL
+              AND q.mode = com.celehub.backend.quiz.QuizMode.EXAM
               AND q.endTime IS NOT NULL AND q.endTime > :now
               AND (q.startTime IS NULL OR q.startTime <= :now)
               AND c.id IN (SELECT e.course.id FROM Enrollment e WHERE e.student.id = :studentId AND e.status = 'ACTIVE')

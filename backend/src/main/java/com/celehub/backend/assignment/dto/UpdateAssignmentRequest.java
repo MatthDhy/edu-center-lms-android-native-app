@@ -13,4 +13,6 @@ public record UpdateAssignmentRequest(
         @Size(max = 5000, message = "Mô tả tối đa 5000 ký tự") String description,
         LocalDateTime deadline,
         @DecimalMin(value = "0.01", message = "Điểm tối đa phải lớn hơn 0")
-        @DecimalMax(value = "999.99", message = "Điểm tối đa không hợp lệ") BigDecimal maxScore) {}
+        @DecimalMax(value = "999.99", message = "Điểm tối đa không hợp lệ") BigDecimal maxScore,
+        Boolean allowLate,
+        Boolean locked) {}

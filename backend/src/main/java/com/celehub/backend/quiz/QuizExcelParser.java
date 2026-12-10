@@ -28,9 +28,10 @@ import com.celehub.backend.quiz.QuizDtos.QuizQuestionInput;
 import com.celehub.backend.storage.UploadValidator;
 
 /**
- * Đọc / tạo file Excel mẫu 14 cột chuẩn 3 dạng THPT:
+ * Đọc / tạo file Excel mẫu 16 cột chuẩn 3 dạng THPT:
  * type, question_text, question_image, option_a, option_a_image, option_b, option_b_image,
- * option_c, option_c_image, option_d, option_d_image, correct_answer, points, explanation.
+ * option_c, option_c_image, option_d, option_d_image, correct_answer, points, explanation, difficulty, topic.
+ * Vẫn tương thích ngược 100% với file 14 cột cũ.
  */
 @Service
 public class QuizExcelParser implements QuizFileParser {
@@ -41,6 +42,15 @@ public class QuizExcelParser implements QuizFileParser {
             "option_c", "option_c_image",
             "option_d", "option_d_image",
             "correct_answer", "points", "explanation"
+    };
+    static final String[] HEADER_16 = {
+            "type", "question_text", "question_image",
+            "option_a", "option_a_image",
+            "option_b", "option_b_image",
+            "option_c", "option_c_image",
+            "option_d", "option_d_image",
+            "correct_answer", "points", "explanation",
+            "difficulty", "topic"
     };
     private static final String[] CORE_COLUMNS = {
             "question_text", "option_a", "option_b", "option_c", "option_d", "correct_answer", "explanation"
@@ -59,29 +69,32 @@ public class QuizExcelParser implements QuizFileParser {
         try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sh = wb.createSheet("quiz");
             Row h = sh.createRow(0);
-            for (int i = 0; i < HEADER_14.length; i++) {
-                h.createCell(i).setCellValue(HEADER_14[i]);
+            for (int i = 0; i < HEADER_16.length; i++) {
+                h.createCell(i).setCellValue(HEADER_16[i]);
             }
 
             String[][] examples = {
                     {"MCQ", "Nghiệm của phương trình $x^2 - 4x + 3 = 0$ là", "",
                             "$x = 1$ hoặc $x = 3$", "", "$x = -1$ hoặc $x = -3$", "",
-                            "$x = 2$", "", "Vô nghiệm", "", "A", "0.25", "Phân tích $(x-1)(x-3)=0$"},
+                            "$x = 2$", "", "Vô nghiệm", "", "A", "0.25", "Phân tích $(x-1)(x-3)=0$",
+                            "NB", ""},
                     {"TRUE_FALSE", "Cho hàm số $f(x) = x^2 - 4$. Xét tính đúng/sai của các mệnh đề sau:", "",
                             "$f(2) = 0$", "", "$f(0) = 4$", "",
                             "Hàm số đồng biến trên $(0; +\\infty)$", "", "Đồ thị đối xứng qua trục $Oy$", "",
-                            "Đ,S,Đ,Đ", "1.0", "$f(0) = -4$ nên ý b sai"},
+                            "Đ,S,Đ,Đ", "1.0", "$f(0) = -4$ nên ý b sai",
+                            "TH", ""},
                     {"SHORT_ANSWER", "Tính tổng các nghiệm của phương trình $x^2 - 3x - 4 = 0$.", "",
-                            "", "", "", "", "", "", "", "", "3", "0.5", "Theo Vi-et: $x_1 + x_2 = 3$"}
+                            "", "", "", "", "", "", "", "", "3", "0.5", "Theo Vi-et: $x_1 + x_2 = 3$",
+                            "VD", ""}
             };
             for (int r = 0; r < examples.length; r++) {
                 Row row = sh.createRow(r + 1);
-                for (int c = 0; c < HEADER_14.length; c++) {
+                for (int c = 0; c < HEADER_16.length; c++) {
                     row.createCell(c).setCellValue(examples[r][c]);
                 }
             }
-            for (int i = 0; i < HEADER_14.length; i++) {
-                sh.setColumnWidth(i, (i == 1 || i == 13) ? 12000 : 5200);
+            for (int i = 0; i < HEADER_16.length; i++) {
+                sh.setColumnWidth(i, (i == 1 || i == 13 || i == 15) ? 12000 : 5200);
             }
 
             Sheet guide = wb.createSheet("Huong_dan");
@@ -93,6 +106,8 @@ public class QuizExcelParser implements QuizFileParser {
                     {"correct_answer (TRUE_FALSE)", "4 giá trị cách nhau bởi dấu phẩy cho ý a, b, c, d (Đ/S hoặc T/F hoặc 1/0)", "Đ,S,Đ,S"},
                     {"correct_answer (SHORT_ANSWER)", "Giá trị số (tối đa 4 ký tự trên phiếu), có thể nhiều phương án cách bởi |", "-1,5|-1.5"},
                     {"points", "Điểm câu hỏi (để trống sẽ lấy theo cấu hình chấm điểm của đề)", "0.25 | 1.0 | 0.5"},
+                    {"difficulty (tùy chọn)", "Mức độ nhận thức: NB, TH, VD hoặc VDC", "NB | TH | VD | VDC"},
+                    {"topic (tùy chọn)", "Mã hoặc tên Bài học trong khung chương trình (có thể để trống)", "TOAN_12_C1_B1"},
                     {"Ví dụ Phần I (MCQ)", "Câu hỏi $x^2-1=0$ có nghiệm là:", "type=MCQ | option_a=x=1,-1 | option_b=x=0 | correct_answer=A"},
                     {"Ví dụ Phần II (TRUE_FALSE)", "Đủ 4 ý option_a..option_d và correct_answer gồm 4 chữ Đ/S", "type=TRUE_FALSE | correct_answer=Đ,S,Đ,Đ"},
                     {"Ví dụ Phần III (SHORT_ANSWER)", "Không cần điền option_a..d, chỉ điền correct_answer", "type=SHORT_ANSWER | correct_answer=-1,5"}
@@ -163,6 +178,8 @@ public class QuizExcelParser implements QuizFileParser {
                 String ans = cell(row, col, "correct_answer", fmt);
                 String rawPoints = cell(row, col, "points", fmt);
                 String exp = cell(row, col, "explanation", fmt);
+                String rawDiff = cell(row, col, "difficulty", fmt);
+                String rawTopic = cell(row, col, "topic", fmt);
 
                 if (rawType.isEmpty() && text.isEmpty() && qImg == null && ans.isEmpty()
                         && opt[0].isEmpty() && opt[1].isEmpty() && opt[2].isEmpty() && opt[3].isEmpty()
@@ -175,7 +192,7 @@ public class QuizExcelParser implements QuizFileParser {
                     throw new AppException(HttpStatus.BAD_REQUEST, "Tối đa " + MAX_QUESTIONS + " câu mỗi đề");
                 }
 
-                RowValidation rv = validateAndBuild(rawType, text, qImg, opt, optImg, ans, rawPoints, exp);
+                RowValidation rv = validateAndBuild(rawType, text, qImg, opt, optImg, ans, rawPoints, exp, rawDiff, rawTopic);
                 if (rv.error() != null) {
                     if (errors.size() < MAX_ERRORS) errors.add("Dòng " + line + ": " + rv.error());
                     else if (errors.size() == MAX_ERRORS) errors.add("...");
@@ -200,10 +217,20 @@ public class QuizExcelParser implements QuizFileParser {
     }
 
     private RowValidation validateAndBuild(String rawType, String text, String qImg, String[] opt, String[] optImg,
-                                           String ans, String rawPoints, String exp) {
+                                           String ans, String rawPoints, String exp, String rawDiff, String rawTopic) {
         if (text.isEmpty()) {
             return RowValidation.err("thiếu nội dung câu hỏi");
         }
+
+        QuestionDifficulty difficulty = null;
+        if (rawDiff != null && !rawDiff.isEmpty()) {
+            try {
+                difficulty = QuestionDifficulty.valueOf(rawDiff.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                return RowValidation.err("difficulty phải là NB, TH, VD hoặc VDC");
+            }
+        }
+        String topic = rawTopic == null || rawTopic.isBlank() ? null : rawTopic.trim();
 
         QuestionType type;
         if (rawType.isEmpty()) {
@@ -311,7 +338,11 @@ public class QuizExcelParser implements QuizFileParser {
                 null, null, null,
                 qImg,
                 normalizedCorrectAnswer,
-                optionInputs);
+                optionInputs,
+                difficulty,
+                null,
+                topic,
+                null);
         return RowValidation.ok(qInput, pendingImgs);
     }
 

@@ -14,6 +14,7 @@ public class NotificationItem {
     private Integer imageHeight;
     private String refType;     // ASSIGNMENT | QUIZ | LESSON | TUITION | MATERIAL
     private Long refId;
+    private String priority;    // INFO | WARNING | URGENT
 
     public Long getId() { return id; }
     public String getTitle() { return title; }
@@ -27,5 +28,6 @@ public class NotificationItem {
     public Integer getImageHeight() { return imageHeight; }
     public String getRefType() { return refType; }
     public Long getRefId() { return refId; }
+    public String getPriority() { return priority; }
     public void markRead() { this.read = true; }
 }

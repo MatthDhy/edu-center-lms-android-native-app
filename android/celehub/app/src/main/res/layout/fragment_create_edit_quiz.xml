@@ -57,6 +57,46 @@
                 android:textColor="@color/color_on_surface"
                 android:textSize="14sp" />
 
+            <!-- Chế độ đề: Ôn tập | Kiểm tra -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:fontFamily="@font/inter_bold"
+                android:text="Chế độ đề *"
+                android:textColor="@color/color_on_surface"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_round_12"
+                android:backgroundTint="#F4F4F6"
+                android:orientation="horizontal"
+                android:padding="4dp">
+
+                <TextView
+                    android:id="@+id/btnModeExam"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_weight="1"
+                    android:fontFamily="@font/inter_semibold"
+                    android:gravity="center"
+                    android:text="Kiểm tra (tính điểm)"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/btnModePractice"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_weight="1"
+                    android:fontFamily="@font/inter_semibold"
+                    android:gravity="center"
+                    android:text="Ôn tập (không tính điểm)"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -114,6 +154,7 @@
                     android:orientation="vertical">
 
                     <TextView
+                        android:id="@+id/tvDurationLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/inter_bold"
@@ -128,6 +169,7 @@
                         android:layout_marginTop="6dp"
                         android:background="@drawable/bg_round_12"
                         android:backgroundTint="#F4F4F6"
+                        android:hint="Để trống nếu không giới hạn"
                         android:inputType="number"
                         android:paddingStart="14dp"
                         android:paddingEnd="14dp"
@@ -250,6 +292,68 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- Chính sách mở đáp án -->
+            <LinearLayout
+                android:id="@+id/boxRevealPolicy"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_round_12"
+                android:backgroundTint="#F9F8FE"
+                android:clickable="true"
+                android:focusable="true"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Chính sách mở đáp án &amp; lời giải"
+                    android:textColor="@color/color_text_muted"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tvRevealPolicy"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="@font/inter_semibold"
+                    android:text="Sau khi đóng đề ▾"
+                    android:textColor="@color/color_on_surface"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/boxRevealAt"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_round_12"
+                android:backgroundTint="#F9F8FE"
+                android:clickable="true"
+                android:focusable="true"
+                android:orientation="vertical"
+                android:padding="12dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Thời điểm mở đáp án *"
+                    android:textColor="@color/color_text_muted"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tvRevealAt"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="@font/inter_semibold"
+                    android:text="Chưa chọn ngày giờ"
+                    android:textColor="@color/color_on_surface"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
             <!-- Cấu hình thang điểm THPT -->
             <LinearLayout
                 android:id="@+id/boxScoringConfig"
@@ -368,6 +472,191 @@
                     android:text="Quy đổi điểm về thang 10"
                     android:textColor="@color/color_on_surface"
                     android:textSize="13sp" />
+            </LinearLayout>
+
+            <!-- Cài đặt độ khó & Ma trận (GĐ 2) -->
+            <LinearLayout
+                android:id="@+id/boxDifficultyAndBlueprint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_round_16"
+                android:backgroundTint="#F9F8FE"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/swShowDifficulty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:checked="false"
+                    android:text="@string/quiz_show_difficulty_students"
+                    android:textColor="@color/color_on_surface"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/tvShowDifficultyLocked"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/quiz_show_difficulty_locked"
+                    android:textColor="@color/color_warning"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/inter_bold"
+                        android:text="@string/quiz_blueprint_title"
+                        android:textColor="@color/color_on_surface"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/btnClearBlueprint"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="@font/inter_semibold"
+                        android:text="@string/quiz_blueprint_clear"
+                        android:textColor="@color/color_primary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvActualNb"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/inter_semibold"
+                            android:gravity="center"
+                            android:text="NB: 0"
+                            android:textColor="@color/color_info"
+                            android:textSize="11sp" />
+
+                        <EditText
+                            android:id="@+id/etTargetNb"
+                            android:layout_width="match_parent"
+                            android:layout_height="38dp"
+                            android:layout_marginTop="4dp"
+                            android:background="@drawable/bg_round_12"
+                            android:backgroundTint="@color/white"
+                            android:gravity="center"
+                            android:hint="0"
+                            android:inputType="number"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvActualTh"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/inter_semibold"
+                            android:gravity="center"
+                            android:text="TH: 0"
+                            android:textColor="@color/color_success"
+                            android:textSize="11sp" />
+
+                        <EditText
+                            android:id="@+id/etTargetTh"
+                            android:layout_width="match_parent"
+                            android:layout_height="38dp"
+                            android:layout_marginTop="4dp"
+                            android:background="@drawable/bg_round_12"
+                            android:backgroundTint="@color/white"
+                            android:gravity="center"
+                            android:hint="0"
+                            android:inputType="number"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvActualVd"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/inter_semibold"
+                            android:gravity="center"
+                            android:text="VD: 0"
+                            android:textColor="@color/color_warning"
+                            android:textSize="11sp" />
+
+                        <EditText
+                            android:id="@+id/etTargetVd"
+                            android:layout_width="match_parent"
+                            android:layout_height="38dp"
+                            android:layout_marginTop="4dp"
+                            android:background="@drawable/bg_round_12"
+                            android:backgroundTint="@color/white"
+                            android:gravity="center"
+                            android:hint="0"
+                            android:inputType="number"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvActualVdc"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/inter_semibold"
+                            android:gravity="center"
+                            android:text="VDC: 0"
+                            android:textColor="@color/color_danger"
+                            android:textSize="11sp" />
+
+                        <EditText
+                            android:id="@+id/etTargetVdc"
+                            android:layout_width="match_parent"
+                            android:layout_height="38dp"
+                            android:layout_marginTop="4dp"
+                            android:background="@drawable/bg_round_12"
+                            android:backgroundTint="@color/white"
+                            android:gravity="center"
+                            android:hint="0"
+                            android:inputType="number"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
 
             <com.google.android.material.button.MaterialButton

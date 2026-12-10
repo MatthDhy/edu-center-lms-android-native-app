@@ -43,7 +43,7 @@ public class AssignmentController {
 
     // ---------------- Giảng viên: giao bài ----------------
 
-    /** multipart/form-data: title, description?, deadline, maxScore?, graded? (mặc định true), file? */
+    /** multipart/form-data: title, description?, deadline, maxScore?, graded? (mặc định true), allowLate? (mặc định true), file? */
     @PostMapping(value = "/courses/{courseId}/assignments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('TEACHER')")
     public ApiResponse<AssignmentDto> create(
@@ -54,9 +54,10 @@ public class AssignmentController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime deadline,
             @RequestParam(required = false) BigDecimal maxScore,
             @RequestParam(defaultValue = "true") boolean graded,
+            @RequestParam(defaultValue = "true") boolean allowLate,
             @RequestPart(value = "file", required = false) MultipartFile file) {
         return ApiResponse.success("Đã giao bài tập",
-                assignmentService.create(me, courseId, title, description, deadline, maxScore, graded, file));
+                assignmentService.create(me, courseId, title, description, deadline, maxScore, graded, allowLate, file));
     }
 
     @PutMapping("/assignments/{id}")
@@ -91,18 +92,20 @@ public class AssignmentController {
     @GetMapping("/courses/{courseId}/assignments")
     @PreAuthorize("hasAnyRole('STUDENT','TEACHER','ADMIN')")
     public ApiResponse<List<AssignmentDto>> listByCourse(@AuthenticationPrincipal AuthUser me,
-                                                         @PathVariable Long courseId) {
-        return ApiResponse.success(assignmentService.listByCourse(me, courseId));
+                                                         @PathVariable Long courseId,
+                                                         @RequestParam(required = false) String sort) {
+        return ApiResponse.success(assignmentService.listByCourse(me, courseId, sort));
     }
 
-    /** Tab Bài tập của học viên: ?courseId=&status=TODO|SUBMITTED|GRADED&type=ESSAY|QUIZ|ALL (mặc định ESSAY) */
+    /** Tab Bài tập của học viên: ?courseId=&status=TODO|SUBMITTED|GRADED&type=ESSAY|QUIZ|ALL&sort=deadline_asc|created_desc|created_asc */
     @GetMapping("/assignments/mine")
     @PreAuthorize("hasRole('STUDENT')")
     public ApiResponse<List<AssignmentDto>> mine(@AuthenticationPrincipal AuthUser me,
                                                  @RequestParam(required = false) Long courseId,
                                                  @RequestParam(required = false) String status,
-                                                 @RequestParam(required = false) String type) {
-        return ApiResponse.success(assignmentService.mine(me, courseId, status, type));
+                                                 @RequestParam(required = false) String type,
+                                                 @RequestParam(required = false) String sort) {
+        return ApiResponse.success(assignmentService.mine(me, courseId, status, type, sort));
     }
 
     @GetMapping("/assignments/{id}")

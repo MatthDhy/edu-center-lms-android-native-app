@@ -55,6 +55,7 @@ public class QuizLatexParser implements QuizFileParser {
                 %  - Dạng 2 (Đúng/Sai 4 ý): dùng \\choiceTF{a}{b}{c}{d} và đánh dấu \\True ở các ý đúng
                 %  - Dạng 3 (Trả lời ngắn): dùng \\shortans{đáp án}
                 %  - Lời giải (tùy chọn): \\loigiai{...}
+                %  - Độ khó & chủ đề (tùy chọn): \\level{NB|TH|VD|VDC}, \\topic{ten_hoac_ma_bai}
                 %  - Ảnh (tùy chọn): \\includegraphics{ten_anh.png} (upload ảnh/ZIP ở Bước 2)
                 % =====================================================================
 
@@ -125,9 +126,24 @@ public class QuizLatexParser implements QuizFileParser {
 
     private QuizQuestionInput parseExBlock(int qIndex, String block,
                                            List<String> warnings, Set<String> missingImages) {
-        // 1. Tách \loigiai{...} nếu có
+        // 1. Tách \loigiai{...}, \level{...}, \topic{...} nếu có
         CmdExtract loigiai = extractCommandWithSingleArg(block, "\\loigiai");
         String bodyWithoutSolution = loigiai.remaining();
+
+        CmdExtract levelExtract = extractCommandWithSingleArg(bodyWithoutSolution, "\\level");
+        QuestionDifficulty difficulty = null;
+        if (levelExtract.arg() != null && !levelExtract.arg().isBlank()) {
+            String lv = levelExtract.arg().trim().toUpperCase(Locale.ROOT);
+            try {
+                difficulty = QuestionDifficulty.valueOf(lv);
+            } catch (IllegalArgumentException e) {
+                throw new AppException(HttpStatus.BAD_REQUEST,
+                        "Câu " + qIndex + ": \\level chỉ nhận NB, TH, VD hoặc VDC");
+            }
+        }
+        CmdExtract topicExtract = extractCommandWithSingleArg(levelExtract.remaining(), "\\topic");
+        String topic = topicExtract.arg() == null || topicExtract.arg().isBlank() ? null : topicExtract.arg().trim();
+        bodyWithoutSolution = topicExtract.remaining();
         String explanation = null;
         if (loigiai.arg() != null) {
             ImageExtract solImg = extractImages(loigiai.arg(), qIndex, warnings, missingImages);
@@ -258,7 +274,11 @@ public class QuizLatexParser implements QuizFileParser {
                 null, null, null,
                 stemImg.firstImage(),
                 correctAnswer,
-                options);
+                options,
+                difficulty,
+                null,
+                topic,
+                null);
     }
 
     private static String stripLatexComments(String raw) {

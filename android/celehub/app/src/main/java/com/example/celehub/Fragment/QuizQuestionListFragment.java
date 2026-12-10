@@ -18,6 +18,7 @@ import com.example.celehub.API.ApiClient;
 import com.example.celehub.API.ApiErrors;
 import com.example.celehub.Data.QuizFlowViewModel;
 import com.example.celehub.Model.ApiResponse;
+import com.example.celehub.Model.QuizBlueprintDto;
 import com.example.celehub.Model.QuizDetailDto;
 import com.example.celehub.Model.QuizQuestionInput;
 import com.example.celehub.Model.ReplaceQuestionsRequest;
@@ -40,7 +41,7 @@ public class QuizQuestionListFragment extends Fragment {
 
     private long quizId;
     private QuizFlowViewModel flowVm;
-    private TextView tvSummary, tvEmpty;
+    private TextView tvSummary, tvEmpty, tvBlueprintSummary;
     private QuestionAdapter adapter;
     private Call<ApiResponse<QuizDetailDto>> saveCall;
 
@@ -63,6 +64,7 @@ public class QuizQuestionListFragment extends Fragment {
         quizId = getArguments() != null ? getArguments().getLong(ARG_QUIZ_ID, 0L) : 0L;
 
         tvSummary = root.findViewById(R.id.tvSummary);
+        tvBlueprintSummary = root.findViewById(R.id.tvBlueprintSummary);
         tvEmpty = root.findViewById(R.id.tvEmpty);
 
         RecyclerView rv = root.findViewById(R.id.rvQuestions);
@@ -94,6 +96,7 @@ public class QuizQuestionListFragment extends Fragment {
         if (saveCall != null) saveCall.cancel();
         saveCall = null;
         tvSummary = null;
+        tvBlueprintSummary = null;
         tvEmpty = null;
         adapter = null;
         super.onDestroyView();
@@ -106,6 +109,28 @@ public class QuizQuestionListFragment extends Fragment {
             if (q.getPoints() != null) totalPts += q.getPoints();
         }
         tvSummary.setText(list.size() + " câu hỏi · Tổng " + HomeFormat.score(totalPts) + "đ");
+        if (tvBlueprintSummary != null) {
+            int nb = 0, th = 0, vd = 0, vdc = 0;
+            for (QuizQuestionInput q : list) {
+                String d = q.getDifficulty();
+                if ("NB".equals(d)) nb++;
+                else if ("TH".equals(d)) th++;
+                else if ("VD".equals(d)) vd++;
+                else if ("VDC".equals(d)) vdc++;
+            }
+            QuizBlueprintDto bp = flowVm.getActiveQuiz() != null ? flowVm.getActiveQuiz().getBlueprint() : null;
+            if (bp != null && bp.getTotalTarget() > 0) {
+                tvBlueprintSummary.setVisibility(View.VISIBLE);
+                tvBlueprintSummary.setText(getString(R.string.quiz_blueprint_summary,
+                        nb, bp.getCount("NB"), th, bp.getCount("TH"),
+                        vd, bp.getCount("VD"), vdc, bp.getCount("VDC")));
+            } else if (nb + th + vd + vdc > 0) {
+                tvBlueprintSummary.setVisibility(View.VISIBLE);
+                tvBlueprintSummary.setText("Phân bổ mức độ: NB " + nb + " · TH " + th + " · VD " + vd + " · VDC " + vdc);
+            } else {
+                tvBlueprintSummary.setVisibility(View.GONE);
+            }
+        }
         tvEmpty.setVisibility(list.isEmpty() ? View.VISIBLE : View.GONE);
         if (adapter != null) adapter.notifyDataSetChanged();
     }
@@ -182,7 +207,10 @@ public class QuizQuestionListFragment extends Fragment {
             String typeLabel = "TRUE_FALSE".equals(q.getType()) ? "Đúng/Sai"
                     : ("SHORT_ANSWER".equals(q.getType()) ? "Trả lời ngắn" : "Trắc nghiệm");
             String pts = q.getPoints() != null ? " · " + HomeFormat.score(q.getPoints()) + "đ" : "";
-            h.tvIndexType.setText(String.format("Câu %02d · %s%s", position + 1, typeLabel, pts));
+            String diff = q.getDifficulty() != null ? " · [" + q.getDifficulty() + "]" : "";
+            String topic = (q.getTopicName() != null && !q.getTopicName().trim().isEmpty())
+                    ? " · " + q.getTopicName().trim() : "";
+            h.tvIndexType.setText(String.format("Câu %02d · %s%s%s%s", position + 1, typeLabel, pts, diff, topic));
             h.tvSnippet.setText(q.getContent() != null ? q.getContent() : "");
 
             h.itemView.setOnClickListener(v -> {

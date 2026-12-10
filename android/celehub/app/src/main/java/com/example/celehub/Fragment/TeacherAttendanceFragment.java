@@ -19,6 +19,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -102,8 +103,9 @@ public class TeacherAttendanceFragment extends Fragment {
     // Views
     private TextView tabAttendance, tabStats, tvCourseName;
     private ProgressBar progressLoading;
-    private View llError, llSessionTab, llStatsTab, boxStartSession, boxLiveSession;
-    private TextView tvError, tvLessonName, chipDur5, chipDur10, chipDur15;
+    private View llError, llSessionTab, llStatsTab, boxStartSession, boxRecentSessions, boxLiveSession;
+    private LinearLayout llRecentSessionsContainer;
+    private TextView tvError, tvLessonName, chipDur5, chipDur10, chipDur15, tvRecentSessionsGuide, btnViewAllSessions;
     private TextView tvSessionCountdown, tvQrRefresh, tvPinCode, tvLiveCounter;
     private TextView chipLiveAll, chipLiveChecked, chipLiveAbsent;
     private TextView chipStatsBySession, chipStatsByMonth, tvStatsMonth, tvAvgRate, tvWarningCount, tvEmptyStats;
@@ -231,6 +233,10 @@ public class TeacherAttendanceFragment extends Fragment {
         llSessionTab = null;
         llStatsTab = null;
         boxStartSession = null;
+        boxRecentSessions = null;
+        llRecentSessionsContainer = null;
+        tvRecentSessionsGuide = null;
+        btnViewAllSessions = null;
         boxLiveSession = null;
         tvError = null;
         tvLessonName = null;
@@ -269,6 +275,10 @@ public class TeacherAttendanceFragment extends Fragment {
         llSessionTab = root.findViewById(R.id.llSessionTab);
         llStatsTab = root.findViewById(R.id.llStatsTab);
         boxStartSession = root.findViewById(R.id.boxStartSession);
+        boxRecentSessions = root.findViewById(R.id.boxRecentSessions);
+        llRecentSessionsContainer = root.findViewById(R.id.llRecentSessionsContainer);
+        tvRecentSessionsGuide = root.findViewById(R.id.tvRecentSessionsGuide);
+        btnViewAllSessions = root.findViewById(R.id.btnViewAllSessions);
         boxLiveSession = root.findViewById(R.id.boxLiveSession);
         tvLessonName = root.findViewById(R.id.tvLessonName);
         chipDur5 = root.findViewById(R.id.chipDur5);
@@ -325,6 +335,16 @@ public class TeacherAttendanceFragment extends Fragment {
         chipDur10.setOnClickListener(v -> { durationMinutes = 10; styleDurationChips(); });
         chipDur15.setOnClickListener(v -> { durationMinutes = 15; styleDurationChips(); });
         root.findViewById(R.id.btnStartSession).setOnClickListener(v -> createSession());
+        if (btnViewAllSessions != null) {
+            btnViewAllSessions.setOnClickListener(v -> {
+                currentTab = TAB_STATS;
+                statsSubTab = STATS_SESSION;
+                stopLiveTimers();
+                styleMainTabs();
+                styleStatsSubTabs();
+                renderStats();
+            });
+        }
 
         ivQrCode.setOnClickListener(v -> showFullscreenQr());
         root.findViewById(R.id.btnCopyPin).setOnClickListener(v -> copyPin());
@@ -470,6 +490,7 @@ public class TeacherAttendanceFragment extends Fragment {
                     }
                     if (currentTab == TAB_ATTENDANCE) {
                         if (activeSession != null) {
+                            if (boxRecentSessions != null) boxRecentSessions.setVisibility(View.GONE);
                             bindOpenSession(activeSession);
                             fetchLive(activeSession.getId(), true);
                             startLiveTimers();
@@ -477,6 +498,7 @@ public class TeacherAttendanceFragment extends Fragment {
                             stopLiveTimers();
                             boxLiveSession.setVisibility(View.GONE);
                             boxStartSession.setVisibility(View.VISIBLE);
+                            bindRecentSessionsBox();
                         }
                     } else if (statsSubTab == STATS_SESSION) {
                         bindSessionHistoryList();
@@ -984,10 +1006,47 @@ public class TeacherAttendanceFragment extends Fragment {
         }
     }
 
+    private void bindRecentSessionsBox() {
+        if (boxRecentSessions == null || llRecentSessionsContainer == null || tvRecentSessionsGuide == null) return;
+        boxRecentSessions.setVisibility(View.VISIBLE);
+        llRecentSessionsContainer.removeAllViews();
+        if (sessions.isEmpty()) {
+            tvRecentSessionsGuide.setVisibility(View.VISIBLE);
+            llRecentSessionsContainer.setVisibility(View.GONE);
+            if (btnViewAllSessions != null) btnViewAllSessions.setVisibility(View.GONE);
+            return;
+        }
+        tvRecentSessionsGuide.setVisibility(View.GONE);
+        llRecentSessionsContainer.setVisibility(View.VISIBLE);
+        if (btnViewAllSessions != null) btnViewAllSessions.setVisibility(View.VISIBLE);
+        int limit = Math.min(3, sessions.size());
+        LayoutInflater inflater = LayoutInflater.from(requireContext());
+        for (int i = 0; i < limit; i++) {
+            AttendanceSessionItem s = sessions.get(i);
+            View item = inflater.inflate(R.layout.item_attendance_session, llRecentSessionsContainer, false);
+            TextView tvDate = item.findViewById(R.id.tvSessionDate);
+            TextView tvSummary = item.findViewById(R.id.tvSessionSummary);
+            TextView tvStatus = item.findViewById(R.id.tvSessionStatus);
+            tvDate.setText(HomeFormat.dateTime(s.getStartTime()));
+            tvSummary.setText("Sĩ số lớp: " + s.getStudentCount() + " học viên");
+            if (s.isOpen()) {
+                StatusChip.apply(tvStatus, "Đang mở", StatusChip.Variant.PRIMARY);
+            } else {
+                StatusChip.apply(tvStatus, "Đã đóng", StatusChip.Variant.NEUTRAL);
+            }
+            item.setOnClickListener(v -> {
+                if (selectedCourseId != null && s.getId() != null) {
+                    openChild(AttendanceSessionSummaryFragment.newInstance(s.getId(), selectedCourseId));
+                }
+            });
+            llRecentSessionsContainer.addView(item);
+        }
+    }
+
     private void styleChip(TextView chip, boolean active) {
         chip.setBackgroundResource(active ? R.drawable.bg_chip_on : R.drawable.bg_chip_off);
         chip.setTextColor(ContextCompat.getColor(requireContext(),
-                active ? R.color.color_primary : R.color.color_text_secondary));
+                active ? R.color.white : R.color.color_text_secondary));
     }
 
     private void showLoading(boolean loading) {

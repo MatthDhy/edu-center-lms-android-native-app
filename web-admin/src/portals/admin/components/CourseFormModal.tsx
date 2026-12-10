@@ -4,11 +4,15 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import { useQuery } from '@tanstack/react-query';
 import { coursesApi } from '@/api/endpoints/courses';
+import { topicsApi } from '@/api/endpoints/topics';
+import { queryKeys } from '@/api/query-keys';
 import type { CourseDto, CourseStatus, UserDto } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -44,6 +48,7 @@ const courseSchema = z.object({
     .number({ invalid_type_error: 'Học phí phải là số' })
     .min(0, 'Học phí không hợp lệ'),
   totalSessions: z.string().optional(),
+  curriculumRootId: z.string().optional(),
   status: z.enum(['ACTIVE', 'CLOSED']),
   description: z.string().max(2000, 'Mô tả tối đa 2000 ký tự').optional(),
 });
@@ -68,6 +73,12 @@ export function CourseFormModal({
   const editing = Boolean(course);
   const [serverError, setServerError] = React.useState<string | null>(null);
 
+  const curriculaQuery = useQuery({
+    queryKey: queryKeys.curricula,
+    queryFn: () => topicsApi.curricula().then((r) => r.data),
+    enabled: open,
+  });
+
   const form = useForm<CourseFormValues>({
     resolver: zodResolver(courseSchema),
     defaultValues: {
@@ -75,6 +86,7 @@ export function CourseFormModal({
       teacherId: '',
       tuitionFee: 0,
       totalSessions: '',
+      curriculumRootId: 'NONE',
       status: 'ACTIVE',
       description: '',
     },
@@ -88,6 +100,8 @@ export function CourseFormModal({
       teacherId: course ? String(course.teacherId) : '',
       tuitionFee: course?.tuitionFee ?? 0,
       totalSessions: course?.totalSessions != null ? String(course.totalSessions) : '',
+      curriculumRootId:
+        course?.curriculumRootId != null ? String(course.curriculumRootId) : 'NONE',
       status: course?.status ?? 'ACTIVE',
       description: course?.description ?? '',
     });
@@ -104,6 +118,11 @@ export function CourseFormModal({
       return;
     }
 
+    const pickedCurriculum =
+      values.curriculumRootId && values.curriculumRootId !== 'NONE'
+        ? Number(values.curriculumRootId)
+        : null;
+
     try {
       if (editing && course) {
         await coursesApi.update(course.id, {
@@ -113,6 +132,8 @@ export function CourseFormModal({
           totalSessions: sessionsNum ?? null,
           status: values.status as CourseStatus,
           description: values.description?.trim() ?? '',
+          curriculumRootId: pickedCurriculum ?? undefined,
+          clearCurriculum: pickedCurriculum === null,
         });
         toast.success('Đã cập nhật thông tin lớp học');
       } else {
@@ -122,6 +143,7 @@ export function CourseFormModal({
           tuitionFee: values.tuitionFee,
           totalSessions: sessionsNum,
           description: values.description?.trim() ?? '',
+          curriculumRootId: pickedCurriculum,
         });
         toast.success('Đã tạo lớp học mới');
       }
@@ -145,7 +167,8 @@ export function CourseFormModal({
         </DialogHeader>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="mt-4 space-y-4" noValidate>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="mt-4 flex min-h-0 flex-1 flex-col" noValidate>
+            <DialogBody className="space-y-4">
             {serverError && (
               <div
                 role="alert"
@@ -184,6 +207,30 @@ export function CourseFormModal({
                       {teachers.map((t) => (
                         <SelectItem key={t.id} value={String(t.id)}>
                           {t.fullName} ({t.email})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="curriculumRootId"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Khung chương trình (Môn · Khối)</FormLabel>
+                  <Select value={field.value || 'NONE'} onValueChange={field.onChange}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="-- Chưa gắn khung chương trình --" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="NONE">-- Chưa gắn khung chương trình --</SelectItem>
+                      {(curriculaQuery.data ?? []).map((cur) => (
+                        <SelectItem key={cur.gradeTopicId} value={String(cur.gradeTopicId)}>
+                          {cur.label} ({cur.chapterCount} chương · {cur.lessonCount} bài)
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -258,6 +305,7 @@ export function CourseFormModal({
                 </FormItem>
               )}
             />
+            </DialogBody>
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

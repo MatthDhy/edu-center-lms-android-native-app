@@ -17,8 +17,10 @@ import type {
   BatchImagesUploadResponseDto,
   CourseDto,
   QuizImportResponseDto,
+  QuizMode,
 } from '@/api/types';
 import { FileDropzone } from '@/components/shared/FileDropzone';
+import { TopicPicker } from '@/components/shared/TopicPicker';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -59,7 +61,11 @@ export function QuizImportWizard({
   const [step, setStep] = React.useState<1 | 2>(1);
   const [courseId, setCourseId] = React.useState('');
   const [title, setTitle] = React.useState('');
+  const [mode, setMode] = React.useState<QuizMode>('EXAM');
   const [durationMinutes, setDurationMinutes] = React.useState('45');
+  const [defaultTopicId, setDefaultTopicId] = React.useState<number | null>(null);
+  const [defaultTopicPath, setDefaultTopicPath] = React.useState<string | null>(null);
+  const [inheritPreviousTopic, setInheritPreviousTopic] = React.useState(true);
   const [excelFile, setExcelFile] = React.useState<File | null>(null);
   const [importing, setImporting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -80,7 +86,11 @@ export function QuizImportWizard({
           : '';
     setCourseId(defaultValid);
     setTitle('');
+    setMode('EXAM');
     setDurationMinutes('45');
+    setDefaultTopicId(null);
+    setDefaultTopicPath(null);
+    setInheritPreviousTopic(true);
     setExcelFile(null);
     setError(null);
     setImportRes(null);
@@ -116,6 +126,10 @@ export function QuizImportWizard({
       setError('Vui lòng chọn lớp học và tệp đề (.xlsx, .tex, .docx)');
       return;
     }
+    if (mode === 'EXAM' && (!durationMinutes.trim() || Number(durationMinutes) < 1)) {
+      setError('Đề kiểm tra bắt buộc đặt thời lượng làm bài (>= 1 phút)');
+      return;
+    }
     const quizTitle =
       title.trim() || excelFile.name.replace(/\.(xlsx|tex|docx)$/i, '');
     setImporting(true);
@@ -123,7 +137,14 @@ export function QuizImportWizard({
     try {
       const fd = new FormData();
       fd.append('title', quizTitle);
-      fd.append('durationMinutes', String(Number(durationMinutes || 45)));
+      fd.append('mode', mode);
+      if (durationMinutes.trim()) {
+        fd.append('durationMinutes', String(Number(durationMinutes)));
+      }
+      if (defaultTopicId != null) {
+        fd.append('defaultTopicId', String(defaultTopicId));
+      }
+      fd.append('inheritPreviousTopic', String(inheritPreviousTopic));
       fd.append('file', excelFile);
       const res = await assessmentsApi.importQuiz(Number(courseId), fd);
       setImportRes(res.data);
@@ -161,6 +182,11 @@ export function QuizImportWizard({
       setUploadingImages(false);
     }
   };
+
+  const selectedCourse = React.useMemo(
+    () => courses.find((c) => String(c.id) === courseId) ?? null,
+    [courses, courseId]
+  );
 
   const currentMissing = batchRes
     ? batchRes.stillMissing
@@ -259,20 +285,41 @@ export function QuizImportWizard({
               </p>
             </div>
 
-            <div className="space-y-1.5">
-              <Label>Lớp áp dụng *</Label>
-              <Select value={courseId} onValueChange={setCourseId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="-- Chọn lớp học --" />
-                </SelectTrigger>
-                <SelectContent>
-                  {courses.map((c) => (
-                    <SelectItem key={c.id} value={String(c.id)}>
-                      {c.courseName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Lớp áp dụng *</Label>
+                <Select
+                  value={courseId}
+                  onValueChange={(val) => {
+                    setCourseId(val);
+                    setDefaultTopicId(null);
+                    setDefaultTopicPath(null);
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="-- Chọn lớp học --" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {courses.map((c) => (
+                      <SelectItem key={c.id} value={String(c.id)}>
+                        {c.courseName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Chế độ Quiz</Label>
+                <Select value={mode} onValueChange={(v) => setMode(v as QuizMode)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="EXAM">Kiểm tra (1 lượt · tính điểm)</SelectItem>
+                    <SelectItem value="PRACTICE">Ôn tập (làm lại · kiểm tra câu)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -286,17 +333,46 @@ export function QuizImportWizard({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="imp-dur">Thời lượng (phút) *</Label>
+                <Label htmlFor="imp-dur">
+                  {mode === 'PRACTICE' ? 'Thời lượng (phút · tùy chọn)' : 'Thời lượng (phút) *'}
+                </Label>
                 <Input
                   id="imp-dur"
                   type="number"
                   min={1}
                   max={600}
+                  placeholder={mode === 'PRACTICE' ? 'Không giới hạn' : '45'}
                   value={durationMinutes}
                   onChange={(e) => setDurationMinutes(e.target.value)}
-                  required
+                  required={mode === 'EXAM'}
                 />
               </div>
+            </div>
+
+            <div className="rounded-md border border-border bg-muted/20 p-3 space-y-2.5">
+              <div className="space-y-1.5">
+                <Label>Chủ đề / Bài mặc định cho cả file (tùy chọn · C0)</Label>
+                <TopicPicker
+                  curriculumRootId={selectedCourse?.curriculumRootId ?? null}
+                  value={defaultTopicId}
+                  selectedLabel={defaultTopicPath}
+                  onChange={(id, path) => {
+                    setDefaultTopicId(id);
+                    setDefaultTopicPath(path ?? null);
+                  }}
+                  allowPropose
+                  placeholder="Áp dụng cho các câu chưa ghi chủ đề trong file..."
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs text-foreground cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-input accent-primary"
+                  checked={inheritPreviousTopic}
+                  onChange={(e) => setInheritPreviousTopic(e.target.checked)}
+                />
+                <span>Tự kế thừa chủ đề từ câu liền trước khi cột/tag chủ đề bỏ trống</span>
+              </label>
             </div>
 
             <FileDropzone
@@ -387,7 +463,33 @@ export function QuizImportWizard({
                 <ImagePlus className="h-4 w-4 text-primary" aria-hidden="true" />
                 Upload nhiều ảnh hoặc 1 file .zip chứa ảnh
               </Label>
-              <FileDropzone
+              <div className="rounded-md border border-border bg-muted/20 p-3 space-y-2.5">
+              <div className="space-y-1.5">
+                <Label>Chủ đề / Bài mặc định cho cả file (tùy chọn · C0)</Label>
+                <TopicPicker
+                  curriculumRootId={selectedCourse?.curriculumRootId ?? null}
+                  value={defaultTopicId}
+                  selectedLabel={defaultTopicPath}
+                  onChange={(id, path) => {
+                    setDefaultTopicId(id);
+                    setDefaultTopicPath(path ?? null);
+                  }}
+                  allowPropose
+                  placeholder="Áp dụng cho các câu chưa ghi chủ đề trong file..."
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs text-foreground cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-input accent-primary"
+                  checked={inheritPreviousTopic}
+                  onChange={(e) => setInheritPreviousTopic(e.target.checked)}
+                />
+                <span>Tự kế thừa chủ đề từ câu liền trước khi cột/tag chủ đề bỏ trống</span>
+              </label>
+            </div>
+
+            <FileDropzone
                 accept=".zip,image/png,image/jpeg,image/webp"
                 multiple
                 maxSizeMB={25}

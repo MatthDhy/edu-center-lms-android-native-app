@@ -13,14 +13,19 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.widget.SwitchCompat;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
+
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import com.example.celehub.API.ApiClient;
 import com.example.celehub.API.ApiErrors;
 import com.example.celehub.Data.QuizFlowViewModel;
 import com.example.celehub.Model.ApiResponse;
+import com.example.celehub.Model.CourseItem;
 import com.example.celehub.Model.CreateQuizRequest;
+import com.example.celehub.Model.QuizBlueprintDto;
 import com.example.celehub.Model.QuizDetailDto;
 import com.example.celehub.Model.QuizDto;
 import com.example.celehub.Model.QuizQuestionDto;
@@ -55,24 +60,42 @@ public class CreateEditQuizFragment extends Fragment {
     private static final String ARG_HAS_ATTEMPTS = "has_attempts";
     private static final TimeZone VN_TZ = TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
 
+    private static final String[] REVEAL_VALUES = {"AFTER_END", "AFTER_SUBMIT", "AT_TIME", "MANUAL"};
+    private static final String[] REVEAL_LABELS = {
+            "Sau khi đóng đề",
+            "Ngay sau khi nộp bài",
+            "Tại thời điểm cụ thể",
+            "Giáo viên tự công bố"
+    };
+
     private long courseId;
     private String courseName;
     private long quizId;
     private boolean isPublished;
     private boolean hasAttempts;
+    private boolean answersReleased;
     private QuizFlowViewModel flowVm;
 
+    private String quizMode = "EXAM";
+    private String revealPolicy = "AFTER_END";
     private String startIso;
     private String endIso;
+    private String revealAtIso;
     private boolean hasLocalEdits;
     private String draftTitle, draftDesc, draftDur, draftGrade, draftSubject, draftMcq, draftTf, draftSa;
     private boolean draftNormalize = true;
+    private boolean draftShowDifficulty = false;
+    private boolean showDifficultyTouched = false;
+    private String draftTargetNb = "", draftTargetTh = "", draftTargetVd = "", draftTargetVdc = "";
 
-    private TextView tvExtendNotice, tvCourseName, tvStartTime, tvEndTime;
+    private TextView tvExtendNotice, tvCourseName, tvStartTime, tvEndTime, tvDurationLabel;
+    private TextView btnModeExam, btnModePractice, tvRevealPolicy, tvRevealAt;
+    private TextView tvShowDifficultyLocked, tvActualNb, tvActualTh, tvActualVd, tvActualVdc;
     private EditText etTitle, etDescription, etDuration, etGradeLevel, etSubject;
     private EditText etMcqPoints, etTfPoints, etSaPoints;
-    private SwitchCompat swNormalize;
-    private View boxStartTime, boxEndTime, boxScoringConfig;
+    private EditText etTargetNb, etTargetTh, etTargetVd, etTargetVdc;
+    private SwitchCompat swNormalize, swShowDifficulty;
+    private View boxStartTime, boxEndTime, boxRevealPolicy, boxRevealAt, boxScoringConfig;
     private MaterialButton btnManageQuestions, btnPreview, btnSaveQuiz, btnPublishQuiz;
 
     private final List<Call<?>> activeCalls = new ArrayList<>();
@@ -111,8 +134,15 @@ public class CreateEditQuizFragment extends Fragment {
 
         tvExtendNotice = root.findViewById(R.id.tvExtendNotice);
         tvCourseName = root.findViewById(R.id.tvCourseName);
+        tvDurationLabel = root.findViewById(R.id.tvDurationLabel);
+        btnModeExam = root.findViewById(R.id.btnModeExam);
+        btnModePractice = root.findViewById(R.id.btnModePractice);
         tvStartTime = root.findViewById(R.id.tvStartTime);
         tvEndTime = root.findViewById(R.id.tvEndTime);
+        tvRevealPolicy = root.findViewById(R.id.tvRevealPolicy);
+        tvRevealAt = root.findViewById(R.id.tvRevealAt);
+        boxRevealPolicy = root.findViewById(R.id.boxRevealPolicy);
+        boxRevealAt = root.findViewById(R.id.boxRevealAt);
         etTitle = root.findViewById(R.id.etTitle);
         etDescription = root.findViewById(R.id.etDescription);
         etDuration = root.findViewById(R.id.etDuration);
@@ -122,6 +152,23 @@ public class CreateEditQuizFragment extends Fragment {
         etTfPoints = root.findViewById(R.id.etTfPoints);
         etSaPoints = root.findViewById(R.id.etSaPoints);
         swNormalize = root.findViewById(R.id.swNormalize);
+        swShowDifficulty = root.findViewById(R.id.swShowDifficulty);
+        tvShowDifficultyLocked = root.findViewById(R.id.tvShowDifficultyLocked);
+        tvActualNb = root.findViewById(R.id.tvActualNb);
+        tvActualTh = root.findViewById(R.id.tvActualTh);
+        tvActualVd = root.findViewById(R.id.tvActualVd);
+        tvActualVdc = root.findViewById(R.id.tvActualVdc);
+        etTargetNb = root.findViewById(R.id.etTargetNb);
+        etTargetTh = root.findViewById(R.id.etTargetTh);
+        etTargetVd = root.findViewById(R.id.etTargetVd);
+        etTargetVdc = root.findViewById(R.id.etTargetVdc);
+        swShowDifficulty.setOnClickListener(v -> showDifficultyTouched = true);
+        root.findViewById(R.id.btnClearBlueprint).setOnClickListener(v -> {
+            if (etTargetNb != null) etTargetNb.setText("");
+            if (etTargetTh != null) etTargetTh.setText("");
+            if (etTargetVd != null) etTargetVd.setText("");
+            if (etTargetVdc != null) etTargetVdc.setText("");
+        });
         boxStartTime = root.findViewById(R.id.boxStartTime);
         boxEndTime = root.findViewById(R.id.boxEndTime);
         boxScoringConfig = root.findViewById(R.id.boxScoringConfig);
@@ -132,8 +179,8 @@ public class CreateEditQuizFragment extends Fragment {
 
         tvCourseName.setText(courseName);
 
-        boxStartTime.setOnClickListener(v -> { if (!hasAttempts) pickDateTime(true); });
-        boxEndTime.setOnClickListener(v -> pickDateTime(false));
+        boxStartTime.setOnClickListener(v -> { if (!hasAttempts) pickDateTime(0); });
+        boxEndTime.setOnClickListener(v -> pickDateTime(1));
         boxStartTime.setOnLongClickListener(v -> {
             if (!hasAttempts) { startIso = null; tvStartTime.setText("Mở ngay"); }
             return true;
@@ -146,6 +193,12 @@ public class CreateEditQuizFragment extends Fragment {
             endIso = null;
             tvEndTime.setText("Không giới hạn");
             return true;
+        });
+        btnModeExam.setOnClickListener(v -> switchQuizMode("EXAM"));
+        btnModePractice.setOnClickListener(v -> switchQuizMode("PRACTICE"));
+        boxRevealPolicy.setOnClickListener(v -> pickRevealPolicy());
+        boxRevealAt.setOnClickListener(v -> {
+            if (!answersReleased) pickDateTime(2);
         });
 
         btnManageQuestions.setOnClickListener(v -> {
@@ -171,6 +224,7 @@ public class CreateEditQuizFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         flowVm.setActiveCourseId(courseId);
+        loadCourseCurriculumIfNeeded();
         if (hasLocalEdits) {
             restoreLocalForm();
             return;
@@ -203,6 +257,11 @@ public class CreateEditQuizFragment extends Fragment {
         draftTf = etTfPoints.getText().toString();
         draftSa = etSaPoints.getText().toString();
         draftNormalize = swNormalize.isChecked();
+        draftShowDifficulty = swShowDifficulty.isChecked();
+        draftTargetNb = etTargetNb.getText().toString();
+        draftTargetTh = etTargetTh.getText().toString();
+        draftTargetVd = etTargetVd.getText().toString();
+        draftTargetVdc = etTargetVdc.getText().toString();
     }
 
     private void restoreLocalForm() {
@@ -216,8 +275,15 @@ public class CreateEditQuizFragment extends Fragment {
         etTfPoints.setText(draftTf != null ? draftTf : "1.0");
         etSaPoints.setText(draftSa != null ? draftSa : "0.5");
         swNormalize.setChecked(draftNormalize);
+        swShowDifficulty.setChecked(draftShowDifficulty);
+        etTargetNb.setText(draftTargetNb != null ? draftTargetNb : "");
+        etTargetTh.setText(draftTargetTh != null ? draftTargetTh : "");
+        etTargetVd.setText(draftTargetVd != null ? draftTargetVd : "");
+        etTargetVdc.setText(draftTargetVdc != null ? draftTargetVdc : "");
         tvStartTime.setText(startIso != null ? HomeFormat.dateTime(startIso) : "Mở ngay");
         tvEndTime.setText(endIso != null ? HomeFormat.dateTime(endIso) : "Không giới hạn");
+        styleModeAndRevealUi();
+        refreshActualDifficultyCounts();
     }
 
     @Override
@@ -226,6 +292,7 @@ public class CreateEditQuizFragment extends Fragment {
         if (btnManageQuestions != null) {
             btnManageQuestions.setText("Quản lý câu hỏi (" + flowVm.getQuestions().size() + " câu)");
         }
+        refreshActualDifficultyCounts();
     }
 
     @Override
@@ -234,8 +301,15 @@ public class CreateEditQuizFragment extends Fragment {
         activeCalls.clear();
         tvExtendNotice = null;
         tvCourseName = null;
+        tvDurationLabel = null;
+        btnModeExam = null;
+        btnModePractice = null;
         tvStartTime = null;
         tvEndTime = null;
+        tvRevealPolicy = null;
+        tvRevealAt = null;
+        boxRevealPolicy = null;
+        boxRevealAt = null;
         etTitle = null;
         etDescription = null;
         etDuration = null;
@@ -245,6 +319,16 @@ public class CreateEditQuizFragment extends Fragment {
         etTfPoints = null;
         etSaPoints = null;
         swNormalize = null;
+        swShowDifficulty = null;
+        tvShowDifficultyLocked = null;
+        tvActualNb = null;
+        tvActualTh = null;
+        tvActualVd = null;
+        tvActualVdc = null;
+        etTargetNb = null;
+        etTargetTh = null;
+        etTargetVd = null;
+        etTargetVdc = null;
         boxStartTime = null;
         boxEndTime = null;
         boxScoringConfig = null;
@@ -297,12 +381,17 @@ public class CreateEditQuizFragment extends Fragment {
         QuizDto q = flowVm.getActiveQuiz();
         if (q != null) {
             isPublished = q.isPublished();
+            answersReleased = q.isAnswersReleased();
+            quizMode = q.getMode() != null ? q.getMode() : "EXAM";
+            revealPolicy = q.getRevealPolicy() != null ? q.getRevealPolicy()
+                    : ("PRACTICE".equals(quizMode) ? "AFTER_SUBMIT" : "AFTER_END");
+            revealAtIso = q.getRevealAt();
             if (q.getCourseName() != null && !q.getCourseName().isEmpty()) {
                 tvCourseName.setText(q.getCourseName());
             }
             etTitle.setText(q.getTitle() != null ? q.getTitle() : "");
             etDescription.setText(q.getDescription() != null ? q.getDescription() : "");
-            etDuration.setText(q.getDurationMinutes() != null ? String.valueOf(q.getDurationMinutes()) : "45");
+            etDuration.setText(q.getDurationMinutes() != null ? String.valueOf(q.getDurationMinutes()) : "");
             etGradeLevel.setText(q.getGradeLevel() != null ? q.getGradeLevel() : "");
             etSubject.setText(q.getSubject() != null ? q.getSubject() : "");
             startIso = q.getStartTime();
@@ -315,11 +404,33 @@ public class CreateEditQuizFragment extends Fragment {
             etTfPoints.setText(String.valueOf(sc.getTrueFalsePoints()));
             etSaPoints.setText(String.valueOf(sc.getShortAnswerPoints()));
             swNormalize.setChecked(sc.isNormalizeToTen());
+            swShowDifficulty.setChecked(q.isShowDifficultyToStudents());
+            QuizBlueprintDto bp = q.getBlueprint();
+            if (bp != null) {
+                etTargetNb.setText(bp.getCount("NB") > 0 ? String.valueOf(bp.getCount("NB")) : "");
+                etTargetTh.setText(bp.getCount("TH") > 0 ? String.valueOf(bp.getCount("TH")) : "");
+                etTargetVd.setText(bp.getCount("VD") > 0 ? String.valueOf(bp.getCount("VD")) : "");
+                etTargetVdc.setText(bp.getCount("VDC") > 0 ? String.valueOf(bp.getCount("VDC")) : "");
+            } else {
+                etTargetNb.setText("");
+                etTargetTh.setText("");
+                etTargetVd.setText("");
+                etTargetVdc.setText("");
+            }
         } else {
             isPublished = false;
+            answersReleased = false;
+            swShowDifficulty.setChecked("PRACTICE".equals(quizMode));
         }
 
         boolean lockCore = hasAttempts;
+        boolean lockShowDiff = lockCore && !"PRACTICE".equals(quizMode);
+        swShowDifficulty.setEnabled(!lockShowDiff);
+        tvShowDifficultyLocked.setVisibility(lockShowDiff ? View.VISIBLE : View.GONE);
+        etTargetNb.setEnabled(!lockCore);
+        etTargetTh.setEnabled(!lockCore);
+        etTargetVd.setEnabled(!lockCore);
+        etTargetVdc.setEnabled(!lockCore);
         btnManageQuestions.setText("Quản lý câu hỏi (" + flowVm.getQuestions().size() + " câu)");
         btnManageQuestions.setVisibility(lockCore ? View.GONE : View.VISIBLE);
         tvExtendNotice.setVisibility(lockCore ? View.VISIBLE : View.GONE);
@@ -336,11 +447,84 @@ public class CreateEditQuizFragment extends Fragment {
         etTfPoints.setEnabled(!lockCore);
         etSaPoints.setEnabled(!lockCore);
         swNormalize.setEnabled(!lockCore);
+        styleModeAndRevealUi();
+        refreshActualDifficultyCounts();
     }
 
-    private void pickDateTime(boolean isStart) {
+    private void switchQuizMode(String nextMode) {
+        if (hasAttempts) {
+            toast("Không thể đổi chế độ đề khi đã có học viên làm bài");
+            return;
+        }
+        if (nextMode.equals(quizMode)) return;
+        quizMode = nextMode;
+        if ("PRACTICE".equals(quizMode) && "AFTER_END".equals(revealPolicy) && !answersReleased) {
+            revealPolicy = "AFTER_SUBMIT";
+        }
+        if (quizId <= 0 && !showDifficultyTouched && swShowDifficulty != null) {
+            swShowDifficulty.setChecked("PRACTICE".equals(quizMode));
+        }
+        styleModeAndRevealUi();
+    }
+
+    private void pickRevealPolicy() {
+        if (answersReleased) {
+            toast("Đáp án đã được công bố cho học viên");
+            return;
+        }
+        int checked = 0;
+        for (int i = 0; i < REVEAL_VALUES.length; i++) {
+            if (REVEAL_VALUES[i].equals(revealPolicy)) { checked = i; break; }
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Chính sách mở đáp án")
+                .setSingleChoiceItems(REVEAL_LABELS, checked, (dialog, which) -> {
+                    revealPolicy = REVEAL_VALUES[which];
+                    dialog.dismiss();
+                    styleModeAndRevealUi();
+                })
+                .setNegativeButton("Đóng", null)
+                .show();
+    }
+
+    private void styleModeAndRevealUi() {
+        if (btnModeExam == null || btnModePractice == null) return;
+        boolean practice = "PRACTICE".equals(quizMode);
+        styleModePill(btnModeExam, !practice);
+        styleModePill(btnModePractice, practice);
+        if (tvDurationLabel != null) {
+            tvDurationLabel.setText(practice ? "Thời lượng (phút, tùy chọn)" : "Thời lượng (phút) *");
+        }
+        if (tvRevealPolicy != null) {
+            String lbl = REVEAL_LABELS[0];
+            for (int i = 0; i < REVEAL_VALUES.length; i++) {
+                if (REVEAL_VALUES[i].equals(revealPolicy)) { lbl = REVEAL_LABELS[i]; break; }
+            }
+            tvRevealPolicy.setText(answersReleased ? lbl + " (Đã công bố)" : lbl + " ▾");
+        }
+        if (boxRevealAt != null && tvRevealAt != null) {
+            boxRevealAt.setVisibility("AT_TIME".equals(revealPolicy) ? View.VISIBLE : View.GONE);
+            tvRevealAt.setText(revealAtIso != null ? HomeFormat.dateTime(revealAtIso) : "Chưa chọn ngày giờ");
+        }
+    }
+
+    private void styleModePill(TextView pill, boolean active) {
+        if (active) {
+            pill.setBackgroundResource(R.drawable.bg_round_12);
+            pill.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+            pill.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_on_surface));
+        } else {
+            pill.setBackground(null);
+            pill.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_text_muted));
+        }
+        pill.setAlpha(hasAttempts ? 0.6f : 1.0f);
+    }
+
+    /** target: 0 = start, 1 = end, 2 = revealAt */
+    private void pickDateTime(int target) {
         Calendar cal = Calendar.getInstance(VN_TZ);
-        Date parsed = HomeFormat.parse(isStart ? startIso : endIso);
+        String currentIso = target == 0 ? startIso : (target == 1 ? endIso : revealAtIso);
+        Date parsed = HomeFormat.parse(currentIso);
         if (parsed != null) cal.setTime(parsed);
 
         new DatePickerDialog(requireContext(), (dp, y, m, d) -> {
@@ -352,12 +536,15 @@ public class CreateEditQuizFragment extends Fragment {
                 SimpleDateFormat isoFmt = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
                 isoFmt.setTimeZone(VN_TZ);
                 String iso = isoFmt.format(cal.getTime());
-                if (isStart) {
+                if (target == 0) {
                     startIso = iso;
                     tvStartTime.setText(HomeFormat.dateTime(iso));
-                } else {
+                } else if (target == 1) {
                     endIso = iso;
                     tvEndTime.setText(HomeFormat.dateTime(iso));
+                } else {
+                    revealAtIso = iso;
+                    tvRevealAt.setText(HomeFormat.dateTime(iso));
                 }
             }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), true).show();
         }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show();
@@ -367,6 +554,12 @@ public class CreateEditQuizFragment extends Fragment {
         String desc = etDescription.getText().toString().trim();
         String grade = etGradeLevel.getText().toString().trim();
         String subj = etSubject.getText().toString().trim();
+        if (!answersReleased && "AT_TIME".equals(revealPolicy) && revealAtIso == null) {
+            toast("Vui lòng chọn thời điểm mở đáp án");
+            return;
+        }
+        String finalRevealAt = "AT_TIME".equals(revealPolicy) ? revealAtIso : null;
+
         if (hasAttempts) {
             if (endIso != null) {
                 Date endDate = HomeFormat.parse(endIso);
@@ -375,10 +568,14 @@ public class CreateEditQuizFragment extends Fragment {
                     return;
                 }
             }
-            // Đã có học viên làm bài: truyền null cho 4 trường lõi (title/duration/startTime/scoringConfig), giữ endTime/description/gradeLevel/subject
+            // Đã có học viên làm bài: truyền null cho trường lõi, giữ endTime/description/gradeLevel/subject và revealPolicy (nếu chưa công bố)
             UpdateQuizRequest req = new UpdateQuizRequest(
                     null, desc.isEmpty() ? null : desc, null, null, endIso, null,
-                    grade.isEmpty() ? null : grade, subj.isEmpty() ? null : subj);
+                    grade.isEmpty() ? null : grade, subj.isEmpty() ? null : subj,
+                    null, answersReleased ? null : revealPolicy, answersReleased ? null : finalRevealAt);
+            if ("PRACTICE".equals(quizMode) && swShowDifficulty != null) {
+                req.setShowDifficultyToStudents(swShowDifficulty.isChecked());
+            }
             btnSaveQuiz.setEnabled(false);
             Call<ApiResponse<QuizDto>> call = ApiClient.get(requireContext()).updateQuiz(quizId, req);
             activeCalls.add(call);
@@ -413,16 +610,32 @@ public class CreateEditQuizFragment extends Fragment {
             toast("Vui lòng nhập tên đề kiểm tra");
             return;
         }
-        int dur;
-        try {
-            dur = Integer.parseInt(etDuration.getText().toString().trim());
-        } catch (Exception e) {
-            toast("Thời lượng làm bài không hợp lệ");
-            return;
-        }
-        if (dur < 1 || dur > 600) {
-            toast("Thời lượng từ 1 đến 600 phút");
-            return;
+        String durRaw = etDuration.getText().toString().trim();
+        Integer dur = null;
+        if ("PRACTICE".equals(quizMode)) {
+            if (!durRaw.isEmpty()) {
+                try {
+                    dur = Integer.parseInt(durRaw);
+                } catch (Exception e) {
+                    toast("Thời lượng làm bài không hợp lệ");
+                    return;
+                }
+                if (dur < 1 || dur > 600) {
+                    toast("Thời lượng từ 1 đến 600 phút");
+                    return;
+                }
+            }
+        } else {
+            try {
+                dur = Integer.parseInt(durRaw);
+            } catch (Exception e) {
+                toast("Thời lượng làm bài không hợp lệ");
+                return;
+            }
+            if (dur < 1 || dur > 600) {
+                toast("Thời lượng từ 1 đến 600 phút");
+                return;
+            }
         }
         if (publishAfter && flowVm.getQuestions().isEmpty()) {
             toast("Đề phải có ít nhất 1 câu hỏi trước khi xuất bản");
@@ -445,7 +658,9 @@ public class CreateEditQuizFragment extends Fragment {
             CreateQuizRequest req = new CreateQuizRequest(
                     title, desc.isEmpty() ? null : desc, dur, startIso, endIso, sc,
                     grade.isEmpty() ? null : grade, subj.isEmpty() ? null : subj,
-                    flowVm.getQuestions());
+                    flowVm.getQuestions(), quizMode, revealPolicy, finalRevealAt);
+            req.setShowDifficultyToStudents(swShowDifficulty != null && swShowDifficulty.isChecked());
+            req.setBlueprint(buildBlueprintFromInputs());
             Call<ApiResponse<QuizDto>> call = ApiClient.get(requireContext()).createQuiz(courseId, req);
             activeCalls.add(call);
             call.enqueue(new Callback<ApiResponse<QuizDto>>() {
@@ -483,7 +698,10 @@ public class CreateEditQuizFragment extends Fragment {
         } else {
             UpdateQuizRequest req = new UpdateQuizRequest(
                     title, desc.isEmpty() ? null : desc, dur, startIso, endIso, sc,
-                    grade.isEmpty() ? null : grade, subj.isEmpty() ? null : subj);
+                    grade.isEmpty() ? null : grade, subj.isEmpty() ? null : subj,
+                    quizMode, revealPolicy, finalRevealAt);
+            req.setShowDifficultyToStudents(swShowDifficulty != null && swShowDifficulty.isChecked());
+            req.setBlueprint(buildBlueprintFromInputs());
             Call<ApiResponse<QuizDto>> call = ApiClient.get(requireContext()).updateQuiz(quizId, req);
             activeCalls.add(call);
             call.enqueue(new Callback<ApiResponse<QuizDto>>() {
@@ -577,6 +795,68 @@ public class CreateEditQuizFragment extends Fragment {
     private void setButtonsEnabled(boolean enabled) {
         if (btnSaveQuiz != null) btnSaveQuiz.setEnabled(enabled);
         if (btnPublishQuiz != null) btnPublishQuiz.setEnabled(enabled);
+    }
+
+    private void loadCourseCurriculumIfNeeded() {
+        if (courseId <= 0L || flowVm.getActiveCourseCurriculumRootId() != null) return;
+        Call<ApiResponse<CourseItem>> call = ApiClient.get(requireContext()).getCourse(courseId);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<CourseItem>>() {
+            @Override
+            public void onResponse(@NonNull Call<ApiResponse<CourseItem>> call, @NonNull Response<ApiResponse<CourseItem>> res) {
+                activeCalls.remove(call);
+                if (call.isCanceled() || !isAdded() || getView() == null) return;
+                if (res.isSuccessful() && res.body() != null && res.body().getData() != null
+                        && res.body().getData().getCurriculumRootId() != null) {
+                    flowVm.setActiveCourseCurriculumRootId(res.body().getData().getCurriculumRootId());
+                }
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<ApiResponse<CourseItem>> call, @NonNull Throwable t) {
+                activeCalls.remove(call);
+            }
+        });
+    }
+
+    private void refreshActualDifficultyCounts() {
+        if (tvActualNb == null || flowVm == null) return;
+        int nb = 0, th = 0, vd = 0, vdc = 0;
+        for (QuizQuestionInput q : flowVm.getQuestions()) {
+            String d = q.getDifficulty();
+            if ("NB".equals(d)) nb++;
+            else if ("TH".equals(d)) th++;
+            else if ("VD".equals(d)) vd++;
+            else if ("VDC".equals(d)) vdc++;
+        }
+        tvActualNb.setText("NB: " + nb);
+        tvActualTh.setText("TH: " + th);
+        tvActualVd.setText("VD: " + vd);
+        tvActualVdc.setText("VDC: " + vdc);
+    }
+
+    @Nullable
+    private QuizBlueprintDto buildBlueprintFromInputs() {
+        int nb = parseNonNegInt(etTargetNb != null ? etTargetNb.getText().toString() : "");
+        int th = parseNonNegInt(etTargetTh != null ? etTargetTh.getText().toString() : "");
+        int vd = parseNonNegInt(etTargetVd != null ? etTargetVd.getText().toString() : "");
+        int vdc = parseNonNegInt(etTargetVdc != null ? etTargetVdc.getText().toString() : "");
+        if (nb == 0 && th == 0 && vd == 0 && vdc == 0) return null;
+        java.util.Map<String, Integer> map = new java.util.LinkedHashMap<>();
+        if (nb > 0) map.put("NB", nb);
+        if (th > 0) map.put("TH", th);
+        if (vd > 0) map.put("VD", vd);
+        if (vdc > 0) map.put("VDC", vdc);
+        return new QuizBlueprintDto(map, null);
+    }
+
+    private static int parseNonNegInt(String raw) {
+        try {
+            int v = Integer.parseInt(raw.trim());
+            return Math.max(0, v);
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     private static double parsePositive(String raw, double fallback) {

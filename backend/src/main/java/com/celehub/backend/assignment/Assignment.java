@@ -43,6 +43,12 @@ public class Assignment {
     @Column(nullable = false)
     private boolean graded = true;
 
+    @Column(name = "allow_late", nullable = false)
+    private boolean allowLate = true;
+
+    @Column(nullable = false)
+    private boolean locked = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -71,5 +77,9 @@ public class Assignment {
     public BigDecimal getMaxScore() { return maxScore; }
     public void setMaxScore(BigDecimal maxScore) { this.maxScore = maxScore; }
     public boolean isGraded() { return graded; }
+    public boolean isAllowLate() { return allowLate; }
+    public void setAllowLate(boolean allowLate) { this.allowLate = allowLate; }
+    public boolean isLocked() { return locked; }
+    public void setLocked(boolean locked) { this.locked = locked; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 }

@@ -16,6 +16,16 @@ public class QuizDto {
     private String subject;
     private boolean template;
     private String createdAt;
+    private String mode;              // PRACTICE | EXAM
+    private String revealPolicy;      // AFTER_SUBMIT | AFTER_END | AT_TIME | MANUAL
+    private String revealAt;
+    private boolean answersReleased;
+    private boolean reviewAvailable;
+    private String reviewAvailableAt;
+    private String reviewLockReason;
+    private boolean showDifficultyToStudents;
+    private QuizBlueprintDto blueprint;
+    private long attemptCount;
 
     public Long getId() { return id; }
     public Long getCourseId() { return courseId; }
@@ -32,4 +42,15 @@ public class QuizDto {
     public String getSubject() { return subject; }
     public boolean isTemplate() { return template; }
     public String getCreatedAt() { return createdAt; }
+    public String getMode() { return mode; }
+    public boolean isPractice() { return "PRACTICE".equalsIgnoreCase(mode); }
+    public String getRevealPolicy() { return revealPolicy; }
+    public String getRevealAt() { return revealAt; }
+    public boolean isAnswersReleased() { return answersReleased; }
+    public boolean isReviewAvailable() { return reviewAvailable; }
+    public String getReviewAvailableAt() { return reviewAvailableAt; }
+    public String getReviewLockReason() { return reviewLockReason; }
+    public boolean isShowDifficultyToStudents() { return showDifficultyToStudents; }
+    public QuizBlueprintDto getBlueprint() { return blueprint; }
+    public long getAttemptCount() { return attemptCount; }
 }

@@ -13,6 +13,10 @@ public class QuizQuestionInput {
     private Integer imageHeight;
     private String pendingImage;
     private String correctAnswer;
+    private String difficulty;
+    private Long topicId;
+    private transient String topicName;
+    private String knowledgeNote;
     private List<QuizOptionInput> options = new ArrayList<>();
 
     public QuizQuestionInput() { }
@@ -28,6 +32,10 @@ public class QuizQuestionInput {
         q.setImageHeight(d.getImageHeight());
         q.setPendingImage(d.getPendingImage());
         q.setCorrectAnswer(d.getCorrectAnswer());
+        q.setDifficulty(d.getDifficulty());
+        q.setTopicId(d.getTopicId());
+        q.setTopicName(d.getTopicName() != null ? d.getTopicName() : d.getTopicPath());
+        q.setKnowledgeNote(d.getKnowledgeNote());
         List<QuizOptionInput> opts = new ArrayList<>();
         if (d.getOptions() != null) {
             for (QuizOptionDto o : d.getOptions()) opts.add(QuizOptionInput.fromDto(o));
@@ -54,6 +62,14 @@ public class QuizQuestionInput {
     public void setPendingImage(String pendingImage) { this.pendingImage = pendingImage; }
     public String getCorrectAnswer() { return correctAnswer; }
     public void setCorrectAnswer(String correctAnswer) { this.correctAnswer = correctAnswer; }
+    public String getDifficulty() { return difficulty; }
+    public void setDifficulty(String difficulty) { this.difficulty = difficulty; }
+    public Long getTopicId() { return topicId; }
+    public void setTopicId(Long topicId) { this.topicId = topicId; }
+    public String getTopicName() { return topicName; }
+    public void setTopicName(String topicName) { this.topicName = topicName; }
+    public String getKnowledgeNote() { return knowledgeNote; }
+    public void setKnowledgeNote(String knowledgeNote) { this.knowledgeNote = knowledgeNote; }
     public List<QuizOptionInput> getOptions() { return options; }
     public void setOptions(List<QuizOptionInput> options) { this.options = options != null ? options : new ArrayList<>(); }
 }

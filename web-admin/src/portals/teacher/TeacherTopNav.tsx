@@ -13,6 +13,7 @@ import { notificationsApi } from '@/api/endpoints/notifications';
 import { queryKeys } from '@/api/query-keys';
 import { useAuth } from '@/auth/AuthProvider';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -62,14 +63,14 @@ export function TeacherTopNav() {
   };
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-        {/* Left: Hamburger (mobile/tablet) + Brand + Teacher pill */}
+    <header className="sticky top-0 z-30 overflow-x-clip border-b border-border bg-card/95 backdrop-blur-sm">
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
+        {/* Left: Hamburger (mobile/tablet/small laptop) + Brand + Teacher pill */}
         <div className="flex items-center gap-2.5 shrink-0">
           <Button
             variant="outline"
             size="icon"
-            className="lg:hidden"
+            className="xl:hidden"
             aria-label="Mở menu giảng viên"
             onClick={() => setMobileOpen(true)}
           >
@@ -87,13 +88,13 @@ export function TeacherTopNav() {
             <span className="font-heading text-base font-bold tracking-tight">CeLeHub</span>
           </button>
 
-          <span className="hidden sm:inline-flex items-center rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-accent-foreground">
+          <span className="hidden 2xl:inline-flex items-center rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-accent-foreground whitespace-nowrap">
             Cổng Giảng viên
           </span>
         </div>
 
-        {/* Center: 6 horizontal nav links (desktop >= 1024px) */}
-        <nav aria-label="Điều hướng Giảng viên" className="hidden lg:flex items-center gap-1">
+        {/* Center: 6 horizontal nav links (desktop >= 1280px) */}
+        <nav aria-label="Điều hướng Giảng viên" className="hidden xl:flex items-center gap-0.5 2xl:gap-1 min-w-0">
           {TEACHER_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             return (
@@ -103,7 +104,7 @@ export function TeacherTopNav() {
                 end={item.end}
                 className={({ isActive }) =>
                   cn(
-                    'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'inline-flex items-center gap-1.5 rounded-full px-2.5 2xl:px-3 py-1.5 text-[13px] 2xl:text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     isActive
                       ? 'bg-accent text-accent-foreground font-semibold'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -122,7 +123,7 @@ export function TeacherTopNav() {
           <Button
             size="sm"
             onClick={() => navigate('/teacher/quizzes')}
-            className="hidden sm:inline-flex"
+            className="hidden sm:inline-flex whitespace-nowrap"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             Tạo Quiz
@@ -158,7 +159,12 @@ export function TeacherTopNav() {
                       key={n.id}
                       className="rounded-md border border-border bg-background/60 p-2.5 text-xs space-y-1"
                     >
-                      <div className="font-semibold text-foreground">{n.title}</div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="font-semibold text-foreground">{n.title}</div>
+                        {(n.priority === 'URGENT' || n.priority === 'WARNING') && (
+                          <StatusBadge status={n.priority} className="h-4 px-1.5 text-[10px]" />
+                        )}
+                      </div>
                       <p className="line-clamp-2 text-muted-foreground">{n.content}</p>
                       <div className="text-[11px] text-muted-foreground">
                         {fmtDateTime(n.createdAt)}
@@ -173,13 +179,14 @@ export function TeacherTopNav() {
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label="Tài khoản giảng viên"
-              className="inline-flex items-center gap-2 rounded-full border border-border bg-card py-1 pl-1 pr-2.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              title={user?.fullName ?? undefined}
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-card p-1 2xl:pl-1 2xl:pr-2.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Avatar className="h-7 w-7">
                 <AvatarImage src={user?.avatarUrl ?? undefined} alt={user?.fullName ?? ''} />
                 <AvatarFallback>{initials}</AvatarFallback>
               </Avatar>
-              <span className="hidden md:inline text-xs font-medium max-w-[130px] truncate">
+              <span className="hidden 2xl:inline text-xs font-medium max-w-[120px] truncate">
                 {user?.fullName}
               </span>
             </DropdownMenuTrigger>

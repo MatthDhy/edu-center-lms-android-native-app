@@ -12,7 +12,20 @@ export const queryKeys = {
   courseLessons: (id: number | string) => ['admin', 'courses', Number(id), 'lessons'] as const,
   courseRoster: (id: number | string) => ['admin', 'courses', Number(id), 'roster'] as const,
   courseMaterials: (id: number | string) => ['courses', Number(id), 'materials'] as const,
-  courseAssignments: (id: number | string) => ['courses', Number(id), 'assignments'] as const,
+  courseMaterialTree: (id: number | string, hideEmpty?: boolean) =>
+    ['courses', Number(id), 'materials', 'tree', { hideEmpty }] as const,
+  curricula: ['topics', 'curricula'] as const,
+  topicTree: (rootId?: number | null, includePending = true) =>
+    ['topics', 'tree', { rootId: rootId ?? null, includePending }] as const,
+  adminTopicTree: (rootId?: number | null) =>
+    ['admin', 'topics', 'tree', { rootId: rootId ?? null }] as const,
+  adminPendingTopics: ['admin', 'topics', 'pending'] as const,
+  knowledgeResolve: (questionId: number | string, courseId: number | string) =>
+    ['knowledge', 'resolve', Number(questionId), Number(courseId)] as const,
+  courseAssignments: (id: number | string, sort?: string) =>
+    sort
+      ? (['courses', Number(id), 'assignments', sort] as const)
+      : (['courses', Number(id), 'assignments'] as const),
   courseQuizzes: (id: number | string) => ['courses', Number(id), 'quizzes'] as const,
 
   adminTimetable: (from: string, to: string) => ['admin', 'lessons', { from, to }] as const,
@@ -44,6 +57,7 @@ export const queryKeys = {
   teacherCourseStudents: (id: number | string) => ['teacher', 'courses', Number(id), 'students'] as const,
   teacherLessons: (from: string, to: string) => ['teacher', 'lessons', { from, to }] as const,
   teacherTasks: ['teacher', 'tasks'] as const,
+  teacherTasksSorted: (sort?: string) => ['teacher', 'tasks', sort ?? 'created_desc'] as const,
   teacherLeave: (status?: string) => ['teacher', 'leave-requests', { status }] as const,
   teacherPayroll: (month: string) => ['teacher', 'payroll', month] as const,
 

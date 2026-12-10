@@ -20,6 +20,7 @@ import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.switchmaterial.SwitchMaterial;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -148,6 +149,9 @@ public class EditAssignmentFragment extends Fragment {
 
         String url = a.getAttachmentUrl();
         currentUrl = url == null || url.isEmpty() ? null : url;
+
+        ((SwitchMaterial) v.findViewById(R.id.swAllowLate)).setChecked(a.isAllowLate());
+        ((SwitchMaterial) v.findViewById(R.id.swLocked)).setChecked(a.isLocked());
 
         loaded = true;
         renderFile();
@@ -321,7 +325,9 @@ public class EditAssignmentFragment extends Fragment {
         String iso = deadlineChanged
                 ? isoFmt.format(deadline.getTime())
                 : null;
-        UpdateAssignmentBody body = new UpdateAssignmentBody(title, desc, iso, max);
+        boolean allowLate = ((SwitchMaterial) v.findViewById(R.id.swAllowLate)).isChecked();
+        boolean locked = ((SwitchMaterial) v.findViewById(R.id.swLocked)).isChecked();
+        UpdateAssignmentBody body = new UpdateAssignmentBody(title, desc, iso, max, allowLate, locked);
 
         saving = true;
         refreshSaveButton();

@@ -1,5 +1,6 @@
 package com.example.celehub.Fragment;
 
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -10,6 +11,8 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+
+import com.google.android.material.button.MaterialButton;
 
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -105,6 +108,16 @@ public class AssignmentDetailFragment extends Fragment {
         // Backend AssignmentDto không trả teacherName (dùng chung cho mọi role)
         text(v, R.id.tvTeacher).setVisibility(View.GONE);
 
+        TextView tvClosedReason = text(v, R.id.tvClosedReason);
+        boolean showClosedBanner = !a.canSubmitNow() && !a.isGraded();
+        tvClosedReason.setVisibility(showClosedBanner ? View.VISIBLE : View.GONE);
+        if (showClosedBanner) {
+            String reason = a.getClosedReason();
+            tvClosedReason.setText(reason != null && !reason.trim().isEmpty()
+                    ? reason
+                    : "Bài tập đã đóng nộp bài.");
+        }
+
         // Mô tả
         boolean hasDesc = a.getDescription() != null && !a.getDescription().trim().isEmpty();
         v.findViewById(R.id.cardDescription).setVisibility(hasDesc ? View.VISIBLE : View.GONE);
@@ -130,13 +143,24 @@ public class AssignmentDetailFragment extends Fragment {
             v.findViewById(R.id.btnDownload).setOnClickListener(open);
         }
 
-        // Nút dưới cùng: chưa nộp -> Nộp bài, đã nộp -> Sửa bài nộp, đã chấm -> chỉ xem
-        TextView button = text(v, R.id.btnAction);
-        button.setText(a.isGraded() ? "Xem bài đã chấm"
-                : a.isSubmitted() ? "Sửa bài nộp" : "Nộp bài");
+        // Nút dưới cùng: chưa nộp -> Nộp bài, đã nộp -> Sửa bài nộp (hoặc Xem bài nếu đã khóa), đã chấm -> chỉ xem
+        MaterialButton button = v.findViewById(R.id.btnAction);
+        boolean canOpenSubmitScreen = a.isGraded() || a.isSubmitted() || a.canSubmitNow();
+        if (a.isGraded()) {
+            button.setText("Xem bài đã chấm");
+        } else if (a.isSubmitted()) {
+            button.setText(a.canSubmitNow() ? "Sửa bài nộp" : "Xem bài đã nộp");
+        } else if (a.canSubmitNow()) {
+            button.setText("Nộp bài");
+        } else {
+            button.setText("Đã đóng nộp bài");
+        }
+        button.setEnabled(canOpenSubmitScreen);
+        button.setBackgroundTintList(ColorStateList.valueOf(requireContext().getColor(
+                canOpenSubmitScreen ? R.color.color_primary : R.color.color_disable)));
         v.findViewById(R.id.bottomBar).setVisibility(View.VISIBLE);
         button.setOnClickListener(x -> {
-            if (getParentFragmentManager().isStateSaved()) return;
+            if (!canOpenSubmitScreen || getParentFragmentManager().isStateSaved()) return;
             getParentFragmentManager()
                     .beginTransaction()
                     .replace(R.id.fragmentContainer, AssignmentSubmitFragment.newInstance(assignmentId, false))

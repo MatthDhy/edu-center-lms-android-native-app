@@ -16,6 +16,7 @@ public class QuizFlowViewModel extends ViewModel {
 
     private Long activeQuizId;
     private Long activeCourseId;
+    private Long activeCourseCurriculumRootId;
     private QuizDto activeQuiz;
     private final List<QuizQuestionInput> questions = new ArrayList<>();
     private QuizImportResponse importResult;
@@ -30,6 +31,11 @@ public class QuizFlowViewModel extends ViewModel {
 
     public Long getActiveCourseId() { return activeCourseId; }
     public void setActiveCourseId(Long activeCourseId) { this.activeCourseId = activeCourseId; }
+
+    public Long getActiveCourseCurriculumRootId() { return activeCourseCurriculumRootId; }
+    public void setActiveCourseCurriculumRootId(Long activeCourseCurriculumRootId) {
+        this.activeCourseCurriculumRootId = activeCourseCurriculumRootId;
+    }
 
     public QuizDto getActiveQuiz() { return activeQuiz; }
     public void setActiveQuiz(QuizDto activeQuiz) { this.activeQuiz = activeQuiz; }

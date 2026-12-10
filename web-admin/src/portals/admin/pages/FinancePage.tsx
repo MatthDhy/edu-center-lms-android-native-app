@@ -782,6 +782,7 @@ export function FinancePage() {
               rowKey={(b) => b.id}
               loading={billsQuery.isLoading}
               stickyFirstCol
+              stickyLastCol
               emptyTitle="Không có hóa đơn học phí nào"
               emptyDescription="Thử thay đổi bộ lọc hoặc bấm Tạo hóa đơn để phát hành khoản thu mới."
             />
@@ -840,6 +841,7 @@ export function FinancePage() {
                 rowKey={(t) => t.id}
                 loading={unmatchedQuery.isLoading}
                 stickyFirstCol
+                stickyLastCol
                 emptyTitle="Không có giao dịch chưa khớp"
                 emptyDescription="Mọi giao dịch SePay webhook đều đã được đối soát khớp hóa đơn."
               />

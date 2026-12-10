@@ -54,6 +54,7 @@ export function AssessmentsPage() {
   const qc = useQueryClient();
   const [tab, setTab] = React.useState('essay');
   const [courseId, setCourseId] = React.useState('');
+  const [essaySort, setEssaySort] = React.useState('deadline_asc');
   const [submissionsId, setSubmissionsId] = React.useState<number | null>(null);
   const [quizId, setQuizId] = React.useState<number | null>(null);
 
@@ -89,8 +90,8 @@ export function AssessmentsPage() {
   }, [coursesQuery.isLoading, courses, courseId]);
 
   const assignmentsQuery = useQuery({
-    queryKey: queryKeys.courseAssignments(courseId || 0),
-    queryFn: () => assessmentsApi.courseAssignments(Number(courseId)).then((r) => r.data),
+    queryKey: queryKeys.courseAssignments(courseId || 0, essaySort),
+    queryFn: () => assessmentsApi.courseAssignments(Number(courseId), essaySort).then((r) => r.data),
     enabled: Boolean(courseId) && tab === 'essay',
   });
 
@@ -177,7 +178,11 @@ export function AssessmentsPage() {
       header: 'Bài tập',
       cell: (a) => (
         <div>
-          <div className="font-semibold text-foreground">{a.title}</div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold text-foreground">{a.title}</span>
+            {a.locked && <StatusBadge status="LOCKED" label="Đã khóa" />}
+            {!a.allowLate && <StatusBadge status="CLOSED" label="Không nộp trễ" />}
+          </div>
           {a.attachmentUrl && (
             <a
               href={a.attachmentUrl}
@@ -258,7 +263,12 @@ export function AssessmentsPage() {
     {
       key: 'title',
       header: 'Tên bài Quiz',
-      cell: (q) => <span className="font-semibold">{q.title}</span>,
+      cell: (q) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-semibold">{q.title}</span>
+          <StatusBadge status={q.mode === 'PRACTICE' ? 'PRACTICE' : 'EXAM'} />
+        </div>
+      ),
     },
     {
       key: 'questions',
@@ -272,7 +282,7 @@ export function AssessmentsPage() {
       header: 'Thời lượng',
       headerClassName: 'text-center',
       className: 'text-center tabular-nums',
-      cell: (q) => `${q.durationMinutes} phút`,
+      cell: (q) => (q.durationMinutes != null ? `${q.durationMinutes} phút` : 'Không giới hạn'),
     },
     {
       key: 'window',
@@ -436,15 +446,29 @@ export function AssessmentsPage() {
         </TabsList>
 
         <TabsContent value="essay" className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <StatCard label="Bài tập đã giao" value={assignments.length} icon={ClipboardList} />
-            <StatCard label="Lượt nộp bài" value={totalSubmitted} icon={FileCheck2} />
-            <StatCard
-              label="Đã chấm điểm"
-              value={totalGraded}
-              hint={`còn ${Math.max(0, gradableSubmissions - totalGraded)} bài chờ chấm`}
-              icon={CheckCircle2}
-            />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-3">
+              <StatCard label="Bài tập đã giao" value={assignments.length} icon={ClipboardList} />
+              <StatCard label="Lượt nộp bài" value={totalSubmitted} icon={FileCheck2} />
+              <StatCard
+                label="Đã chấm điểm"
+                value={totalGraded}
+                hint={`còn ${Math.max(0, gradableSubmissions - totalGraded)} bài chờ chấm`}
+                icon={CheckCircle2}
+              />
+            </div>
+            <div className="w-56">
+              <Select value={essaySort} onValueChange={setEssaySort}>
+                <SelectTrigger aria-label="Sắp xếp bài tập">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="deadline_asc">Hạn nộp gần nhất</SelectItem>
+                  <SelectItem value="created_desc">Mới tạo nhất</SelectItem>
+                  <SelectItem value="pending_desc">Nhiều bài chờ chấm nhất</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           {assignmentsQuery.isError ? (
@@ -459,6 +483,7 @@ export function AssessmentsPage() {
               rowKey={(a) => a.id}
               loading={assignmentsQuery.isLoading}
               stickyFirstCol
+              stickyLastCol
               emptyTitle="Lớp này chưa có bài tập tự luận"
             />
           )}
@@ -477,6 +502,7 @@ export function AssessmentsPage() {
               rowKey={(q) => q.id}
               loading={quizzesQuery.isLoading}
               stickyFirstCol
+              stickyLastCol
               emptyTitle="Lớp này chưa có bài Quiz nào"
             />
           )}
@@ -521,6 +547,7 @@ export function AssessmentsPage() {
               rowKey={(b) => b.id}
               loading={bankQuery.isLoading}
               stickyFirstCol
+              stickyLastCol
               emptyTitle="Kho Quiz hiện chưa có đề mẫu nào"
               emptyDescription="Giảng viên có thể lưu đề vào Kho Quiz từ trình soạn thảo để Admin chia sẻ dùng chung."
             />

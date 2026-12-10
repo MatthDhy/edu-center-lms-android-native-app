@@ -107,7 +107,7 @@ public class NotificationService {
         notificationRepository.delete(own(userId, notificationId));
     }
 
-    // ---------- tạo thông báo loại CLASS (từ nghiệp vụ) ----------
+    // ---------- tạo thông báo loại CLASS / GENERAL (từ nghiệp vụ) ----------
 
     @Transactional
     public void create(Long userId, String title, String content) {
@@ -116,10 +116,27 @@ public class NotificationService {
 
     @Transactional
     public void create(Long userId, String title, String content, Long courseId, String refType, Long refId) {
+        create(userId, title, content, courseId, refType, refId, NotificationPriority.INFO, PushService.DEFAULT_CHANNEL);
+    }
+
+    @Transactional
+    public void create(Long userId, String title, String content, Long courseId, String refType, Long refId,
+                       NotificationPriority priority, String channelId) {
+        NotificationPriority prio = priority == null ? NotificationPriority.INFO : priority;
+        String ch = (channelId == null || channelId.isBlank()) ? PushService.DEFAULT_CHANNEL : channelId;
         notificationRepository.save(new Notification(userRepository.getReferenceById(userId), cut(title, 200), content,
-                NotificationType.CLASS, courseId, null, refType, refId));
+                NotificationType.CLASS, courseId, null, null, null, refType, refId, prio));
         pushService.sendToUsers(List.of(userId), cut(title, 200), content, null,
-                data(NotificationType.CLASS, courseId, refType, refId));
+                data(NotificationType.CLASS, courseId, refType, refId, prio, ch), ch);
+    }
+
+    @Transactional
+    public void createGeneral(Long userId, String title, String content) {
+        notificationRepository.save(new Notification(userRepository.getReferenceById(userId), cut(title, 200), content,
+                NotificationType.GENERAL, null, null, null, null, null, null, NotificationPriority.INFO));
+        pushService.sendToUsers(List.of(userId), cut(title, 200), content, null,
+                data(NotificationType.GENERAL, null, null, null, NotificationPriority.INFO, PushService.DEFAULT_CHANNEL),
+                PushService.DEFAULT_CHANNEL);
     }
 
     @Transactional
@@ -130,7 +147,8 @@ public class NotificationService {
     @Transactional
     public void createForUsers(Collection<Long> userIds, String title, String content,
                                Long courseId, String refType, Long refId) {
-        saveBatch(userIds, title, content, NotificationType.CLASS, courseId, null, null, null, refType, refId);
+        saveBatch(userIds, title, content, NotificationType.CLASS, courseId, null, null, null, refType, refId,
+                NotificationPriority.INFO, PushService.DEFAULT_CHANNEL);
     }
 
     // ---------- admin broadcast: loại GENERAL, có thể kèm 1 ảnh ----------
@@ -166,7 +184,8 @@ public class NotificationService {
         }
         Long courseId = course != null ? course.getId() : null;
         saveBatch(ids, req.title(), req.content(), NotificationType.GENERAL, courseId,
-                imageUrl, imageWidth, imageHeight, null, null);
+                imageUrl, imageWidth, imageHeight, null, null,
+                NotificationPriority.INFO, PushService.DEFAULT_CHANNEL);
         User sentBy = sentByUserId == null ? null : userRepository.getReferenceById(sentByUserId);
         broadcastLogRepository.save(new BroadcastLog(cut(req.title(), 200), req.content(), imageUrl,
                 imageWidth, imageHeight, req.target(), course, ids.size(), sentBy));
@@ -181,24 +200,29 @@ public class NotificationService {
 
     private void saveBatch(Collection<Long> userIds, String title, String content, NotificationType type,
                            Long courseId, String imageUrl, Integer imageWidth, Integer imageHeight,
-                           String refType, Long refId) {
+                           String refType, Long refId, NotificationPriority priority, String channelId) {
         if (userIds == null || userIds.isEmpty()) return;
+        NotificationPriority prio = priority == null ? NotificationPriority.INFO : priority;
+        String ch = (channelId == null || channelId.isBlank()) ? PushService.DEFAULT_CHANNEL : channelId;
         String t = cut(title, 200);
         List<Notification> batch = userIds.stream().distinct()
                 .map(id -> new Notification(userRepository.getReferenceById(id), t, content, type,
-                        courseId, imageUrl, imageWidth, imageHeight, refType, refId)).toList();
+                        courseId, imageUrl, imageWidth, imageHeight, refType, refId, prio)).toList();
         notificationRepository.saveAll(batch);
         pushService.sendToUsers(userIds.stream().distinct().toList(), t, content, imageUrl,
-                data(type, courseId, refType, refId));
+                data(type, courseId, refType, refId, prio, ch), ch);
     }
 
     /** Dữ liệu kèm push để app nhảy đúng màn khi người dùng bấm thông báo. */
-    private static Map<String, String> data(NotificationType type, Long courseId, String refType, Long refId) {
+    private static Map<String, String> data(NotificationType type, Long courseId, String refType, Long refId,
+                                            NotificationPriority priority, String channelId) {
         Map<String, String> m = new HashMap<>();
         m.put("type", type.name());
         if (courseId != null) m.put("courseId", String.valueOf(courseId));
         if (refType != null) m.put("refType", refType);
         if (refId != null) m.put("refId", String.valueOf(refId));
+        m.put("priority", (priority == null ? NotificationPriority.INFO : priority).name());
+        m.put("channelId", (channelId == null || channelId.isBlank()) ? PushService.DEFAULT_CHANNEL : channelId);
         return m;
     }
 

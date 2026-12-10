@@ -57,6 +57,10 @@ public class Notification {
     @Column(name = "ref_id")
     private Long refId;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private NotificationPriority priority = NotificationPriority.INFO;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -70,12 +74,18 @@ public class Notification {
 
     public Notification(User user, String title, String content, NotificationType type,
                         Long courseId, String imageUrl, String refType, Long refId) {
-        this(user, title, content, type, courseId, imageUrl, null, null, refType, refId);
+        this(user, title, content, type, courseId, imageUrl, null, null, refType, refId, NotificationPriority.INFO);
     }
 
     public Notification(User user, String title, String content, NotificationType type,
                         Long courseId, String imageUrl, Integer imageWidth, Integer imageHeight,
                         String refType, Long refId) {
+        this(user, title, content, type, courseId, imageUrl, imageWidth, imageHeight, refType, refId, NotificationPriority.INFO);
+    }
+
+    public Notification(User user, String title, String content, NotificationType type,
+                        Long courseId, String imageUrl, Integer imageWidth, Integer imageHeight,
+                        String refType, Long refId, NotificationPriority priority) {
         this(user, title, content);
         this.type = type == null ? NotificationType.CLASS : type;
         this.courseId = courseId;
@@ -84,6 +94,7 @@ public class Notification {
         this.imageHeight = imageHeight;
         this.refType = refType;
         this.refId = refId;
+        this.priority = priority == null ? NotificationPriority.INFO : priority;
     }
 
     public Long getId() { return id; }
@@ -99,5 +110,6 @@ public class Notification {
     public Integer getImageHeight() { return imageHeight; }
     public String getRefType() { return refType; }
     public Long getRefId() { return refId; }
+    public NotificationPriority getPriority() { return priority; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 }

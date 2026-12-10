@@ -1,8 +1,11 @@
 package com.example.celehub.Fragment;
 
 import android.content.res.ColorStateList;
-import android.graphics.Color;
+import android.graphics.Typeface;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -13,6 +16,7 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
@@ -48,9 +52,24 @@ import com.google.android.material.bottomnavigation.BottomNavigationView;
 public class HomeFragment extends Fragment {
 
     private static final int MAX_TASKS_SHOWN = 5;
+    private static final int MAX_URGENT_SHOWN = 3;
+    private static final long COUNTDOWN_TICK_MS = 60_000L;
 
     private final List<Call<?>> activeCalls = new ArrayList<>();
+    private final Handler countdownHandler = new Handler(Looper.getMainLooper());
+    private final List<TaskItem> latestTasks = new ArrayList<>();
+    private long loadedAtElapsedMs = 0L;
     private boolean isTeacher;
+
+    private final Runnable countdownRunnable = new Runnable() {
+        @Override
+        public void run() {
+            View v = getView();
+            if (!isAdded() || v == null) return;
+            bindTaskSections(v);
+            countdownHandler.postDelayed(this, COUNTDOWN_TICK_MS);
+        }
+    };
 
     @Nullable
     @Override
@@ -82,6 +101,7 @@ public class HomeFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        countdownHandler.removeCallbacks(countdownRunnable);
         for (Call<?> c : activeCalls) {
             c.cancel();
         }
@@ -221,45 +241,121 @@ public class HomeFragment extends Fragment {
         }
     }
 
-    /** 2. Bài tập sắp đến hạn (học viên) / đã giao (giảng viên). Hiện bài gần hạn nhất. */
+    /** 2. Khối "Cần làm gấp" (tối đa 3 mục URGENT/SOON) và "Bài tập sắp đến hạn". */
     private void bindTask(View view, @Nullable List<TaskItem> tasks) {
+        countdownHandler.removeCallbacks(countdownRunnable);
+        latestTasks.clear();
+        if (tasks != null) {
+            latestTasks.addAll(tasks);
+        }
+        loadedAtElapsedMs = SystemClock.elapsedRealtime();
+        bindTaskSections(view);
+        if (!latestTasks.isEmpty()) {
+            countdownHandler.postDelayed(countdownRunnable, COUNTDOWN_TICK_MS);
+        }
+    }
+
+    private void bindTaskSections(View view) {
+        View urgentSection = view.findViewById(R.id.llUrgentSection);
+        LinearLayout urgentList = view.findViewById(R.id.llUrgentTasks);
+        TextView tvUrgentCount = view.findViewById(R.id.tvUrgentCount);
         LinearLayout list = view.findViewById(R.id.llTasks);
-        View empty = view.findViewById(R.id.tvTaskEmpty);
+        TextView empty = view.findViewById(R.id.tvTaskEmpty);
+
+        urgentList.removeAllViews();
         list.removeAllViews();
 
-        if (tasks == null || tasks.isEmpty()) {
+        if (latestTasks.isEmpty()) {
+            urgentSection.setVisibility(View.GONE);
+            empty.setText(R.string.home_task_empty);
             empty.setVisibility(View.VISIBLE);
             return;
         }
-        empty.setVisibility(View.GONE);
+
+        long elapsedMinutes = Math.max(0L, (SystemClock.elapsedRealtime() - loadedAtElapsedMs) / 60_000L);
+        List<TaskItem> urgentItems = new ArrayList<>();
+        List<TaskItem> normalItems = new ArrayList<>();
+
+        for (TaskItem t : latestTasks) {
+            long currentMinutes = t.getMinutesLeft() - elapsedMinutes;
+            String level = HomeFormat.effectiveUrgency(t.getUrgencyLevel(), currentMinutes, t.isUrgent());
+            if (!isTeacher && ("URGENT".equals(level) || "SOON".equals(level))
+                    && urgentItems.size() < MAX_URGENT_SHOWN) {
+                urgentItems.add(t);
+            } else {
+                normalItems.add(t);
+            }
+        }
 
         LayoutInflater inflater = LayoutInflater.from(requireContext());
-        int count = Math.min(tasks.size(), MAX_TASKS_SHOWN);
-        for (int i = 0; i < count; i++) {
-            TaskItem t = tasks.get(i);
-            View row = inflater.inflate(R.layout.item_home_task, list, false);
-
-            text(row, R.id.tvTaskTitle).setText(t.getTitle());
-            text(row, R.id.tvTaskSub).setText(("QUIZ".equals(t.getType()) ? "Quiz • " : "")
-                    + HomeFormat.taskSub(t));
-
-            if ("QUIZ".equals(t.getType())) {
-                ((ImageView) row.findViewById(R.id.imgTaskIcon)).setImageResource(R.drawable.ic_home_quiz);
+        if (!urgentItems.isEmpty()) {
+            urgentSection.setVisibility(View.VISIBLE);
+            tvUrgentCount.setText(getString(R.string.home_urgent_count, urgentItems.size()));
+            for (TaskItem t : urgentItems) {
+                urgentList.addView(buildTaskCard(inflater, urgentList, t, elapsedMinutes));
             }
-
-            TextView badge = text(row, R.id.tvTaskBadge);
-            badge.setText(HomeFormat.remaining(t));
-            if (t.isUrgent()) {
-                badge.setBackgroundTintList(ColorStateList.valueOf(requireContext().getColor(R.color.color_danger_container)));
-                badge.setTextColor(requireContext().getColor(R.color.color_danger));
-            } else {
-                badge.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#FEF3C7")));
-                badge.setTextColor(Color.parseColor("#B45309"));
-            }
-
-            row.setOnClickListener(v -> openTask(t));
-            list.addView(row);
+        } else {
+            urgentSection.setVisibility(View.GONE);
         }
+
+        int count = Math.min(normalItems.size(), MAX_TASKS_SHOWN);
+        for (int i = 0; i < count; i++) {
+            list.addView(buildTaskCard(inflater, list, normalItems.get(i), elapsedMinutes));
+        }
+        if (count == 0) {
+            empty.setText(urgentItems.isEmpty() ? R.string.home_task_empty : R.string.home_other_tasks_empty);
+            empty.setVisibility(View.VISIBLE);
+        } else {
+            empty.setVisibility(View.GONE);
+        }
+    }
+
+    private View buildTaskCard(LayoutInflater inflater, ViewGroup parent, TaskItem t, long elapsedMinutes) {
+        View row = inflater.inflate(R.layout.item_home_task, parent, false);
+
+        text(row, R.id.tvTaskTitle).setText(t.getTitle());
+        text(row, R.id.tvTaskSub).setText(("QUIZ".equals(t.getType()) ? "Quiz • " : "")
+                + HomeFormat.taskSub(t));
+
+        ImageView icon = row.findViewById(R.id.imgTaskIcon);
+        if ("QUIZ".equals(t.getType())) {
+            icon.setImageResource(R.drawable.ic_home_quiz);
+        }
+
+        long currentMinutes = t.getMinutesLeft() - elapsedMinutes;
+        String level = HomeFormat.effectiveUrgency(t.getUrgencyLevel(), currentMinutes, t.isUrgent());
+        TextView badge = text(row, R.id.tvTaskBadge);
+        badge.setText(HomeFormat.urgencyBadgeText(level, currentMinutes));
+
+        int fgColor;
+        int bgColor;
+        switch (level) {
+            case "URGENT":
+                fgColor = ContextCompat.getColor(requireContext(), R.color.color_danger);
+                bgColor = ContextCompat.getColor(requireContext(), R.color.color_danger_container);
+                badge.setTypeface(badge.getTypeface(), Typeface.BOLD);
+                break;
+            case "SOON":
+            case "OVERDUE":
+                fgColor = ContextCompat.getColor(requireContext(), R.color.color_warning);
+                bgColor = ContextCompat.getColor(requireContext(), R.color.color_warning_container);
+                break;
+            case "CLOSED":
+                fgColor = ContextCompat.getColor(requireContext(), R.color.color_text_secondary);
+                bgColor = ContextCompat.getColor(requireContext(), R.color.color_outline);
+                break;
+            default:
+                fgColor = ContextCompat.getColor(requireContext(), R.color.color_info);
+                bgColor = ContextCompat.getColor(requireContext(), R.color.color_primary_container);
+                break;
+        }
+        badge.setBackgroundTintList(ColorStateList.valueOf(bgColor));
+        badge.setTextColor(fgColor);
+        icon.setBackgroundTintList(ColorStateList.valueOf(bgColor));
+        icon.setImageTintList(ColorStateList.valueOf(fgColor));
+
+        row.setOnClickListener(v -> openTask(t));
+        return row;
     }
 
     // ===================== Điều hướng =====================

@@ -2,7 +2,7 @@
 <!-- Đặt vào res/color/nav_icon_color.xml (tạo thư mục color nếu chưa có) -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Tab đang chọn: icon trắng (nằm trên nền tím) -->
-    <item android:color="#FFFFFF" android:state_checked="true" />
+    <item android:color="@color/white" android:state_checked="true" />
     <!-- Tab chưa chọn: xám -->
-    <item android:color="#6B7280" />
+    <item android:color="@color/color_text_muted" />
 </selector>

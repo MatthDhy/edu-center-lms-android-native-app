@@ -8,6 +8,11 @@ public class QuizResultDto {
     private int totalQuestions;
     private boolean autoSubmitted;
     private String submittedAt;
+    private String mode;
+    private int attemptNo;
+    private boolean reviewAvailable;
+    private String reviewAvailableAt;
+    private String reviewLockReason;
 
     public Long getAttemptId() { return attemptId; }
     public Long getQuizId() { return quizId; }
@@ -16,4 +21,10 @@ public class QuizResultDto {
     public int getTotalQuestions() { return totalQuestions; }
     public boolean isAutoSubmitted() { return autoSubmitted; }
     public String getSubmittedAt() { return submittedAt; }
+    public String getMode() { return mode; }
+    public boolean isPractice() { return "PRACTICE".equalsIgnoreCase(mode); }
+    public int getAttemptNo() { return attemptNo; }
+    public boolean isReviewAvailable() { return reviewAvailable; }
+    public String getReviewAvailableAt() { return reviewAvailableAt; }
+    public String getReviewLockReason() { return reviewLockReason; }
 }

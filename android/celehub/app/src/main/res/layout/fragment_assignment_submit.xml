@@ -99,6 +99,19 @@
                 android:textSize="13sp"
                 android:visibility="gone" />
 
+            <TextView
+                android:id="@+id/tvClosedReason"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_round_12"
+                android:backgroundTint="@color/color_danger_container"
+                android:fontFamily="@font/inter_semibold"
+                android:padding="12dp"
+                android:textColor="@color/color_danger"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
             <!-- Đề bài -->
             <LinearLayout
                 android:id="@+id/llBrief"

@@ -25,7 +25,8 @@ public class TeacherTaskController {
     @GetMapping("/tasks")
     @PreAuthorize("hasRole('TEACHER')")
     public ApiResponse<List<TeacherTaskDto>> tasks(@AuthenticationPrincipal AuthUser me,
-                                                   @RequestParam(required = false) Long courseId) {
-        return ApiResponse.success(service.list(me, courseId));
+                                                   @RequestParam(required = false) Long courseId,
+                                                   @RequestParam(required = false) String sort) {
+        return ApiResponse.success(service.list(me, courseId, sort));
     }
 }

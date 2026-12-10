@@ -10,6 +10,8 @@ public class CourseItem {
     private long tuitionFee;
     private Integer totalSessions;   // có thể null
     private String status;           // ACTIVE | CLOSED
+    private Long curriculumRootId;
+    private String curriculumLabel;
     private long studentCount;
     private long lessonCount;        // số buổi chưa hủy
     private long heldCount;          // số buổi đã kết thúc
@@ -22,6 +24,8 @@ public class CourseItem {
     public long getStudentCount() { return studentCount; }
     public long getHeldCount() { return heldCount; }
     public String getStatus() { return status; }
+    public Long getCurriculumRootId() { return curriculumRootId; }
+    public String getCurriculumLabel() { return curriculumLabel; }
 
     /** Tổng số buổi: ưu tiên totalSessions, không có thì lấy số buổi đã xếp lịch. */
     public long getTotalSessions() {

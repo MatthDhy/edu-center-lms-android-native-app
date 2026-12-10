@@ -1,5 +1,12 @@
 import { http, multipartConfig } from '../http';
-import type { CourseDto, CourseStatus, EnrolledStudentDto, LessonDto, MaterialDto } from '../types';
+import type {
+  CourseDto,
+  CourseMaterialTreeDto,
+  CourseStatus,
+  EnrolledStudentDto,
+  LessonDto,
+  MaterialDto,
+} from '../types';
 
 export const coursesApi = {
   list: (params?: { status?: CourseStatus; teacherId?: number; search?: string }) =>
@@ -13,6 +20,7 @@ export const coursesApi = {
     teacherId: number;
     tuitionFee: number;
     totalSessions?: number | null;
+    curriculumRootId?: number | null;
   }) => http.post<CourseDto>('/api/admin/courses', payload),
 
   update: (
@@ -24,8 +32,13 @@ export const coursesApi = {
       tuitionFee?: number;
       totalSessions?: number | null;
       status?: CourseStatus;
+      curriculumRootId?: number | null;
+      clearCurriculum?: boolean;
     }
   ) => http.put<CourseDto>(`/api/admin/courses/${id}`, payload),
+
+  updateCurriculum: (id: number, curriculumRootId: number | null) =>
+    http.patch<CourseDto>(`/api/courses/${id}/curriculum`, { curriculumRootId }),
 
   remove: (id: number) => http.delete<void>(`/api/admin/courses/${id}`),
 
@@ -70,8 +83,24 @@ export const coursesApi = {
 
   materials: (courseId: number) => http.get<MaterialDto[]>(`/api/courses/${courseId}/materials`),
 
+  materialTree: (courseId: number, hideEmpty?: boolean) =>
+    http.get<CourseMaterialTreeDto>(`/api/courses/${courseId}/materials/tree`, {
+      params: hideEmpty !== undefined ? { hideEmpty } : undefined,
+    }),
+
   addMaterial: (courseId: number, formData: FormData) =>
     http.post<MaterialDto>(`/api/courses/${courseId}/materials`, formData, multipartConfig),
+
+  updateMaterial: (
+    id: number,
+    payload: {
+      title?: string;
+      description?: string;
+      topicId?: number | null;
+      clearTopic?: boolean;
+      pageHint?: string | null;
+    }
+  ) => http.patch<MaterialDto>(`/api/materials/${id}`, payload),
 
   deleteMaterial: (id: number) => http.delete<void>(`/api/materials/${id}`),
 };

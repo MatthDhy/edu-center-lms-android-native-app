@@ -91,6 +91,16 @@
                         android:layout_marginTop="6dp"
                         android:textColor="@color/color_text_muted"
                         android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/tvMetaBadges"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:fontFamily="@font/inter_semibold"
+                        android:textColor="@color/color_danger"
+                        android:textSize="12sp"
+                        android:visibility="gone" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -179,11 +189,22 @@
                 android:textSize="14sp"
                 android:visibility="gone" />
 
+            <!-- Khóa / Mở lại nộp bài -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnToggleLock"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="24dp"
+                android:text="Khóa nộp bài"
+                android:visibility="gone"
+                app:cornerRadius="14dp" />
+
             <!-- Sửa / Xóa -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="10dp"
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton

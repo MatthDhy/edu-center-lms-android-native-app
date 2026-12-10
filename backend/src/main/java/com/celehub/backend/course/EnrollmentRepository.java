@@ -4,8 +4,11 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+
+import jakarta.persistence.LockModeType;
 
 public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
 
@@ -31,6 +34,10 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
             WHERE e.course.id = :courseId AND e.status = 'ACTIVE'
             ORDER BY s.fullName ASC""")
     List<Enrollment> findActiveByCourse(@Param("courseId") Long courseId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM Enrollment e WHERE e.course.id = :courseId AND e.student.id = :studentId AND e.status = 'ACTIVE'")
+    Optional<Enrollment> lockActive(@Param("courseId") Long courseId, @Param("studentId") Long studentId);
 
     @Query("SELECT e.student.id FROM Enrollment e WHERE e.course.id = :courseId AND e.status = 'ACTIVE'")
     List<Long> findActiveStudentIds(@Param("courseId") Long courseId);

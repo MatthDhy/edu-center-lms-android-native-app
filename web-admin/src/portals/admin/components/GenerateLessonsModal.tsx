@@ -5,6 +5,7 @@ import { coursesApi } from '@/api/endpoints/courses';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -91,7 +92,8 @@ export function GenerateLessonsModal({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-4 flex min-h-0 flex-1 flex-col">
+          <DialogBody className="space-y-4">
           {error && (
             <div
               role="alert"
@@ -195,6 +197,7 @@ export function GenerateLessonsModal({
               />
             </div>
           </div>
+          </DialogBody>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

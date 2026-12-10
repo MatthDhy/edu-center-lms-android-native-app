@@ -68,14 +68,19 @@ public final class StatusChip {
             case "OVERDUE":
                 apply(chip, "Quá hạn", Variant.DANGER);
                 break;
+            case "CLOSED":
+                apply(chip, "Đã khóa", Variant.NEUTRAL);
+                break;
             default:
                 apply(chip, "Chưa nộp", Variant.PRIMARY);
         }
     }
     /** Chip trạng thái bài tập đã giao (giáo viên). */
     public static void forTeacherAssignment(TextView chip, AssignmentItem a) {
-        if (a.isClosed()) {
-            apply(chip, "Đã đóng", Variant.NEUTRAL);
+        if (a.isLocked()) {
+            apply(chip, "Đã khóa", Variant.DANGER);
+        } else if (a.isPastDeadline()) {
+            apply(chip, "Hết hạn", Variant.NEUTRAL);
         } else {
             apply(chip, "Đang mở", Variant.WARNING);
         }

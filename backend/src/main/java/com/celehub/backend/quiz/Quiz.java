@@ -7,6 +7,8 @@ import org.hibernate.type.SqlTypes;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -66,6 +68,30 @@ public class Quiz {
     @Column(name = "scoring_config", columnDefinition = "jsonb", nullable = false)
     private ScoringConfig scoringConfig = ScoringConfig.defaults();
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private QuizMode mode = QuizMode.EXAM;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reveal_policy", nullable = false, length = 20)
+    private RevealPolicy revealPolicy = RevealPolicy.AFTER_END;
+
+    @Column(name = "reveal_at")
+    private LocalDateTime revealAt;
+
+    @Column(name = "answers_released", nullable = false)
+    private boolean answersReleased = false;
+
+    @Column(name = "answers_released_at")
+    private LocalDateTime answersReleasedAt;
+
+    @Column(name = "show_difficulty_to_students", nullable = false)
+    private boolean showDifficultyToStudents = false;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private QuizBlueprint blueprint;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -110,5 +136,23 @@ public class Quiz {
     public void setScoringConfig(ScoringConfig scoringConfig) {
         this.scoringConfig = scoringConfig == null ? ScoringConfig.defaults() : scoringConfig.withDefaults();
     }
+    public QuizMode getMode() { return mode == null ? QuizMode.EXAM : mode; }
+    public void setMode(QuizMode mode) { this.mode = mode == null ? QuizMode.EXAM : mode; }
+    public RevealPolicy getRevealPolicy() { return revealPolicy == null ? RevealPolicy.AFTER_END : revealPolicy; }
+    public void setRevealPolicy(RevealPolicy revealPolicy) {
+        this.revealPolicy = revealPolicy == null ? RevealPolicy.AFTER_END : revealPolicy;
+    }
+    public LocalDateTime getRevealAt() { return revealAt; }
+    public void setRevealAt(LocalDateTime revealAt) { this.revealAt = revealAt; }
+    public boolean isAnswersReleased() { return answersReleased; }
+    public void setAnswersReleased(boolean answersReleased) { this.answersReleased = answersReleased; }
+    public LocalDateTime getAnswersReleasedAt() { return answersReleasedAt; }
+    public void setAnswersReleasedAt(LocalDateTime answersReleasedAt) { this.answersReleasedAt = answersReleasedAt; }
+    public boolean isShowDifficultyToStudents() { return showDifficultyToStudents; }
+    public void setShowDifficultyToStudents(boolean showDifficultyToStudents) {
+        this.showDifficultyToStudents = showDifficultyToStudents;
+    }
+    public QuizBlueprint getBlueprint() { return blueprint; }
+    public void setBlueprint(QuizBlueprint blueprint) { this.blueprint = blueprint; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 }

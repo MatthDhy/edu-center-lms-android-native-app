@@ -19,6 +19,7 @@ import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.switchmaterial.SwitchMaterial;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -239,15 +240,18 @@ public class CreateAssignmentFragment extends Fragment {
         isoFmt.setTimeZone(VN_TZ);
         String iso = isoFmt.format(deadline.getTime());
 
+        boolean allowLate = ((SwitchMaterial) v.findViewById(R.id.swAllowLate)).isChecked();
         RequestBody titleBody = FileUtils.text(title);
         RequestBody descBody = description.isEmpty() ? null : FileUtils.text(description);
         RequestBody deadlineBody = FileUtils.text(iso);
+        RequestBody allowLateBody = FileUtils.text(String.valueOf(allowLate));
         MultipartBody.Part file = picked == null ? null
                 : FileUtils.toPart(requireContext().getContentResolver(), picked, "file");
 
         setSubmitting(true);
         Call<ApiResponse<AssignmentItem>> call = ApiClient.get(requireContext())
-                .createAssignment(courseIds[selected], titleBody, descBody, deadlineBody, file);
+                .createAssignment(courseIds[selected], titleBody, descBody, deadlineBody,
+                        null, null, allowLateBody, file);
         activeCalls.add(call);
         call.enqueue(new Callback<ApiResponse<AssignmentItem>>() {
                     @Override

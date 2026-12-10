@@ -112,6 +112,83 @@
                     android:textSize="15sp" />
             </LinearLayout>
 
+            <!-- Bài học (theo khung chương trình) -->
+            <LinearLayout
+                android:id="@+id/boxTopicPicker"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_search_box"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="14dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/topic_picker_title"
+                        android:textColor="@color/color_text_muted"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/tvTopicValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="@font/inter_semibold"
+                        android:text="@string/topic_uncategorized"
+                        android:textColor="@color/color_on_surface"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/inter_semibold"
+                    android:text="Chọn ›"
+                    android:textColor="@color/color_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <!-- Ghi chú trang / mục -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_search_box"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/mat_page_hint_label"
+                    android:textColor="@color/color_text_muted"
+                    android:textSize="11sp" />
+
+                <EditText
+                    android:id="@+id/etPageHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:background="@null"
+                    android:hint="@string/mat_page_hint_placeholder"
+                    android:inputType="text"
+                    android:maxLength="120"
+                    android:padding="0dp"
+                    android:textColor="@color/color_on_surface"
+                    android:textColorHint="@color/color_text_muted"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
             <!-- Tệp tài liệu (bắt buộc) -->
             <TextView
                 android:layout_width="match_parent"

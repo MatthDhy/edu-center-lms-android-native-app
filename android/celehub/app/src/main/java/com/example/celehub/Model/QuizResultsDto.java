@@ -13,6 +13,7 @@ public class QuizResultsDto {
     private List<Integer> histogram;
     private List<StudentResultDto> students;
     private List<QuestionStatDto> questionStats;
+    private List<DifficultyStatDto> difficultyStats;
 
     public QuizDto getQuiz() { return quiz; }
     public int getTotalStudents() { return totalStudents; }
@@ -24,6 +25,7 @@ public class QuizResultsDto {
     public List<Integer> getHistogram() { return histogram; }
     public List<StudentResultDto> getStudents() { return students; }
     public List<QuestionStatDto> getQuestionStats() { return questionStats; }
+    public List<DifficultyStatDto> getDifficultyStats() { return difficultyStats; }
 
     public static class StudentResultDto {
         private Long studentId;
@@ -37,6 +39,8 @@ public class QuizResultsDto {
         private String startedAt;
         private String submittedAt;
         private Long durationSeconds;
+        private int attemptCount;
+        private Double bestScore;
 
         public Long getStudentId() { return studentId; }
         public Long getAttemptId() { return attemptId; }
@@ -49,6 +53,8 @@ public class QuizResultsDto {
         public String getStartedAt() { return startedAt; }
         public String getSubmittedAt() { return submittedAt; }
         public Long getDurationSeconds() { return durationSeconds; }
+        public int getAttemptCount() { return attemptCount; }
+        public Double getBestScore() { return bestScore; }
     }
 
     public static class OptionStatDto {

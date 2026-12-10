@@ -19,12 +19,16 @@ import androidx.fragment.app.Fragment;
 import com.example.celehub.API.ApiClient;
 import com.example.celehub.API.ApiErrors;
 import com.example.celehub.Model.ApiResponse;
+import com.example.celehub.Model.QuizDto;
 import com.example.celehub.Model.QuizResultsDto;
 import com.example.celehub.R;
 import com.example.celehub.Util.ChildHeader;
+import com.example.celehub.Util.DifficultyStatsRenderer;
 import com.example.celehub.Util.HomeFormat;
 import com.example.celehub.Util.StatusChip;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.List;
 import java.util.Locale;
@@ -43,9 +47,12 @@ public class QuizResultsFragment extends Fragment {
     private boolean showQuestionsTab;
 
     private ProgressBar progressLoading;
-    private TextView tvQuizTitle, tvAvgScore, tvSubmittedRatio, tvMinMax, tabStudents, tabQuestions;
-    private LinearLayout llHistogram, llListContainer;
+    private TextView tvQuizTitle, tvModeBadge, tvReleasedBadge, tvAvgScore, tvSubmittedRatio, tvMinMax, tabStudents, tabQuestions;
+    private MaterialButton btnReleaseAnswers;
+    private View llDifficultySection;
+    private LinearLayout llHistogram, llDifficultyStats, llListContainer;
     private Call<ApiResponse<QuizResultsDto>> call;
+    private Call<ApiResponse<QuizDto>> releaseCall;
 
     public static QuizResultsFragment newInstance(long quizId) {
         QuizResultsFragment f = new QuizResultsFragment();
@@ -66,16 +73,22 @@ public class QuizResultsFragment extends Fragment {
 
         progressLoading = root.findViewById(R.id.progressLoading);
         tvQuizTitle = root.findViewById(R.id.tvQuizTitle);
+        tvModeBadge = root.findViewById(R.id.tvModeBadge);
+        tvReleasedBadge = root.findViewById(R.id.tvReleasedBadge);
+        btnReleaseAnswers = root.findViewById(R.id.btnReleaseAnswers);
         tvAvgScore = root.findViewById(R.id.tvAvgScore);
         tvSubmittedRatio = root.findViewById(R.id.tvSubmittedRatio);
         tvMinMax = root.findViewById(R.id.tvMinMax);
         tabStudents = root.findViewById(R.id.tabStudents);
         tabQuestions = root.findViewById(R.id.tabQuestions);
         llHistogram = root.findViewById(R.id.llHistogram);
+        llDifficultySection = root.findViewById(R.id.llDifficultySection);
+        llDifficultyStats = root.findViewById(R.id.llDifficultyStats);
         llListContainer = root.findViewById(R.id.llListContainer);
 
         tabStudents.setOnClickListener(v -> { showQuestionsTab = false; styleTabs(); renderList(); });
         tabQuestions.setOnClickListener(v -> { showQuestionsTab = true; styleTabs(); renderList(); });
+        btnReleaseAnswers.setOnClickListener(v -> confirmReleaseAnswers());
         styleTabs();
 
         return root;
@@ -90,15 +103,22 @@ public class QuizResultsFragment extends Fragment {
     @Override
     public void onDestroyView() {
         if (call != null) call.cancel();
+        if (releaseCall != null) releaseCall.cancel();
         call = null;
+        releaseCall = null;
         progressLoading = null;
         tvQuizTitle = null;
+        tvModeBadge = null;
+        tvReleasedBadge = null;
+        btnReleaseAnswers = null;
         tvAvgScore = null;
         tvSubmittedRatio = null;
         tvMinMax = null;
         tabStudents = null;
         tabQuestions = null;
         llHistogram = null;
+        llDifficultySection = null;
+        llDifficultyStats = null;
         llListContainer = null;
         super.onDestroyView();
     }
@@ -134,13 +154,70 @@ public class QuizResultsFragment extends Fragment {
 
     private void bindOverview() {
         if (results == null) return;
-        if (results.getQuiz() != null) tvQuizTitle.setText(results.getQuiz().getTitle());
+        QuizDto q = results.getQuiz();
+        if (q != null) {
+            tvQuizTitle.setText(q.getTitle());
+            boolean practice = q.isPractice();
+            StatusChip.apply(tvModeBadge, practice ? "Ôn tập" : "Kiểm tra",
+                    practice ? StatusChip.Variant.PRIMARY : StatusChip.Variant.WARNING);
+            boolean isManual = "MANUAL".equals(q.getRevealPolicy());
+            btnReleaseAnswers.setVisibility(isManual && !q.isAnswersReleased() ? View.VISIBLE : View.GONE);
+            tvReleasedBadge.setVisibility(isManual && q.isAnswersReleased() ? View.VISIBLE : View.GONE);
+        }
         tvAvgScore.setText(results.getAvgScore() != null ? HomeFormat.score(results.getAvgScore()) : "--");
         tvSubmittedRatio.setText(results.getSubmittedCount() + "/" + results.getTotalStudents());
         String minS = results.getMinScore() != null ? HomeFormat.score(results.getMinScore()) : "--";
         String maxS = results.getMaxScore() != null ? HomeFormat.score(results.getMaxScore()) : "--";
         tvMinMax.setText(minS + " / " + maxS);
         renderHistogram(results.getHistogram());
+        if (llDifficultyStats != null) {
+            DifficultyStatsRenderer.bind(llDifficultyStats, llDifficultySection, results.getDifficultyStats());
+        }
+    }
+
+    private void confirmReleaseAnswers() {
+        if (!isAdded()) return;
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Công bố đáp án?")
+                .setMessage("Học viên đã nộp bài sẽ xem được đáp án đúng và lời giải chi tiết. Thao tác này không thể hoàn tác.")
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton("Công bố", (d, w) -> releaseAnswers())
+                .show();
+    }
+
+    private void releaseAnswers() {
+        if (btnReleaseAnswers != null) {
+            btnReleaseAnswers.setEnabled(false);
+            btnReleaseAnswers.setText("Đang công bố...");
+        }
+        if (releaseCall != null) releaseCall.cancel();
+        releaseCall = ApiClient.get(requireContext()).releaseQuizAnswers(quizId);
+        releaseCall.enqueue(new Callback<ApiResponse<QuizDto>>() {
+            @Override
+            public void onResponse(@NonNull Call<ApiResponse<QuizDto>> call, @NonNull Response<ApiResponse<QuizDto>> res) {
+                if (!isAdded() || getView() == null) return;
+                if (btnReleaseAnswers != null) {
+                    btnReleaseAnswers.setEnabled(true);
+                    btnReleaseAnswers.setText("Công bố đáp án cho học viên");
+                }
+                if (res.isSuccessful()) {
+                    Toast.makeText(requireContext(), "Đã công bố đáp án cho học viên", Toast.LENGTH_SHORT).show();
+                    load();
+                } else {
+                    Toast.makeText(requireContext(), ApiErrors.messageOf(res, "Không thể công bố đáp án"), Toast.LENGTH_LONG).show();
+                }
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<ApiResponse<QuizDto>> call, @NonNull Throwable t) {
+                if (call.isCanceled() || !isAdded() || getView() == null) return;
+                if (btnReleaseAnswers != null) {
+                    btnReleaseAnswers.setEnabled(true);
+                    btnReleaseAnswers.setText("Công bố đáp án cho học viên");
+                }
+                Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 
     private void renderHistogram(@Nullable List<Integer> buckets10) {
@@ -217,15 +294,19 @@ public class QuizResultsFragment extends Fragment {
                 tvName.setTextColor(0xFF18181B);
                 info.addView(tvName);
 
+                boolean practice = results.getQuiz() != null && results.getQuiz().isPractice();
                 String st = s.getStatus() == null ? "NOT_STARTED" : s.getStatus();
                 boolean canViewAttempt = "SUBMITTED".equals(st) && s.getAttemptId() != null && s.getAttemptId() > 0;
                 String sub;
                 if ("SUBMITTED".equals(st)) {
                     sub = "Nộp lúc " + HomeFormat.dateTime(s.getSubmittedAt())
-                            + (s.getExitCount() > 0 ? " · Thoát: " + s.getExitCount() : "")
+                            + (practice && s.getAttemptCount() > 0
+                                    ? " · " + s.getAttemptCount() + " lượt"
+                                      + (s.getBestScore() != null ? " · Cao nhất: " + HomeFormat.score(s.getBestScore()) + "đ" : "")
+                                    : (s.getExitCount() > 0 ? " · Thoát: " + s.getExitCount() : ""))
                             + (canViewAttempt ? " · Xem bài làm ›" : "");
                 } else if ("IN_PROGRESS".equals(st)) {
-                    sub = "Đang làm dở · Thoát: " + s.getExitCount();
+                    sub = practice ? "Đang làm lượt #" + Math.max(1, s.getAttemptCount()) : "Đang làm dở · Thoát: " + s.getExitCount();
                 } else {
                     sub = "Chưa làm bài";
                 }

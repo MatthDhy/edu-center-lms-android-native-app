@@ -58,6 +58,18 @@ const STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
 
   TRUE_FALSE: { label: 'Phần II · Đúng/Sai', tone: 'lavender' },
   SHORT_ANSWER: { label: 'Phần III · Trả lời ngắn', tone: 'amber' },
+  PRACTICE: { label: 'Ôn tập', tone: 'info' },
+  EXAM: { label: 'Kiểm tra', tone: 'lavender' },
+
+  NB: { label: 'NB · Nhận biết', tone: 'info' },
+  TH: { label: 'TH · Thông hiểu', tone: 'success' },
+  VD: { label: 'VD · Vận dụng', tone: 'warning' },
+  VDC: { label: 'VDC · Vận dụng cao', tone: 'danger' },
+
+  URGENT: { label: 'Gấp', tone: 'danger' },
+  WARNING: { label: 'Nhắc hạn', tone: 'warning' },
+  SOON: { label: 'Sắp hạn', tone: 'warning' },
+  NORMAL: { label: 'Còn hạn', tone: 'info' },
 };
 
 export interface StatusBadgeProps {

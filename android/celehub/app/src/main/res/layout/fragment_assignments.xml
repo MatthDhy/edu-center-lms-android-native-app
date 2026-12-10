@@ -180,11 +180,13 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
+                    android:ellipsize="end"
                     android:gravity="center"
+                    android:maxLines="1"
                     android:paddingTop="9dp"
                     android:paddingBottom="9dp"
-                    android:text="Quá hạn"
-                    android:textSize="13sp" />
+                    android:text="Quá hạn / Khóa"
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -207,11 +209,30 @@
                     android:textSize="15sp" />
 
                 <TextView
+                    android:id="@+id/btnSort"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_round_12"
+                    android:backgroundTint="@color/color_primary_container"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="@font/inter_semibold"
+                    android:paddingStart="10dp"
+                    android:paddingTop="6dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="6dp"
+                    android:text="Hạn nộp gần nhất ▾"
+                    android:textColor="@color/color_primary"
+                    android:textSize="12sp" />
+
+                <TextView
                     android:id="@+id/tvToday"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
                     android:textColor="@color/color_text_muted"
-                    android:textSize="12sp" />
+                    android:textSize="12sp"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <androidx.recyclerview.widget.RecyclerView

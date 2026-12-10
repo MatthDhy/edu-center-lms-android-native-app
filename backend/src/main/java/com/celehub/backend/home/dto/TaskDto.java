@@ -10,4 +10,5 @@ public record TaskDto(
         String courseName,
         LocalDateTime deadline,
         long minutesLeft,
-        boolean urgent) {}
+        boolean urgent,
+        String urgencyLevel) {}

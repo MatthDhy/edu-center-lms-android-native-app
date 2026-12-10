@@ -75,12 +75,62 @@ public final class HomeFormat {
         return t.getCourseName() + deadline;
     }
 
-    /** "Còn 25 phút" / "Còn 5 giờ" / "Còn 1 ngày". */
+    /** "Còn 25 phút" / "Còn 2 giờ 15 phút" / "Còn 1 ngày". */
     public static String remaining(TaskItem t) {
-        long m = t.getMinutesLeft();
-        if (m < 60) return "Còn " + Math.max(m, 1) + " phút";
-        if (m < 24 * 60) return "Còn " + (m / 60) + " giờ";
-        return "Còn " + (m / (24 * 60)) + " ngày";
+        return remainingDetailed(t.getMinutesLeft());
+    }
+
+    /** Hiển thị chi tiết giờ & phút cho đếm ngược hạn nộp. */
+    public static String remainingDetailed(long minutesLeft) {
+        if (minutesLeft <= 0) {
+            long late = -minutesLeft;
+            if (late < 60) return "Trễ " + Math.max(late, 1) + " phút";
+            if (late < 24 * 60) {
+                long h = late / 60;
+                long m = late % 60;
+                return m == 0 ? "Trễ " + h + " giờ" : "Trễ " + h + " giờ " + m + " phút";
+            }
+            return "Trễ " + (late / (24 * 60)) + " ngày";
+        }
+        if (minutesLeft < 60) return "Còn " + Math.max(minutesLeft, 1) + " phút";
+        if (minutesLeft < 24 * 60) {
+            long h = minutesLeft / 60;
+            long m = minutesLeft % 60;
+            return m == 0 ? "Còn " + h + " giờ" : "Còn " + h + " giờ " + m + " phút";
+        }
+        return "Còn " + (minutesLeft / (24 * 60)) + " ngày";
+    }
+
+    /** Chuẩn hóa nhãn chữ + thời gian còn lại theo mức khẩn cấp từ server (A8b). */
+    public static String urgencyBadgeText(String urgencyLevel, long minutesLeft) {
+        String level = effectiveUrgency(urgencyLevel, minutesLeft, false);
+        switch (level) {
+            case "CLOSED":
+                return "Đã khóa • Đã đóng nhận bài";
+            case "OVERDUE":
+                return "Quá hạn • " + remainingDetailed(minutesLeft);
+            case "URGENT":
+                return "Cần làm ngay • " + remainingDetailed(minutesLeft);
+            case "SOON":
+                return "Sắp hạn • " + remainingDetailed(minutesLeft);
+            default:
+                return "Còn hạn • " + remainingDetailed(minutesLeft);
+        }
+    }
+
+    public static String effectiveUrgency(String serverLevel, long minutesLeft, boolean urgentFlag) {
+        if (serverLevel != null && !serverLevel.trim().isEmpty()) {
+            String upper = serverLevel.trim().toUpperCase(Locale.ROOT);
+            if ("CLOSED".equals(upper)) return "CLOSED";
+            if (minutesLeft <= 0) return "OVERDUE";
+            if (minutesLeft <= 180) return "URGENT";
+            if (minutesLeft <= 1440) return "SOON";
+            return upper;
+        }
+        if (minutesLeft <= 0) return "OVERDUE";
+        if (minutesLeft <= 180) return "URGENT";
+        if (minutesLeft <= 1440 || urgentFlag) return "SOON";
+        return "NORMAL";
     }
 
     /** "Quiz Chương 1 đã mở • 15 phút trước" */

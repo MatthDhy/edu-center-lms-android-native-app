@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   Banknote,
+  BookOpen,
   CalendarClock,
   CalendarDays,
   ClipboardCheck,
@@ -36,6 +37,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       { label: 'Học viên', to: '/admin/students', icon: GraduationCap },
       { label: 'Giảng viên', to: '/admin/teachers', icon: Users },
       { label: 'Lớp học', to: '/admin/courses', icon: School },
+      { label: 'Khung chương trình', to: '/admin/curriculum', icon: BookOpen },
       { label: 'Thời khóa biểu', to: '/admin/timetable', icon: CalendarDays },
       { label: 'Điểm danh', to: '/admin/attendance', icon: ClipboardCheck },
       { label: 'Xin nghỉ & học bù', to: '/admin/leave', icon: CalendarClock },

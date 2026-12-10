@@ -19,6 +19,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
@@ -27,11 +28,13 @@ import com.example.celehub.API.ApiErrors;
 import com.example.celehub.Data.QuizFlowViewModel;
 import com.example.celehub.Model.ApiResponse;
 import com.example.celehub.Model.BatchImagesUploadResponse;
+import com.example.celehub.Model.CourseItem;
 import com.example.celehub.Model.QuizDto;
 import com.example.celehub.Model.QuizImportResponse;
 import com.example.celehub.R;
 import com.example.celehub.Util.ChildHeader;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.switchmaterial.SwitchMaterial;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -58,13 +61,20 @@ public class QuizImportFragment extends Fragment {
 
     private long courseId;
     private String courseName;
+    @Nullable private Long curriculumRootId;
+    @Nullable private Long defaultTopicId;
+    @Nullable private String defaultTopicLabel;
     private Uri pickedFileUri;
     private String pickedFileName = "";
     private Long importedQuizId;
+    private String quizMode = "EXAM";
     private QuizFlowViewModel flowVm;
 
-    private EditText etTitle, etDescription;
+    private EditText etTitle, etDescription, etDuration;
     private TextView tvPickedFile, tvImportSummary, tvWarnings, tvMissingImages;
+    private TextView btnModeExam, btnModePractice, tvDurationLabel;
+    private TextView tvDefaultTopic, btnClearDefaultTopic;
+    private SwitchMaterial swInheritTopic;
     private View boxImportResult;
     private MaterialButton btnImport, btnUploadImages;
 
@@ -113,7 +123,26 @@ public class QuizImportFragment extends Fragment {
         tvCourseName.setText(courseName);
         etTitle = root.findViewById(R.id.etTitle);
         etDescription = root.findViewById(R.id.etDescription);
+        etDuration = root.findViewById(R.id.etDuration);
+        btnModeExam = root.findViewById(R.id.btnModeExam);
+        btnModePractice = root.findViewById(R.id.btnModePractice);
+        tvDurationLabel = root.findViewById(R.id.tvDurationLabel);
         tvPickedFile = root.findViewById(R.id.tvPickedFile);
+        tvDefaultTopic = root.findViewById(R.id.tvDefaultTopic);
+        btnClearDefaultTopic = root.findViewById(R.id.btnClearDefaultTopic);
+        swInheritTopic = root.findViewById(R.id.swInheritTopic);
+
+        btnModeExam.setOnClickListener(v -> { quizMode = "EXAM"; styleMode(); });
+        btnModePractice.setOnClickListener(v -> { quizMode = "PRACTICE"; styleMode(); });
+        styleMode();
+        tvDefaultTopic.setOnClickListener(v -> openTopicPicker());
+        btnClearDefaultTopic.setOnClickListener(v -> {
+            defaultTopicId = null;
+            defaultTopicLabel = null;
+            refreshDefaultTopicUi();
+        });
+        refreshDefaultTopicUi();
+        loadCourseCurriculum();
         btnImport = root.findViewById(R.id.btnImport);
         boxImportResult = root.findViewById(R.id.boxImportResult);
         tvImportSummary = root.findViewById(R.id.tvImportSummary);
@@ -152,7 +181,14 @@ public class QuizImportFragment extends Fragment {
         activeCalls.clear();
         etTitle = null;
         etDescription = null;
+        etDuration = null;
+        btnModeExam = null;
+        btnModePractice = null;
+        tvDurationLabel = null;
         tvPickedFile = null;
+        tvDefaultTopic = null;
+        btnClearDefaultTopic = null;
+        swInheritTopic = null;
         tvImportSummary = null;
         tvWarnings = null;
         tvMissingImages = null;
@@ -160,6 +196,58 @@ public class QuizImportFragment extends Fragment {
         btnImport = null;
         btnUploadImages = null;
         super.onDestroyView();
+    }
+
+    private void loadCourseCurriculum() {
+        if (courseId <= 0) return;
+        Call<ApiResponse<CourseItem>> call = ApiClient.get(requireContext()).getCourse(courseId);
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<CourseItem>>() {
+            @Override
+            public void onResponse(@NonNull Call<ApiResponse<CourseItem>> call,
+                                   @NonNull Response<ApiResponse<CourseItem>> res) {
+                activeCalls.remove(call);
+                if (!isAdded() || getView() == null) return;
+                if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
+                    curriculumRootId = res.body().getData().getCurriculumRootId();
+                }
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<ApiResponse<CourseItem>> call, @NonNull Throwable t) {
+                activeCalls.remove(call);
+            }
+        });
+    }
+
+    private void openTopicPicker() {
+        if (!isAdded()) return;
+        long rootId = curriculumRootId != null ? curriculumRootId : 0L;
+        if (rootId <= 0L) {
+            toast(getString(R.string.topic_no_curriculum));
+            return;
+        }
+        TopicPickerBottomSheet sheet = TopicPickerBottomSheet.newInstance(
+                rootId, defaultTopicId, true, true, "quiz_import_c0");
+        sheet.setOnTopicPickedListener((topicId, label) -> {
+            defaultTopicId = topicId;
+            defaultTopicLabel = label;
+            refreshDefaultTopicUi();
+        });
+        sheet.show(getParentFragmentManager(), "topic_picker_c0");
+    }
+
+    private void refreshDefaultTopicUi() {
+        if (tvDefaultTopic == null || btnClearDefaultTopic == null) return;
+        if (defaultTopicId != null && defaultTopicLabel != null && !defaultTopicLabel.isEmpty()) {
+            tvDefaultTopic.setText(defaultTopicLabel);
+            tvDefaultTopic.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_on_surface));
+            btnClearDefaultTopic.setVisibility(View.VISIBLE);
+        } else {
+            tvDefaultTopic.setText(R.string.quiz_import_c0_hint);
+            tvDefaultTopic.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_text_secondary));
+            btnClearDefaultTopic.setVisibility(View.GONE);
+        }
     }
 
     private void downloadTemplate() {
@@ -233,6 +321,37 @@ public class QuizImportFragment extends Fragment {
         }
         String fileName = pickedFileName.isEmpty() ? "quiz.xlsx" : pickedFileName;
         String desc = etDescription.getText().toString().trim();
+        String durRaw = etDuration != null ? etDuration.getText().toString().trim() : "";
+        Integer dur = null;
+        if ("PRACTICE".equals(quizMode)) {
+            if (!durRaw.isEmpty()) {
+                try {
+                    dur = Integer.parseInt(durRaw);
+                } catch (Exception e) {
+                    toast("Thời lượng làm bài không hợp lệ");
+                    return;
+                }
+                if (dur < 1 || dur > 600) {
+                    toast("Thời lượng từ 1 đến 600 phút");
+                    return;
+                }
+            }
+        } else {
+            if (durRaw.isEmpty()) {
+                dur = DEFAULT_IMPORT_DURATION;
+            } else {
+                try {
+                    dur = Integer.parseInt(durRaw);
+                } catch (Exception e) {
+                    toast("Thời lượng làm bài không hợp lệ");
+                    return;
+                }
+                if (dur < 1 || dur > 600) {
+                    toast("Thời lượng từ 1 đến 600 phút");
+                    return;
+                }
+            }
+        }
 
         RequestBody rb = RequestBody.create(bytes, MediaType.parse("application/octet-stream"));
         MultipartBody.Part part = MultipartBody.Part.createFormData("file", fileName, rb);
@@ -240,8 +359,10 @@ public class QuizImportFragment extends Fragment {
         btnImport.setEnabled(false);
         btnImport.setText("Đang xử lý file...");
 
+        boolean inheritPrevious = swInheritTopic == null || swInheritTopic.isChecked();
         Call<ApiResponse<QuizImportResponse>> call = ApiClient.get(requireContext()).importQuiz(
-                courseId, title, desc.isEmpty() ? null : desc, DEFAULT_IMPORT_DURATION, null, null, part);
+                courseId, title, desc.isEmpty() ? null : desc, dur, null, null, quizMode,
+                defaultTopicId, inheritPrevious, part);
         activeCalls.add(call);
         call.enqueue(new Callback<ApiResponse<QuizImportResponse>>() {
             @Override
@@ -269,6 +390,27 @@ public class QuizImportFragment extends Fragment {
                 toast(ApiErrors.NETWORK_ERROR);
             }
         });
+    }
+
+    private void styleMode() {
+        if (btnModeExam == null || btnModePractice == null) return;
+        boolean practice = "PRACTICE".equals(quizMode);
+        stylePill(btnModeExam, !practice);
+        stylePill(btnModePractice, practice);
+        if (tvDurationLabel != null) {
+            tvDurationLabel.setText(practice ? "Thời lượng (phút, tùy chọn)" : "Thời lượng (phút) *");
+        }
+    }
+
+    private void stylePill(TextView pill, boolean active) {
+        if (active) {
+            pill.setBackgroundResource(R.drawable.bg_round_12);
+            pill.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+            pill.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_on_surface));
+        } else {
+            pill.setBackground(null);
+            pill.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_text_muted));
+        }
     }
 
     private void bindImportResult(QuizImportResponse r) {

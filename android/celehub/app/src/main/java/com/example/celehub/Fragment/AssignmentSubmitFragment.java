@@ -111,9 +111,9 @@ public class AssignmentSubmitFragment extends Fragment {
         return assignment != null && assignment.getMySubmission() != null;
     }
 
-    /** Bài đã chấm thì khóa hẳn, không nộp lại hay xóa được. */
+    /** Quyền nộp / sửa / xóa do server quyết định qua canSubmitNow(). */
     private boolean canChange() {
-        return assignment != null && !assignment.isGraded();
+        return assignment != null && assignment.canSubmitNow();
     }
 
     private boolean uploadEnabled() {
@@ -215,7 +215,7 @@ public class AssignmentSubmitFragment extends Fragment {
 
         if (firstBind) {
             editing = requireArguments().getBoolean(ARG_EDIT, false)
-                    && a.getMySubmission() != null && !a.isGraded();
+                    && a.getMySubmission() != null && a.canSubmitNow();
             firstBind = false;
         }
 
@@ -227,7 +227,17 @@ public class AssignmentSubmitFragment extends Fragment {
         text(v, R.id.tvCourse).setText(a.getCourseName());
         text(v, R.id.tvDeadline).setText("Hạn nộp: " + HomeFormat.dateTime(a.getDeadline()));
 
-        v.findViewById(R.id.tvOverdueWarning).setVisibility(a.isOverdue() ? View.VISIBLE : View.GONE);
+        boolean showOverdue = a.isOverdue() && a.isAllowLate() && !a.isLocked() && a.canSubmitNow();
+        v.findViewById(R.id.tvOverdueWarning).setVisibility(showOverdue ? View.VISIBLE : View.GONE);
+        TextView tvClosed = text(v, R.id.tvClosedReason);
+        boolean showClosed = !a.canSubmitNow() && !a.isGraded();
+        tvClosed.setVisibility(showClosed ? View.VISIBLE : View.GONE);
+        if (showClosed) {
+            String reason = a.getClosedReason();
+            tvClosed.setText(reason != null && !reason.trim().isEmpty()
+                    ? reason
+                    : "Bài tập đã đóng nộp bài.");
+        }
         bindBrief(v, a);
         bindMySubmission(v, a);
         render();
@@ -361,6 +371,10 @@ public class AssignmentSubmitFragment extends Fragment {
                             Toast.makeText(requireContext(),
                                     ApiErrors.messageOf(res, "Nộp bài thất bại"),
                                     Toast.LENGTH_LONG).show();
+                            if (res.code() == 409) {
+                                editing = false;
+                                loadAssignment();
+                            }
                         }
                     }
 
@@ -412,6 +426,10 @@ public class AssignmentSubmitFragment extends Fragment {
                             Toast.makeText(requireContext(),
                                     ApiErrors.messageOf(res, "Xóa bài nộp thất bại"),
                                     Toast.LENGTH_LONG).show();
+                            if (res.code() == 409) {
+                                editing = false;
+                                loadAssignment();
+                            }
                         }
                     }
 

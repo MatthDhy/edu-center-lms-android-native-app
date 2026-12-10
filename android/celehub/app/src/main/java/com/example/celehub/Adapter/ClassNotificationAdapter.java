@@ -1,7 +1,6 @@
 package com.example.celehub.Adapter;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -9,11 +8,13 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.celehub.Model.NotificationItem;
 import com.example.celehub.R;
 import com.example.celehub.Util.HomeFormat;
+import com.example.celehub.Util.StatusChip;
 import com.google.android.material.card.MaterialCardView;
 
 import java.util.ArrayList;
@@ -57,14 +58,25 @@ public class ClassNotificationAdapter extends RecyclerView.Adapter<ClassNotifica
         Context ctx = h.itemView.getContext();
         boolean read = item.isRead();
 
-        h.card.setCardBackgroundColor(read
-                ? Color.WHITE : ctx.getColor(R.color.color_primary_container));
+        h.card.setCardBackgroundColor(ContextCompat.getColor(ctx,
+                read ? R.color.white : R.color.color_primary_container));
         h.dotUnread.setVisibility(read ? View.INVISIBLE : View.VISIBLE);
 
         h.tvTitle.setText(item.getTitle());
         h.tvTitle.setTypeface(h.tvTitle.getTypeface(), read ? Typeface.NORMAL : Typeface.BOLD);
-        h.tvTitle.setTextColor(ctx.getColor(
+        h.tvTitle.setTextColor(ContextCompat.getColor(ctx,
                 read ? R.color.color_text_secondary : R.color.color_on_surface));
+
+        String prio = item.getPriority();
+        if ("URGENT".equalsIgnoreCase(prio)) {
+            h.tvPriorityBadge.setVisibility(View.VISIBLE);
+            StatusChip.apply(h.tvPriorityBadge, ctx.getString(R.string.notif_priority_urgent), StatusChip.Variant.DANGER);
+        } else if ("WARNING".equalsIgnoreCase(prio)) {
+            h.tvPriorityBadge.setVisibility(View.VISIBLE);
+            StatusChip.apply(h.tvPriorityBadge, ctx.getString(R.string.notif_priority_warning), StatusChip.Variant.WARNING);
+        } else {
+            h.tvPriorityBadge.setVisibility(View.GONE);
+        }
 
         boolean hasContent = item.getContent() != null && !item.getContent().trim().isEmpty();
         h.tvContent.setVisibility(hasContent ? View.VISIBLE : View.GONE);
@@ -83,6 +95,7 @@ public class ClassNotificationAdapter extends RecyclerView.Adapter<ClassNotifica
         final MaterialCardView card;
         final View dotUnread;
         final TextView tvTitle;
+        final TextView tvPriorityBadge;
         final TextView tvContent;
         final TextView tvTime;
 
@@ -91,6 +104,7 @@ public class ClassNotificationAdapter extends RecyclerView.Adapter<ClassNotifica
             card = (MaterialCardView) itemView;
             dotUnread = itemView.findViewById(R.id.dotUnread);
             tvTitle = itemView.findViewById(R.id.tvTitle);
+            tvPriorityBadge = itemView.findViewById(R.id.tvPriorityBadge);
             tvContent = itemView.findViewById(R.id.tvContent);
             tvTime = itemView.findViewById(R.id.tvTime);
         }

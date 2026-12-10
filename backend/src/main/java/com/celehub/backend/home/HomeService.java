@@ -26,6 +26,7 @@ import com.celehub.backend.home.dto.LessonSummaryDto;
 import com.celehub.backend.home.dto.SubmissionSummaryDto;
 import com.celehub.backend.home.dto.TaskDto;
 import com.celehub.backend.leave.LeaveRequestRepository;
+import com.celehub.backend.notification.DeadlineUrgency;
 import com.celehub.backend.notification.NotificationService;
 import com.celehub.backend.quiz.QuizRepository;
 import com.celehub.backend.user.User;
@@ -154,6 +155,7 @@ public class HomeService {
 
     private TaskDto toTask(Long id, String type, String title, String courseName, LocalDateTime deadline, LocalDateTime now) {
         long minutesLeft = Duration.between(now, deadline).toMinutes();
-        return new TaskDto(id, type, title, courseName, deadline, minutesLeft, minutesLeft <= URGENT_MINUTES);
+        DeadlineUrgency urgency = DeadlineUrgency.of(deadline, now, false, false);
+        return new TaskDto(id, type, title, courseName, deadline, minutesLeft, urgency.isUrgentFlag(), urgency.name());
     }
 }

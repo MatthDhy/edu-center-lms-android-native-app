@@ -48,6 +48,7 @@ import com.celehub.backend.quiz.QuizDtos.UploadedImageDto;
 import com.celehub.backend.security.AuthUser;
 import com.celehub.backend.storage.ImageProcessor;
 import com.celehub.backend.storage.StorageService;
+import com.celehub.backend.topic.TopicService;
 import com.celehub.backend.user.Role;
 import com.celehub.backend.user.User;
 import com.celehub.backend.user.UserRepository;
@@ -61,6 +62,7 @@ class QuizServiceContractTest {
     @Mock private QuestionRepository questionRepository;
     @Mock private QuestionOptionRepository optionRepository;
     @Mock private QuizAttemptRepository attemptRepository;
+    @Mock private QuizAttemptCheckRepository attemptCheckRepository;
     @Mock private StudentAnswerRepository answerRepository;
     @Mock private QuizShareRepository shareRepository;
     @Mock private EnrollmentRepository enrollmentRepository;
@@ -69,6 +71,7 @@ class QuizServiceContractTest {
     @Mock private NotificationService notificationService;
     @Mock private ImageProcessor imageProcessor;
     @Mock private StorageService storageService;
+    @Mock private TopicService topicService;
 
     private QuizService quizService;
     private QuizExcelParser excelParser;
@@ -78,8 +81,8 @@ class QuizServiceContractTest {
         excelParser = new QuizExcelParser();
         quizService = new QuizService(
                 quizRepository, questionRepository, optionRepository, attemptRepository,
-                answerRepository, shareRepository, enrollmentRepository, userRepository, courseService,
-                notificationService, excelParser, List.of(excelParser), imageProcessor, storageService);
+                attemptCheckRepository, answerRepository, shareRepository, enrollmentRepository, userRepository, courseService,
+                notificationService, excelParser, List.of(excelParser), imageProcessor, storageService, topicService);
     }
 
     @Test
@@ -107,7 +110,10 @@ class QuizServiceContractTest {
 
         when(quizRepository.findDetail(100L)).thenReturn(Optional.of(quiz));
         when(enrollmentRepository.existsByCourseIdAndStudentIdAndStatus(3L, 10L, Enrollment.ACTIVE)).thenReturn(true);
-        when(attemptRepository.lockByQuizAndStudent(100L, 10L)).thenReturn(Optional.empty());
+        when(enrollmentRepository.lockActive(3L, 10L)).thenReturn(Optional.of(mock(Enrollment.class)));
+        when(attemptRepository.findActiveByQuizAndStudent(100L, 10L)).thenReturn(Optional.empty());
+        when(attemptRepository.findByQuizAndStudentOrderByAttemptNoDesc(100L, 10L)).thenReturn(List.of());
+        when(attemptRepository.findMaxAttemptNo(100L, 10L)).thenReturn(0);
         when(questionRepository.countByQuizId(100L)).thenReturn(2L);
         when(userRepository.getReferenceById(10L)).thenReturn(new User());
         when(attemptRepository.save(any(QuizAttempt.class))).thenAnswer(inv -> {
@@ -151,7 +157,8 @@ class QuizServiceContractTest {
                 List.of(
                         new QuizOptionInput("A", "Đáp án A", true, "https://cdn.example/quiz/77/a.png", 200, 80, null),
                         new QuizOptionInput("B", "Đáp án B", false, null, null, null, null)
-                )));
+                ),
+                null, null, null, null));
 
         quizService.replaceQuestions(teacher, 77L, inputs);
 
@@ -303,7 +310,7 @@ class QuizServiceContractTest {
         when(enrollmentRepository.findActiveByCourse(3L)).thenReturn(List.of(e1, e2));
         when(attemptRepository.findByQuiz(70L)).thenReturn(List.of(attempt));
         when(questionRepository.findByQuizWithOptions(70L)).thenReturn(List.of());
-        when(answerRepository.findSubmittedByQuizId(70L)).thenReturn(List.of());
+        when(answerRepository.findByAttemptIdIn(List.of(501L))).thenReturn(List.of());
 
         QuizResultsDto res = quizService.results(teacher, 70L);
 

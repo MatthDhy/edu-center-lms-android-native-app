@@ -7,6 +7,7 @@ import { FileDropzone } from '@/components/shared/FileDropzone';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -70,7 +71,8 @@ export function ImportUsersModal({ open, onOpenChange, onDone }: ImportUsersModa
         </DialogHeader>
 
         {result ? (
-          <div className="mt-4 space-y-4">
+          <div className="mt-4 flex min-h-0 flex-1 flex-col">
+            <DialogBody className="space-y-4">
             <div className="flex items-center gap-2.5 rounded-md border border-[#ABEFC6] bg-[#ECFDF3] p-3.5 text-sm text-[#067647]">
               <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
               <span>
@@ -94,6 +96,7 @@ export function ImportUsersModal({ open, onOpenChange, onDone }: ImportUsersModa
                 </ul>
               </div>
             )}
+            </DialogBody>
 
             <DialogFooter>
               <Button type="button" onClick={() => onOpenChange(false)}>
@@ -102,7 +105,8 @@ export function ImportUsersModal({ open, onOpenChange, onDone }: ImportUsersModa
             </DialogFooter>
           </div>
         ) : (
-          <div className="mt-4 space-y-4">
+          <div className="mt-4 flex min-h-0 flex-1 flex-col">
+            <DialogBody className="space-y-4">
             {error && (
               <div
                 role="alert"
@@ -141,6 +145,7 @@ export function ImportUsersModal({ open, onOpenChange, onDone }: ImportUsersModa
                 <span className="truncate font-medium">{file.name}</span>
               </div>
             )}
+            </DialogBody>
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

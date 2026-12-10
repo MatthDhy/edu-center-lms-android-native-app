@@ -80,6 +80,11 @@ public class QuizBankService {
                 ? blankToNull(req.gradeLevel()) : src.getGradeLevel());
         tpl.setSubject(req != null && blankToNull(req.subject()) != null
                 ? blankToNull(req.subject()) : src.getSubject());
+        tpl.setMode(src.getMode());
+        tpl.setRevealPolicy(src.getMode() == QuizMode.PRACTICE ? RevealPolicy.AFTER_SUBMIT : src.getRevealPolicy());
+        tpl.setRevealAt(src.getRevealAt());
+        tpl.setShowDifficultyToStudents(src.isShowDifficultyToStudents());
+        tpl.setBlueprint(src.getBlueprint());
         tpl = quizRepository.save(tpl);
 
         int count = cloneQuestions(src.getId(), tpl);
@@ -114,6 +119,11 @@ public class QuizBankService {
         copy.setScoringConfig(src.getScoringConfig());
         copy.setGradeLevel(src.getGradeLevel());
         copy.setSubject(src.getSubject());
+        copy.setMode(src.getMode());
+        copy.setRevealPolicy(src.getMode() == QuizMode.PRACTICE ? RevealPolicy.AFTER_SUBMIT : src.getRevealPolicy());
+        copy.setRevealAt(src.getRevealAt());
+        copy.setShowDifficultyToStudents(src.isShowDifficultyToStudents());
+        copy.setBlueprint(src.getBlueprint());
         copy = quizRepository.save(copy);
 
         int count = cloneQuestions(src.getId(), copy);
@@ -132,7 +142,16 @@ public class QuizBankService {
                 copy.getGradeLevel(),
                 copy.getSubject(),
                 copy.isTemplate(),
-                copy.getCreatedAt());
+                copy.getCreatedAt(),
+                copy.getMode(),
+                copy.getRevealPolicy(),
+                copy.getRevealAt(),
+                copy.isAnswersReleased(),
+                false,
+                null,
+                null,
+                copy.isShowDifficultyToStudents(),
+                copy.getBlueprint());
     }
 
     @Transactional
@@ -172,6 +191,9 @@ public class QuizBankService {
             Question nq = new Question(targetQuiz, sq.getType(), sq.getPoints(), sq.getContent(),
                     sq.getExplanation(), sq.getOrderIndex(), sq.getCorrectAnswer());
             nq.setImage(sq.getImageUrl(), sq.getImageWidth(), sq.getImageHeight(), sq.getPendingImage());
+            nq.setDifficulty(sq.getDifficulty());
+            nq.setTopic(sq.getTopic());
+            nq.setKnowledgeNote(sq.getKnowledgeNote());
             for (QuestionOption so : sq.getOptions()) {
                 QuestionOption no = new QuestionOption(nq, so.getLabel(), so.getContent(), so.isCorrect());
                 no.setImage(so.getImageUrl(), so.getImageWidth(), so.getImageHeight(), so.getPendingImage());

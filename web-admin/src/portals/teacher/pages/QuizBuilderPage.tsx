@@ -21,18 +21,24 @@ import {
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { assessmentsApi } from '@/api/endpoints/assessments';
+import { teacherApi } from '@/api/endpoints/teacher';
 import { queryKeys } from '@/api/query-keys';
 import type {
+  QuestionDifficulty,
   QuestionType,
+  QuizBlueprintDto,
+  QuizMode,
   QuizOptionInput,
   QuizQuestionDto,
   QuizQuestionInput,
+  RevealPolicy,
   ScoringConfigDto,
 } from '@/api/types';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { MathText } from '@/components/shared/MathText';
 import { StatusBadge } from '@/components/shared/StatusBadge';
+import { TopicPicker } from '@/components/shared/TopicPicker';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
@@ -45,6 +51,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
@@ -60,6 +73,13 @@ const DEFAULT_SCORING: ScoringConfigDto = {
   normalizeToTen: true,
 };
 
+const DIFFICULTIES: Array<{ value: QuestionDifficulty; label: string; short: string }> = [
+  { value: 'NB', label: 'Nhận biết (NB)', short: 'NB' },
+  { value: 'TH', label: 'Thông hiểu (TH)', short: 'TH' },
+  { value: 'VD', label: 'Vận dụng (VD)', short: 'VD' },
+  { value: 'VDC', label: 'Vận dụng cao (VDC)', short: 'VDC' },
+];
+
 function dtoToQuestionInput(q: QuizQuestionDto): QuizQuestionInput {
   return {
     type: q.type ?? 'MCQ',
@@ -71,6 +91,10 @@ function dtoToQuestionInput(q: QuizQuestionDto): QuizQuestionInput {
     imageHeight: q.imageHeight ?? null,
     pendingImage: q.pendingImage ?? null,
     correctAnswer: q.correctAnswer ?? '',
+    difficulty: q.difficulty ?? null,
+    topicId: q.topicId ?? null,
+    topic: q.topicPath ?? q.topicName ?? null,
+    knowledgeNote: q.knowledgeNote ?? '',
     options: (q.options ?? []).map((o) => ({
       label: o.label ?? undefined,
       content: o.content,
@@ -137,10 +161,36 @@ export function QuizBuilderPage() {
   // Metadata state
   const [title, setTitle] = React.useState('');
   const [description, setDescription] = React.useState('');
+  const [mode, setMode] = React.useState<QuizMode>('EXAM');
+  const [revealPolicy, setRevealPolicy] = React.useState<RevealPolicy>('AFTER_END');
+  const [revealAt, setRevealAt] = React.useState('');
   const [durationMinutes, setDurationMinutes] = React.useState('45');
   const [startTime, setStartTime] = React.useState('');
   const [endTime, setEndTime] = React.useState('');
   const [scoring, setScoring] = React.useState<ScoringConfigDto>(DEFAULT_SCORING);
+  const [showDifficulty, setShowDifficulty] = React.useState(false);
+  const [blueprintCounts, setBlueprintCounts] = React.useState<Record<QuestionDifficulty, string>>({
+    NB: '',
+    TH: '',
+    VD: '',
+    VDC: '',
+  });
+
+  const courseIdForQuiz = detailQuery.data?.quiz.courseId ?? null;
+  const courseQuery = useQuery({
+    queryKey: queryKeys.teacherCourse(courseIdForQuiz ?? 0),
+    queryFn: () => teacherApi.courseDetail(courseIdForQuiz!).then((r) => r.data),
+    enabled: Boolean(courseIdForQuiz),
+  });
+  const quizResultsQuery = useQuery({
+    queryKey: queryKeys.quizResults(quizId),
+    queryFn: () => assessmentsApi.quizResults(quizId).then((r) => r.data),
+    enabled: Boolean(detailQuery.data?.quiz.published && courseIdForQuiz),
+  });
+  const hasAttempts =
+    (quizResultsQuery.data?.submittedCount ?? 0) +
+      (quizResultsQuery.data?.inProgressCount ?? 0) >
+    0;
 
   // Questions state
   const [questions, setQuestions] = React.useState<QuizQuestionInput[]>([]);
@@ -161,10 +211,23 @@ export function QuizBuilderPage() {
     if (!data) return;
     setTitle(data.quiz.title);
     setDescription(data.quiz.description ?? '');
-    setDurationMinutes(String(data.quiz.durationMinutes ?? 45));
+    setMode(data.quiz.mode ?? 'EXAM');
+    setRevealPolicy(data.quiz.revealPolicy ?? 'AFTER_END');
+    setRevealAt(toInputDateTime(data.quiz.revealAt));
+    setDurationMinutes(data.quiz.durationMinutes != null ? String(data.quiz.durationMinutes) : '');
     setStartTime(toInputDateTime(data.quiz.startTime));
     setEndTime(toInputDateTime(data.quiz.endTime));
     setScoring(data.quiz.scoringConfig ?? DEFAULT_SCORING);
+    setShowDifficulty(
+      data.quiz.showDifficultyToStudents ?? ((data.quiz.mode ?? 'EXAM') === 'PRACTICE')
+    );
+    const bp = data.quiz.blueprint?.counts ?? {};
+    setBlueprintCounts({
+      NB: bp.NB != null ? String(bp.NB) : '',
+      TH: bp.TH != null ? String(bp.TH) : '',
+      VD: bp.VD != null ? String(bp.VD) : '',
+      VDC: bp.VDC != null ? String(bp.VDC) : '',
+    });
     setBankGrade(data.quiz.gradeLevel ?? '');
     setBankSubject(data.quiz.subject ?? '');
     const mapped = (data.questions ?? []).map(dtoToQuestionInput);
@@ -255,16 +318,47 @@ export function QuizBuilderPage() {
       toast.error('Tên đề không được để trống');
       return false;
     }
+    if (mode === 'EXAM' && (!durationMinutes || Number(durationMinutes) < 1)) {
+      toast.error('Đề kiểm tra bắt buộc đặt thời lượng làm bài (>= 1 phút)');
+      return false;
+    }
+    if (mode === 'EXAM' && revealPolicy === 'AT_TIME' && !revealAt) {
+      toast.error('Vui lòng chọn thời điểm công bố đáp án');
+      return false;
+    }
+    const bpCounts: Partial<Record<QuestionDifficulty, number>> = {};
+    let hasBp = false;
+    for (const d of DIFFICULTIES) {
+      const raw = blueprintCounts[d.value].trim();
+      if (raw !== '') {
+        const n = Number(raw);
+        if (!Number.isInteger(n) || n < 0) {
+          toast.error(`Mục tiêu số câu ${d.short} phải là số nguyên >= 0`);
+          return false;
+        }
+        bpCounts[d.value] = n;
+        hasBp = true;
+      }
+    }
+    const blueprintPayload: QuizBlueprintDto | null = hasBp
+      ? { counts: bpCounts, byTopic: null }
+      : null;
+
     setSaving(true);
     setPublishError(null);
     try {
       await assessmentsApi.updateQuiz(quizId, {
         title: title.trim(),
         description: description.trim() || undefined,
-        durationMinutes: Number(durationMinutes || 45),
+        durationMinutes: durationMinutes.trim() ? Number(durationMinutes) : null,
         startTime: startTime || null,
         endTime: endTime || null,
         scoringConfig: scoring,
+        mode,
+        revealPolicy: mode === 'PRACTICE' ? 'AFTER_SUBMIT' : revealPolicy,
+        revealAt: mode === 'EXAM' && revealPolicy === 'AT_TIME' ? revealAt || null : null,
+        showDifficultyToStudents: showDifficulty,
+        blueprint: blueprintPayload,
       });
       await assessmentsApi.replaceQuizQuestions(quizId, questions);
       await qc.invalidateQueries({ queryKey: queryKeys.quizPreview(quizId) });
@@ -368,6 +462,7 @@ export function QuizBuilderPage() {
               Danh sách Quiz
             </Button>
             <StatusBadge status={quiz.published ? 'PUBLISHED' : 'DRAFT'} />
+            <StatusBadge status={mode} />
             {quiz.courseName && (
               <span className="text-xs font-medium text-muted-foreground">
                 Lớp: {quiz.courseName}
@@ -468,12 +563,15 @@ export function QuizBuilderPage() {
                 />
               </div>
               <div className="space-y-1 md:col-span-2">
-                <Label htmlFor="qb-dur">Thời lượng (phút)</Label>
+                <Label htmlFor="qb-dur">
+                  {mode === 'PRACTICE' ? 'Thời lượng (phút · tùy chọn)' : 'Thời lượng (phút) *'}
+                </Label>
                 <Input
                   id="qb-dur"
                   type="number"
                   min={1}
                   max={600}
+                  placeholder={mode === 'PRACTICE' ? 'Không giới hạn' : '45'}
                   value={durationMinutes}
                   onChange={(e) => setDurationMinutes(e.target.value)}
                 />
@@ -488,7 +586,9 @@ export function QuizBuilderPage() {
                 />
               </div>
               <div className="space-y-1 md:col-span-3">
-                <Label htmlFor="qb-end">Giờ đóng (bắt buộc khi xuất bản)</Label>
+                <Label htmlFor="qb-end">
+                  {mode === 'PRACTICE' ? 'Giờ đóng (tùy chọn)' : 'Giờ đóng (bắt buộc khi xuất bản)'}
+                </Label>
                 <Input
                   id="qb-end"
                   type="datetime-local"
@@ -496,6 +596,72 @@ export function QuizBuilderPage() {
                   onChange={(e) => setEndTime(e.target.value)}
                 />
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 border-t border-border pt-3 md:grid-cols-12">
+              <div className="space-y-1 md:col-span-4">
+                <Label>Chế độ Quiz</Label>
+                <Select
+                  value={mode}
+                  onValueChange={(v) => {
+                    const next = v as QuizMode;
+                    setMode(next);
+                    if (next === 'PRACTICE') {
+                      setRevealPolicy('AFTER_SUBMIT');
+                    } else if (revealPolicy === 'AFTER_SUBMIT') {
+                      setRevealPolicy('AFTER_END');
+                    }
+                  }}
+                >
+                  <SelectTrigger aria-label="Chế độ Quiz">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="EXAM">Kiểm tra (1 lượt · tính bảng điểm)</SelectItem>
+                    <SelectItem value="PRACTICE">Ôn tập (làm lại · kiểm tra từng câu)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {mode === 'EXAM' ? (
+                <>
+                  <div className="space-y-1 md:col-span-4">
+                    <Label>Chính sách mở đáp án</Label>
+                    <Select
+                      value={revealPolicy}
+                      onValueChange={(v) => setRevealPolicy(v as RevealPolicy)}
+                    >
+                      <SelectTrigger aria-label="Chính sách mở đáp án">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="AFTER_END">Sau khi hết hạn đóng đề</SelectItem>
+                        <SelectItem value="AFTER_SUBMIT">Ngay sau khi nộp bài</SelectItem>
+                        <SelectItem value="AT_TIME">Vào thời điểm chỉ định</SelectItem>
+                        <SelectItem value="MANUAL">Giảng viên công bố thủ công</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {revealPolicy === 'AT_TIME' && (
+                    <div className="space-y-1 md:col-span-4">
+                      <Label htmlFor="qb-reveal-at">Thời điểm mở đáp án *</Label>
+                      <Input
+                        id="qb-reveal-at"
+                        type="datetime-local"
+                        value={revealAt}
+                        onChange={(e) => setRevealAt(e.target.value)}
+                      />
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="flex items-end md:col-span-8">
+                  <p className="text-xs text-muted-foreground pb-2">
+                    Chế độ Ôn tập: học viên được làm lại nhiều lượt, bấm “Kiểm tra đáp án” ngay từng câu, không giới hạn số lần thoát và không tính vào bảng điểm chính thức.
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-4 border-t border-border pt-3 text-xs">
@@ -550,13 +716,92 @@ export function QuizBuilderPage() {
                 <span className="font-medium">Quy đổi thang điểm 10</span>
               </div>
             </div>
+
+            {/* Cấu hình độ khó & Ma trận mục tiêu vs thực tế */}
+            <div className="space-y-3 border-t border-border pt-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Switch
+                    checked={showDifficulty}
+                    disabled={mode === 'EXAM' && hasAttempts}
+                    onCheckedChange={setShowDifficulty}
+                  />
+                  <span className="font-medium text-foreground">
+                    Hiển thị độ khó câu hỏi cho học viên
+                  </span>
+                  {mode === 'EXAM' && hasAttempts && (
+                    <span className="text-[11px] text-muted-foreground">
+                      (Đã có học viên làm bài kiểm tra, không thể đổi)
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-md border border-border bg-muted/25 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-foreground">
+                    Ma trận mục tiêu vs Thực tế (số câu theo mức độ)
+                  </span>
+                  <span className="text-[11px] text-muted-foreground tabular-nums">
+                    Tổng câu hiện có: <strong>{questions.length}</strong>
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {DIFFICULTIES.map((d) => {
+                    const actual = questions.filter((qu) => qu.difficulty === d.value).length;
+                    const targetRaw = blueprintCounts[d.value].trim();
+                    const targetNum = targetRaw === '' ? null : Number(targetRaw);
+                    const matched = targetNum != null && actual === targetNum;
+                    const over = targetNum != null && actual > targetNum;
+                    return (
+                      <div
+                        key={d.value}
+                        className="rounded-md border border-border bg-card p-2 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-semibold text-foreground">{d.short}</span>
+                          <span
+                            className={cn(
+                              'tabular-nums font-bold',
+                              targetNum == null
+                                ? 'text-muted-foreground'
+                                : matched
+                                  ? 'text-[#067647]'
+                                  : over
+                                    ? 'text-[#B42318]'
+                                    : 'text-[#B54708]'
+                            )}
+                          >
+                            {actual}
+                            {targetNum != null ? ` / ${targetNum}` : ' câu'}
+                          </span>
+                        </div>
+                        <Input
+                          type="number"
+                          min={0}
+                          value={blueprintCounts[d.value]}
+                          onChange={(e) =>
+                            setBlueprintCounts((prev) => ({
+                              ...prev,
+                              [d.value]: e.target.value,
+                            }))
+                          }
+                          placeholder="Mục tiêu"
+                          className="h-7 text-xs tabular-nums"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           </CardContent>
         </Card>
 
         {/* 2 Columns: Editor (left) + Live KaTeX Preview (right) */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
           {/* Left: Question Editor */}
-          <div className="lg:col-span-6 space-y-4">
+          <div className="xl:col-span-6 space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
@@ -886,6 +1131,51 @@ export function QuizBuilderPage() {
                         </div>
                       )}
 
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+                        <div className="space-y-1 sm:col-span-4">
+                          <Label className="text-xs text-muted-foreground">Độ khó</Label>
+                          <Select
+                            value={q.difficulty ?? 'NONE'}
+                            onValueChange={(v) =>
+                              updateQuestion(qIdx, (cur) => ({
+                                ...cur,
+                                difficulty: v === 'NONE' ? null : (v as QuestionDifficulty),
+                              }))
+                            }
+                          >
+                            <SelectTrigger className="h-9 text-xs">
+                              <SelectValue placeholder="Chưa gán" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="NONE">Chưa gán</SelectItem>
+                              {DIFFICULTIES.map((d) => (
+                                <SelectItem key={d.value} value={d.value}>
+                                  {d.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-1 sm:col-span-8">
+                          <Label className="text-xs text-muted-foreground">
+                            Chủ đề / Bài học
+                          </Label>
+                          <TopicPicker
+                            curriculumRootId={courseQuery.data?.curriculumRootId ?? null}
+                            value={q.topicId ?? null}
+                            selectedLabel={q.topic ?? null}
+                            allowPropose
+                            onChange={(topicId, topicPath) =>
+                              updateQuestion(qIdx, (cur) => ({
+                                ...cur,
+                                topicId,
+                                topic: topicPath ?? null,
+                              }))
+                            }
+                          />
+                        </div>
+                      </div>
+
                       <div className="space-y-1.5">
                         <Label className="text-xs text-muted-foreground">
                           Lời giải chi tiết (hiển thị sau khi học viên nộp bài)
@@ -902,6 +1192,23 @@ export function QuizBuilderPage() {
                           placeholder="Hướng dẫn giải..."
                         />
                       </div>
+
+                      <div className="space-y-1.5">
+                        <Label className="text-xs text-muted-foreground">
+                          Ghi chú kiến thức liên quan (hỗ trợ KaTeX · hiển thị ở “Kiến thức liên quan”)
+                        </Label>
+                        <Textarea
+                          rows={2}
+                          value={q.knowledgeNote ?? ''}
+                          onChange={(e) =>
+                            updateQuestion(qIdx, (cur) => ({
+                              ...cur,
+                              knowledgeNote: e.target.value,
+                            }))
+                          }
+                          placeholder="Ví dụ: Công thức $(uv)' = u'v + uv'$"
+                        />
+                      </div>
                     </CardContent>
                   </Card>
                 );
@@ -910,8 +1217,8 @@ export function QuizBuilderPage() {
           </div>
 
           {/* Right: Live KaTeX Preview */}
-          <div className="lg:col-span-6">
-            <div className="sticky top-20 space-y-3">
+          <div className="xl:col-span-6">
+            <div className="xl:sticky xl:top-20 space-y-3">
               <div className="flex items-center justify-between rounded-lg border border-border bg-card px-4 py-2.5">
                 <span className="font-heading text-sm font-semibold">
                   Xem trước trực tiếp (KaTeX)
@@ -969,12 +1276,21 @@ export function QuizBuilderPage() {
                       key={idx}
                       className="rounded-lg border border-border bg-background/50 p-3.5 space-y-3"
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-heading text-xs font-bold uppercase text-primary">
                           Câu {idx + 1}
                         </span>
-                        <StatusBadge status={q.type} />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {q.difficulty && <StatusBadge status={q.difficulty} />}
+                          <StatusBadge status={q.type} />
+                        </div>
                       </div>
+
+                      {q.topic && (
+                        <div className="text-[11px] font-medium text-muted-foreground">
+                          Bài: {q.topic}
+                        </div>
+                      )}
 
                       <MathText text={q.content || '(Chưa nhập nội dung câu hỏi)'} />
 
@@ -1051,6 +1367,15 @@ export function QuizBuilderPage() {
                         <div className="rounded-md bg-muted/50 px-3 py-2 text-xs">
                           <div className="font-semibold text-muted-foreground mb-1">Lời giải:</div>
                           <MathText text={q.explanation} className="text-xs" />
+                        </div>
+                      )}
+
+                      {q.knowledgeNote && (
+                        <div className="rounded-md border border-border bg-accent/40 px-3 py-2 text-xs">
+                          <div className="font-semibold text-foreground mb-1">
+                            Kiến thức liên quan:
+                          </div>
+                          <MathText text={q.knowledgeNote} className="text-xs" />
                         </div>
                       )}
                     </div>

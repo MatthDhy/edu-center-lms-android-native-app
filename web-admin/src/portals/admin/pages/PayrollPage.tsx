@@ -264,6 +264,7 @@ export function PayrollPage() {
           rowKey={(t) => t.teacherId}
           loading={periodQuery.isLoading}
           stickyFirstCol
+          stickyLastCol
           emptyTitle={`Chưa có bảng lương tháng ${month}`}
           emptyDescription="Đặt đơn giá cho giảng viên bên dưới rồi bấm Tính bảng lương tháng."
         />

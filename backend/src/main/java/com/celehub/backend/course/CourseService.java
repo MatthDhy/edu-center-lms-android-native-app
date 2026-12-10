@@ -19,6 +19,8 @@ import com.celehub.backend.leave.LeaveRequestRepository;
 import com.celehub.backend.notification.NotificationService;
 import com.celehub.backend.quiz.QuizRepository;
 import com.celehub.backend.security.AuthUser;
+import com.celehub.backend.topic.Topic;
+import com.celehub.backend.topic.TopicService;
 import com.celehub.backend.tuition.TuitionBillRepository;
 import com.celehub.backend.user.Role;
 import com.celehub.backend.user.User;
@@ -38,13 +40,15 @@ public class CourseService {
     private final AttendanceSessionRepository attendanceSessionRepository;
     private final LeaveRequestRepository leaveRequestRepository;
     private final NotificationService notificationService;
+    private final TopicService topicService;
 
     public CourseService(CourseRepository courseRepository, UserRepository userRepository,
                          EnrollmentRepository enrollmentRepository, LessonRepository lessonRepository,
                          MaterialRepository materialRepository, AssignmentRepository assignmentRepository,
                          QuizRepository quizRepository, TuitionBillRepository tuitionBillRepository,
                          AttendanceSessionRepository attendanceSessionRepository,
-                         LeaveRequestRepository leaveRequestRepository, NotificationService notificationService) {
+                         LeaveRequestRepository leaveRequestRepository, NotificationService notificationService,
+                         TopicService topicService) {
         this.courseRepository = courseRepository;
         this.userRepository = userRepository;
         this.enrollmentRepository = enrollmentRepository;
@@ -56,6 +60,7 @@ public class CourseService {
         this.attendanceSessionRepository = attendanceSessionRepository;
         this.leaveRequestRepository = leaveRequestRepository;
         this.notificationService = notificationService;
+        this.topicService = topicService;
     }
 
     // ===================== ADMIN =====================
@@ -78,6 +83,9 @@ public class CourseService {
         User teacher = requireTeacher(req.teacherId());
         Course c = new Course(teacher, req.courseName().trim(), blankToNull(req.description()),
                 BigDecimal.valueOf(req.tuitionFee() == null ? 0L : req.tuitionFee()), req.totalSessions());
+        if (req.curriculumRootId() != null) {
+            c.setCurriculumRoot(topicService.requireApprovedGrade(req.curriculumRootId()));
+        }
         courseRepository.save(c);
         notificationService.create(teacher.getId(), "Bạn được phân công lớp mới", c.getCourseName());
         return toDto(c);
@@ -95,6 +103,11 @@ public class CourseService {
         if (req.tuitionFee() != null) c.setTuitionFee(BigDecimal.valueOf(req.tuitionFee()));
         if (req.totalSessions() != null) c.setTotalSessions(req.totalSessions());
         if (req.status() != null) c.setStatus(req.status());
+        if (Boolean.TRUE.equals(req.clearCurriculum())) {
+            c.setCurriculumRoot(null);
+        } else if (req.curriculumRootId() != null) {
+            c.setCurriculumRoot(topicService.requireApprovedGrade(req.curriculumRootId()));
+        }
 
         if (req.teacherId() != null && !req.teacherId().equals(c.getTeacher().getId())) {
             User t = requireTeacher(req.teacherId());
@@ -141,6 +154,17 @@ public class CourseService {
                             + "). Hãy chuyển trạng thái lớp sang Đã đóng (CLOSED).");
         }
         courseRepository.delete(c);
+    }
+
+    @Transactional
+    public CourseDto updateCurriculum(AuthUser me, Long courseId, Long curriculumRootId) {
+        Course c = me.role() == Role.ADMIN ? load(courseId) : requireTeacherOf(me, courseId);
+        if (curriculumRootId == null) {
+            c.setCurriculumRoot(null);
+        } else {
+            c.setCurriculumRoot(topicService.requireApprovedGrade(curriculumRootId));
+        }
+        return toDto(c);
     }
 
     // ===================== STUDENT / TEACHER =====================
@@ -206,9 +230,12 @@ public class CourseService {
         long students = enrollmentRepository.countByCourseIdAndStatus(c.getId(), Enrollment.ACTIVE);
         long lessons = lessonRepository.countActiveByCourse(c.getId(), LessonStatus.CANCELED);
         long held = lessonRepository.countHeldByCourse(c.getId(), LocalDateTime.now(), LessonStatus.CANCELED);
+        Topic root = c.getCurriculumRoot();
         return new CourseDto(c.getId(), c.getCourseName(), c.getDescription(), c.getTeacher().getId(),
                 c.getTeacher().getFullName(), c.getTuitionFee().longValue(), c.getTotalSessions(), c.getStatus(),
-                students, lessons, held, c.getCreatedAt());
+                students, lessons, held, c.getCreatedAt(),
+                root == null ? null : root.getId(),
+                TopicService.formatCurriculumLabel(root));
     }
 
     private static String blankToNull(String s) {

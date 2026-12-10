@@ -23,6 +23,7 @@ import com.celehub.backend.common.AppException;
 import com.celehub.backend.leave.LeaveRequestRepository;
 import com.celehub.backend.notification.NotificationService;
 import com.celehub.backend.quiz.QuizRepository;
+import com.celehub.backend.topic.TopicService;
 import com.celehub.backend.tuition.TuitionBillRepository;
 import com.celehub.backend.user.User;
 import com.celehub.backend.user.UserRepository;
@@ -41,6 +42,7 @@ class CourseDeleteGuardTest {
     @Mock private AttendanceSessionRepository attendanceSessionRepository;
     @Mock private LeaveRequestRepository leaveRequestRepository;
     @Mock private NotificationService notificationService;
+    @Mock private TopicService topicService;
 
     private CourseService courseService;
 
@@ -49,7 +51,7 @@ class CourseDeleteGuardTest {
         courseService = new CourseService(
                 courseRepository, userRepository, enrollmentRepository, lessonRepository,
                 materialRepository, assignmentRepository, quizRepository, tuitionBillRepository,
-                attendanceSessionRepository, leaveRequestRepository, notificationService);
+                attendanceSessionRepository, leaveRequestRepository, notificationService, topicService);
     }
 
     @Test

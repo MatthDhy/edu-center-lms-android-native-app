@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -130,7 +131,8 @@ export function LessonFormModal({
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          <form onSubmit={handleSubmit} className="mt-4 flex min-h-0 flex-1 flex-col">
+            <DialogBody className="space-y-4">
             {error && (
               <div
                 role="alert"
@@ -200,6 +202,7 @@ export function LessonFormModal({
                 placeholder="Ví dụ: Chương 1 - Đạo hàm"
               />
             </div>
+            </DialogBody>
 
             <DialogFooter className="sm:justify-between">
               {editing && lesson && lesson.status !== 'CANCELED' ? (

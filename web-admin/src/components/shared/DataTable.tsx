@@ -29,6 +29,7 @@ interface DataTableProps<T> {
   emptyDescription?: string;
   emptyAction?: React.ReactNode;
   stickyFirstCol?: boolean;
+  stickyLastCol?: boolean;
   onRowClick?: (row: T) => void;
   className?: string;
 }
@@ -43,6 +44,7 @@ export function DataTable<T>({
   emptyDescription,
   emptyAction,
   stickyFirstCol = false,
+  stickyLastCol = false,
   onRowClick,
   className,
 }: DataTableProps<T>) {
@@ -98,6 +100,9 @@ export function DataTable<T>({
                   stickyFirstCol &&
                     idx === 0 &&
                     'sticky left-0 z-10 bg-card shadow-[1px_0_0_0_var(--border)]',
+                  stickyLastCol &&
+                    idx === columns.length - 1 &&
+                    'sticky right-0 z-10 bg-card shadow-[-1px_0_0_0_var(--border)]',
                   col.headerClassName
                 )}
               >
@@ -120,6 +125,9 @@ export function DataTable<T>({
                     stickyFirstCol &&
                       cIdx === 0 &&
                       'sticky left-0 z-10 bg-card shadow-[1px_0_0_0_var(--border)]',
+                    stickyLastCol &&
+                      cIdx === columns.length - 1 &&
+                      'sticky right-0 z-10 bg-card shadow-[-1px_0_0_0_var(--border)]',
                     col.className
                   )}
                 >

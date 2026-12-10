@@ -36,12 +36,16 @@ import com.celehub.backend.course.Course;
 import com.celehub.backend.course.CourseService;
 import com.celehub.backend.course.Enrollment;
 import com.celehub.backend.course.EnrollmentRepository;
+import com.celehub.backend.notification.DeadlineUrgency;
 import com.celehub.backend.notification.NotificationService;
 import com.celehub.backend.quiz.QuizDtos.*;
 import com.celehub.backend.security.AuthUser;
 import com.celehub.backend.storage.ImageProcessor;
 import com.celehub.backend.storage.StorageService;
 import com.celehub.backend.storage.UploadValidator;
+import com.celehub.backend.topic.Topic;
+import com.celehub.backend.topic.TopicService;
+import com.celehub.backend.topic.TopicVisibilityMapper;
 import com.celehub.backend.user.Role;
 import com.celehub.backend.user.UserRepository;
 
@@ -61,6 +65,7 @@ public class QuizService {
     private final QuestionRepository questionRepository;
     private final QuestionOptionRepository optionRepository;
     private final QuizAttemptRepository attemptRepository;
+    private final QuizAttemptCheckRepository attemptCheckRepository;
     private final StudentAnswerRepository answerRepository;
     private final QuizShareRepository shareRepository;
     private final EnrollmentRepository enrollmentRepository;
@@ -71,19 +76,22 @@ public class QuizService {
     private final List<QuizFileParser> fileParsers;
     private final ImageProcessor imageProcessor;
     private final StorageService storageService;
+    private final TopicService topicService;
 
     public QuizService(QuizRepository quizRepository, QuestionRepository questionRepository,
                        QuestionOptionRepository optionRepository, QuizAttemptRepository attemptRepository,
+                       QuizAttemptCheckRepository attemptCheckRepository,
                        StudentAnswerRepository answerRepository, QuizShareRepository shareRepository,
                        EnrollmentRepository enrollmentRepository,
                        UserRepository userRepository, CourseService courseService,
                        NotificationService notificationService, QuizExcelParser excelParser,
                        List<QuizFileParser> fileParsers, ImageProcessor imageProcessor,
-                       StorageService storageService) {
+                       StorageService storageService, TopicService topicService) {
         this.quizRepository = quizRepository;
         this.questionRepository = questionRepository;
         this.optionRepository = optionRepository;
         this.attemptRepository = attemptRepository;
+        this.attemptCheckRepository = attemptCheckRepository;
         this.answerRepository = answerRepository;
         this.shareRepository = shareRepository;
         this.enrollmentRepository = enrollmentRepository;
@@ -94,6 +102,7 @@ public class QuizService {
         this.fileParsers = fileParsers;
         this.imageProcessor = imageProcessor;
         this.storageService = storageService;
+        this.topicService = topicService;
     }
 
     // =====================================================================
@@ -103,31 +112,64 @@ public class QuizService {
     @Transactional
     public QuizDto create(AuthUser me, Long courseId, CreateQuizRequest req) {
         Course c = courseService.requireTeacherOf(me, courseId);
+        QuizMode mode = req.mode() == null ? QuizMode.EXAM : req.mode();
+        if (mode == QuizMode.EXAM && req.durationMinutes() == null) {
+            throw bad("Đề kiểm tra bắt buộc đặt thời gian làm bài");
+        }
+        RevealPolicy policy = resolveRevealPolicy(mode, req.revealPolicy(), req.revealAt());
+        LocalDateTime revealAt = policy == RevealPolicy.AT_TIME ? req.revealAt() : null;
         validateWindow(req.startTime(), req.endTime());
+
         Quiz q = new Quiz(c, req.title().trim(), blankToNull(req.description()),
                 req.durationMinutes(), req.startTime(), req.endTime());
         q.setCreatedBy(userRepository.getReferenceById(me.id()));
         q.setScoringConfig(req.scoringConfig());
         q.setGradeLevel(blankToNull(req.gradeLevel()));
         q.setSubject(blankToNull(req.subject()));
+        q.setMode(mode);
+        q.setRevealPolicy(policy);
+        q.setRevealAt(revealAt);
+        boolean showDiff = req.showDifficultyToStudents() != null
+                ? req.showDifficultyToStudents()
+                : (mode == QuizMode.PRACTICE);
+        q.setShowDifficultyToStudents(showDiff);
+        q.setBlueprint(req.blueprint());
         q = quizRepository.save(q);
-        int n = saveQuestions(q, req.questions());
-        return toDto(q, n);
+        int n = saveQuestions(q, req.questions(), me);
+        return toDto(q, n, null, me.role());
     }
 
-    /** Nhập quiz từ tệp (.xlsx; mở rộng .tex/.docx ở P6); trả { quiz, warnings, missingImages }. */
+    /** Nhập quiz từ tệp (.xlsx/.tex/.docx); trả { quiz, warnings, missingImages }. */
     @Transactional
     public QuizImportResponse importFile(AuthUser me, Long courseId, String title, String description,
                                          Integer durationMinutes, LocalDateTime startTime, LocalDateTime endTime,
+                                         QuizMode mode, MultipartFile file) {
+        return importFile(me, courseId, title, description, durationMinutes, startTime, endTime,
+                mode, null, true, file);
+    }
+
+    /** Nhập quiz từ tệp (.xlsx/.tex/.docx) kèm gợi ý chủ đề mức C0 (defaultTopicId + inheritPreviousTopic). */
+    @Transactional
+    public QuizImportResponse importFile(AuthUser me, Long courseId, String title, String description,
+                                         Integer durationMinutes, LocalDateTime startTime, LocalDateTime endTime,
+                                         QuizMode mode, Long defaultTopicId, boolean inheritPreviousTopic,
                                          MultipartFile file) {
         if (title == null || title.isBlank()) throw bad("Tên đề không được để trống");
-        if (durationMinutes == null || durationMinutes < 1 || durationMinutes > 600) {
+        QuizMode resolvedMode = mode == null ? QuizMode.EXAM : mode;
+        if (resolvedMode == QuizMode.EXAM && (durationMinutes == null || durationMinutes < 1 || durationMinutes > 600)) {
+            throw bad("Thời gian làm bài phải từ 1 đến 600 phút");
+        }
+        if (durationMinutes != null && (durationMinutes < 1 || durationMinutes > 600)) {
             throw bad("Thời gian làm bài phải từ 1 đến 600 phút");
         }
         if (file == null || file.isEmpty()) {
             throw bad("Vui lòng chọn tệp để nhập đề");
         }
-        courseService.requireTeacherOf(me, courseId);
+        Course course = courseService.requireTeacherOf(me, courseId);
+
+        if (defaultTopicId != null) {
+            topicService.validateAssignableTopic(me, course, defaultTopicId);
+        }
 
         String filename = file.getOriginalFilename();
         String ext = StringUtils.getFilenameExtension(filename);
@@ -154,10 +196,45 @@ public class QuizService {
             throw bad("Không đọc được tệp tải lên");
         }
 
+        List<QuizQuestionInput> questionsWithTopics = applyTopicFallbackC0(
+                me, course, parsed.questions(), defaultTopicId, inheritPreviousTopic);
+
         QuizDto quizDto = create(me, courseId, new CreateQuizRequest(
                 title, description, durationMinutes, startTime, endTime,
-                null, null, null, parsed.questions()));
+                null, null, null, questionsWithTopics, resolvedMode, null, null, null, null));
         return new QuizImportResponse(quizDto, parsed.warnings(), parsed.missingImages());
+    }
+
+    private List<QuizQuestionInput> applyTopicFallbackC0(AuthUser me, Course course,
+                                                         List<QuizQuestionInput> inputs,
+                                                         Long defaultTopicId,
+                                                         boolean inheritPreviousTopic) {
+        if (inputs == null || inputs.isEmpty()) return inputs;
+        List<QuizQuestionInput> out = new ArrayList<>(inputs.size());
+        Long lastResolvedTopicId = null;
+        for (QuizQuestionInput in : inputs) {
+            Long resolvedId = in.topicId();
+            if (resolvedId == null && in.topic() != null && !in.topic().isBlank()) {
+                Topic found = topicService.resolveForImport(me, course, in.topic());
+                if (found != null) {
+                    resolvedId = found.getId();
+                }
+            }
+            if (resolvedId != null) {
+                lastResolvedTopicId = resolvedId;
+            } else if (inheritPreviousTopic && lastResolvedTopicId != null) {
+                resolvedId = lastResolvedTopicId;
+            } else if (defaultTopicId != null) {
+                resolvedId = defaultTopicId;
+                lastResolvedTopicId = defaultTopicId;
+            }
+            out.add(new QuizQuestionInput(
+                    in.type(), in.points(), in.content(), in.explanation(),
+                    in.imageUrl(), in.imageWidth(), in.imageHeight(), in.pendingImage(),
+                    in.correctAnswer(), in.options(), in.difficulty(),
+                    resolvedId, in.topic(), in.knowledgeNote()));
+        }
+        return out;
     }
 
     public byte[] template() {
@@ -187,17 +264,28 @@ public class QuizService {
         }
         courseService.requireAccess(me, courseId);
         return quizRepository.findByCourse(courseId).stream()
-                .map(q -> toDto(q, questionRepository.countByQuizId(q.getId()))).toList();
+                .map(q -> toDto(q, questionRepository.countByQuizId(q.getId()), null, me.role())).toList();
     }
 
     @Transactional(readOnly = true)
     public QuizDetailDto preview(AuthUser me, Long quizId) {
-        return detail(loadReadable(me, quizId));
+        return detail(loadReadable(me, quizId), me);
     }
 
     @Transactional
     public QuizDto update(AuthUser me, Long quizId, UpdateQuizRequest req) {
         Quiz q = loadManage(me, quizId);
+        boolean hasAttempts = attemptRepository.countByQuizId(q.getId()) > 0;
+        if (req.mode() != null && req.mode() != q.getMode() && hasAttempts) {
+            throw new AppException(HttpStatus.CONFLICT, "Đã có học viên làm bài, không thể đổi chế độ đề");
+        }
+        if (req.showDifficultyToStudents() != null
+                && req.showDifficultyToStudents() != q.isShowDifficultyToStudents()
+                && q.getMode() == QuizMode.EXAM
+                && hasAttempts) {
+            throw new AppException(HttpStatus.CONFLICT,
+                    "Đã có học viên làm bài kiểm tra, không thể đổi cấu hình hiển thị độ khó");
+        }
         if (req.title() != null || req.durationMinutes() != null || req.startTime() != null
                 || req.scoringConfig() != null) {
             requireNoAttempts(q);
@@ -208,14 +296,37 @@ public class QuizService {
             q.setTitle(t);
         }
         if (req.description() != null) q.setDescription(blankToNull(req.description()));
+        if (req.mode() != null) {
+            q.setMode(req.mode());
+        }
         if (req.durationMinutes() != null) q.setDurationMinutes(req.durationMinutes());
+        if (q.getMode() == QuizMode.EXAM && q.getDurationMinutes() == null) {
+            throw bad("Đề kiểm tra bắt buộc đặt thời gian làm bài");
+        }
         if (req.startTime() != null) q.setStartTime(req.startTime());
         if (req.endTime() != null) q.setEndTime(req.endTime());
         if (req.scoringConfig() != null) q.setScoringConfig(req.scoringConfig());
         if (req.gradeLevel() != null) q.setGradeLevel(blankToNull(req.gradeLevel()));
         if (req.subject() != null) q.setSubject(blankToNull(req.subject()));
+        if (req.showDifficultyToStudents() != null) q.setShowDifficultyToStudents(req.showDifficultyToStudents());
+        if (req.blueprint() != null) q.setBlueprint(req.blueprint());
+
+        if (q.getMode() == QuizMode.PRACTICE) {
+            q.setRevealPolicy(RevealPolicy.AFTER_SUBMIT);
+            q.setRevealAt(null);
+        } else if (req.revealPolicy() != null || req.revealAt() != null) {
+            RevealPolicy nextPolicy = req.revealPolicy() != null ? req.revealPolicy() : q.getRevealPolicy();
+            LocalDateTime nextRevealAt = req.revealAt() != null ? req.revealAt() : q.getRevealAt();
+            if (q.isAnswersReleased() && nextPolicy != q.getRevealPolicy()) {
+                throw new AppException(HttpStatus.CONFLICT, "Đáp án đã được công bố cho học viên, không thể đổi chính sách");
+            }
+            RevealPolicy validated = resolveRevealPolicy(q.getMode(), nextPolicy, nextRevealAt);
+            q.setRevealPolicy(validated);
+            q.setRevealAt(validated == RevealPolicy.AT_TIME ? nextRevealAt : null);
+        }
+
         validateWindow(q.getStartTime(), q.getEndTime());
-        return toDto(q, questionRepository.countByQuizId(q.getId()));
+        return toDto(q, questionRepository.countByQuizId(q.getId()), null, me.role());
     }
 
     /** Thay toàn bộ câu hỏi (chỉ khi chưa có ai làm), bảo toàn imageUrl/imageWidth/imageHeight đã upload. */
@@ -228,8 +339,8 @@ public class QuizService {
         }
         questionRepository.deleteByQuiz(q.getId());
         Quiz fresh = quizRepository.findDetail(quizId).orElseThrow();
-        saveQuestions(fresh, inputs);
-        return detail(fresh);
+        saveQuestions(fresh, inputs, me);
+        return detail(fresh, me);
     }
 
     /** Upload 1 ảnh lẻ cho Quiz Builder; trả { url, width, height }. */
@@ -317,14 +428,23 @@ public class QuizService {
     public QuizDto publish(AuthUser me, Long quizId) {
         Quiz q = loadManage(me, quizId);
         long n = questionRepository.countByQuizId(q.getId());
-        if (q.isPublished()) return toDto(q, n);
+        if (q.isPublished()) return toDto(q, n, null, me.role());
         if (n == 0) throw new AppException(HttpStatus.CONFLICT, "Quiz chưa có câu hỏi nào");
-        if (q.getDurationMinutes() == null || q.getDurationMinutes() < 1) {
-            throw new AppException(HttpStatus.CONFLICT, "Chưa đặt thời gian làm bài");
-        }
-        if (q.getEndTime() == null) throw new AppException(HttpStatus.CONFLICT, "Chưa đặt thời gian đóng quiz");
-        if (!q.getEndTime().isAfter(LocalDateTime.now())) {
-            throw new AppException(HttpStatus.CONFLICT, "Thời gian đóng quiz phải ở tương lai");
+        if (q.getMode() == QuizMode.EXAM) {
+            if (q.getDurationMinutes() == null || q.getDurationMinutes() < 1) {
+                throw new AppException(HttpStatus.CONFLICT, "Chưa đặt thời gian làm bài");
+            }
+            if (q.getEndTime() == null) throw new AppException(HttpStatus.CONFLICT, "Chưa đặt thời gian đóng quiz");
+            if (!q.getEndTime().isAfter(LocalDateTime.now())) {
+                throw new AppException(HttpStatus.CONFLICT, "Thời gian đóng quiz phải ở tương lai");
+            }
+        } else {
+            if (q.getDurationMinutes() != null && q.getDurationMinutes() < 1) {
+                throw new AppException(HttpStatus.CONFLICT, "Thời gian làm bài không hợp lệ");
+            }
+            if (q.getEndTime() != null && !q.getEndTime().isAfter(LocalDateTime.now())) {
+                throw new AppException(HttpStatus.CONFLICT, "Thời gian đóng quiz phải ở tương lai");
+            }
         }
 
         List<String> missingImages = collectPendingImages(q.getId());
@@ -336,12 +456,28 @@ public class QuizService {
         q.setPublished(true);
         if (q.getCourse() != null) {
             Long courseId = q.getCourse().getId();
+            String notifTitle = q.getMode() == QuizMode.PRACTICE
+                    ? "Bài ôn tập mới: " + q.getTitle()
+                    : "Quiz mới: " + q.getTitle();
+            String endNote = q.getEndTime() != null
+                    ? " - đóng lúc " + q.getEndTime().format(FULL)
+                    : " - không giới hạn thời gian mở";
             notificationService.createForUsers(enrollmentRepository.findActiveStudentIds(courseId),
-                    "Quiz mới: " + q.getTitle(),
-                    q.getCourse().getCourseName() + " - đóng lúc " + q.getEndTime().format(FULL),
+                    notifTitle,
+                    q.getCourse().getCourseName() + endNote,
                     courseId, REF, q.getId());
         }
-        return toDto(q, n);
+        return toDto(q, n, null, me.role());
+    }
+
+    @Transactional
+    public QuizDto releaseAnswers(AuthUser me, Long quizId) {
+        Quiz q = loadManage(me, quizId);
+        if (!q.isAnswersReleased()) {
+            q.setAnswersReleased(true);
+            q.setAnswersReleasedAt(LocalDateTime.now());
+        }
+        return toDto(q, questionRepository.countByQuizId(q.getId()), null, me.role());
     }
 
     /** Chỉ xóa record DB; KHÔNG xóa file ảnh trên Storage vì Kho Quiz clone dùng chung URL ảnh. */
@@ -361,49 +497,100 @@ public class QuizService {
         Long courseId = q.getCourse().getId();
         List<Enrollment> roster = enrollmentRepository.findActiveByCourse(courseId);
         List<QuizAttempt> attempts = attemptRepository.findByQuiz(quizId);
-        Map<Long, QuizAttempt> byStudent = attempts.stream()
-                .collect(Collectors.toMap(a -> a.getStudent().getId(), Function.identity(), (x, y) -> x));
+
+        // Gom theo từng học viên: giữ attempt đại diện (lượt nộp mới nhất hoặc đang làm dở) + count + bestScore
+        Map<Long, List<QuizAttempt>> attemptsByStudent = attempts.stream()
+                .collect(Collectors.groupingBy(a -> a.getStudent().getId()));
+        Map<Long, QuizAttempt> representativeByStudent = new HashMap<>();
+        Map<Long, Integer> attemptCountByStudent = new HashMap<>();
+        Map<Long, BigDecimal> bestScoreByStudent = new HashMap<>();
+        List<QuizAttempt> representativeSubmitted = new ArrayList<>();
+
+        for (Map.Entry<Long, List<QuizAttempt>> entry : attemptsByStudent.entrySet()) {
+            Long sid = entry.getKey();
+            List<QuizAttempt> list = entry.getValue();
+            attemptCountByStudent.put(sid, list.size());
+
+            BigDecimal best = list.stream()
+                    .filter(a -> a.getSubmittedAt() != null && a.getScore() != null)
+                    .map(QuizAttempt::getScore)
+                    .max(Comparator.naturalOrder())
+                    .orElse(null);
+            bestScoreByStudent.put(sid, best);
+
+            QuizAttempt latestSubmitted = list.stream()
+                    .filter(a -> a.getSubmittedAt() != null)
+                    .max(Comparator.comparingInt(QuizAttempt::getAttemptNo).thenComparing(QuizAttempt::getId))
+                    .orElse(null);
+            QuizAttempt active = list.stream()
+                    .filter(a -> a.getSubmittedAt() == null)
+                    .max(Comparator.comparingInt(QuizAttempt::getAttemptNo).thenComparing(QuizAttempt::getId))
+                    .orElse(null);
+
+            QuizAttempt rep = latestSubmitted != null ? latestSubmitted : active;
+            if (rep != null) {
+                representativeByStudent.put(sid, rep);
+            }
+            if (latestSubmitted != null) {
+                representativeSubmitted.add(latestSubmitted);
+            }
+        }
 
         List<StudentResultDto> rows = new ArrayList<>();
         Set<Long> seen = new HashSet<>();
         for (Enrollment e : roster) {
             var u = e.getStudent();
             seen.add(u.getId());
-            rows.add(row(u.getId(), u.getFullName(), u.getEmail(), byStudent.get(u.getId())));
+            rows.add(row(u.getId(), u.getFullName(), u.getEmail(),
+                    representativeByStudent.get(u.getId()),
+                    attemptCountByStudent.getOrDefault(u.getId(), 0),
+                    bestScoreByStudent.get(u.getId())));
         }
-        for (QuizAttempt a : attempts) {
-            if (seen.add(a.getStudent().getId())) {
-                rows.add(row(a.getStudent().getId(), a.getStudent().getFullName(), a.getStudent().getEmail(), a));
+        for (Long sid : attemptsByStudent.keySet()) {
+            if (seen.add(sid)) {
+                QuizAttempt rep = representativeByStudent.get(sid);
+                if (rep != null) {
+                    var u = rep.getStudent();
+                    rows.add(row(sid, u.getFullName(), u.getEmail(), rep,
+                            attemptCountByStudent.getOrDefault(sid, 0), bestScoreByStudent.get(sid)));
+                }
             }
         }
         rows.sort(Comparator.comparing(StudentResultDto::fullName, String.CASE_INSENSITIVE_ORDER));
 
-        List<BigDecimal> scores = attempts.stream().filter(a -> a.getSubmittedAt() != null && a.getScore() != null)
-                .map(QuizAttempt::getScore).toList();
+        List<BigDecimal> scores = representativeSubmitted.stream()
+                .filter(a -> a.getScore() != null)
+                .map(QuizAttempt::getScore)
+                .toList();
         BigDecimal avg = scores.isEmpty() ? null
                 : scores.stream().reduce(BigDecimal.ZERO, BigDecimal::add)
                         .divide(BigDecimal.valueOf(scores.size()), 2, RoundingMode.HALF_UP);
         int[] hist = new int[10];
         for (BigDecimal s : scores) hist[Math.max(0, Math.min(9, s.intValue()))]++;
-        int inProgress = (int) attempts.stream().filter(a -> a.getSubmittedAt() == null).count();
+        int inProgress = (int) attemptsByStudent.values().stream()
+                .filter(list -> list.stream().noneMatch(a -> a.getSubmittedAt() != null)
+                        && list.stream().anyMatch(a -> a.getSubmittedAt() == null))
+                .count();
 
         List<Question> questions = questionRepository.findByQuizWithOptions(quizId);
-        List<StudentAnswer> submittedAnswers = answerRepository.findSubmittedByQuizId(quizId);
-        List<QuestionStatDto> qStats = buildQuestionStats(questions, submittedAnswers, q.getScoringConfig(), scores.size());
+        List<Long> repAttemptIds = representativeSubmitted.stream().map(QuizAttempt::getId).toList();
+        List<StudentAnswer> submittedAnswers = repAttemptIds.isEmpty() ? List.of() : answerRepository.findByAttemptIdIn(repAttemptIds);
+        List<QuestionStatDto> qStats = buildQuestionStats(questions, submittedAnswers, q.getScoringConfig(), representativeSubmitted.size());
+        List<DifficultyStatDto> diffStats = buildDifficultyStats(questions, qStats, representativeSubmitted.size());
 
-        return new QuizResultsDto(toDto(q, qStats.size()), rows.size(), scores.size(), inProgress, avg,
+        return new QuizResultsDto(toDto(q, qStats.size(), null, me.role()), rows.size(), representativeSubmitted.size(), inProgress, avg,
                 scores.stream().max(Comparator.naturalOrder()).orElse(null),
                 scores.stream().min(Comparator.naturalOrder()).orElse(null),
-                Arrays.stream(hist).boxed().toList(), rows, qStats);
+                Arrays.stream(hist).boxed().toList(), rows, qStats, diffStats);
     }
 
-    private StudentResultDto row(Long id, String name, String email, QuizAttempt a) {
-        if (a == null) return new StudentResultDto(id, null, name, email, "NOT_STARTED", null, 0, false, null, null, null);
+    private StudentResultDto row(Long id, String name, String email, QuizAttempt a, int attemptCount, BigDecimal bestScore) {
+        if (a == null) return new StudentResultDto(id, null, name, email, "NOT_STARTED", null, 0, false, null, null, null, 0, null);
         boolean done = a.getSubmittedAt() != null;
         Long dur = done ? Duration.between(a.getStartedAt(), a.getSubmittedAt()).getSeconds() : null;
         return new StudentResultDto(id, a.getId(), name, email, done ? "SUBMITTED" : "IN_PROGRESS",
                 done ? a.getScore() : null, a.getExitCount(), a.isAutoSubmitted(),
-                a.getStartedAt(), a.getSubmittedAt(), dur);
+                a.getStartedAt(), a.getSubmittedAt(), dur, attemptCount, bestScore);
     }
 
     // =====================================================================
@@ -414,7 +601,32 @@ public class QuizService {
     @Transactional(readOnly = true)
     public QuizDto info(AuthUser me, Long quizId) {
         Quiz q = loadForStudent(me, quizId);
-        return toDto(q, questionRepository.countByQuizId(quizId));
+        List<QuizAttempt> mine = attemptRepository.findByQuizAndStudentOrderByAttemptNoDesc(quizId, me.id());
+        QuizAttempt latestSubmitted = mine.stream().filter(a -> a.getSubmittedAt() != null).findFirst().orElse(null);
+        return toDto(q, questionRepository.countByQuizId(quizId), latestSubmitted, me.role());
+    }
+
+    /** Lịch sử các lượt làm của học viên cho 1 quiz (sắp attemptNo DESC). */
+    @Transactional(readOnly = true)
+    public List<QuizAttemptSummaryDto> myAttempts(AuthUser me, Long quizId) {
+        Quiz q = loadForStudent(me, quizId);
+        LocalDateTime now = LocalDateTime.now();
+        int totalQuestions = (int) questionRepository.countByQuizId(quizId);
+        List<QuizAttempt> list = attemptRepository.findByQuizAndStudentOrderByAttemptNoDesc(quizId, me.id());
+        List<QuizAttemptSummaryDto> out = new ArrayList<>(list.size());
+        for (QuizAttempt a : list) {
+            RevealState rev = canReveal(q, a, now, Role.STUDENT);
+            int correctCount = 0;
+            if (a.getSubmittedAt() != null) {
+                QuizScoring.GradeResult g = grade(q, a.getId());
+                correctCount = g.correctCount();
+            }
+            out.add(new QuizAttemptSummaryDto(
+                    a.getId(), a.getAttemptNo(), a.getScore(), correctCount, totalQuestions,
+                    a.getStartedAt(), a.getSubmittedAt(), a.isAutoSubmitted(),
+                    rev.reviewAvailable(), rev.reviewAvailableAt(), rev.reviewLockReason()));
+        }
+        return out;
     }
 
     /** Quiz của học viên dưới dạng item của tab Bài tập (gộp với bài tự luận). */
@@ -424,20 +636,27 @@ public class QuizService {
         List<Quiz> quizzes = quizRepository.findPublishedForStudent(me.id(), courseId == null ? 0L : courseId, now);
         if (quizzes.isEmpty()) return List.of();
         List<Long> ids = quizzes.stream().map(Quiz::getId).toList();
-        Map<Long, QuizAttempt> attempts = attemptRepository.findByStudentAndQuizIds(me.id(), ids).stream()
-                .collect(Collectors.toMap(a -> a.getQuiz().getId(), Function.identity(), (x, y) -> x));
-        return quizzes.stream().map(q -> quizTask(q, attempts.get(q.getId()), now)).toList();
+        Map<Long, List<QuizAttempt>> byQuiz = attemptRepository.findByStudentAndQuizIds(me.id(), ids).stream()
+                .collect(Collectors.groupingBy(a -> a.getQuiz().getId()));
+        return quizzes.stream().map(q -> quizTask(q, byQuiz.getOrDefault(q.getId(), List.of()), now)).toList();
     }
 
-    private AssignmentDto quizTask(Quiz q, QuizAttempt a, LocalDateTime now) {
+    private AssignmentDto quizTask(Quiz q, List<QuizAttempt> attempts, LocalDateTime now) {
+        QuizAttempt active = attempts.stream().filter(a -> a.getSubmittedAt() == null).findFirst().orElse(null);
+        QuizAttempt latestSubmitted = attempts.stream()
+                .filter(a -> a.getSubmittedAt() != null)
+                .max(Comparator.comparingInt(QuizAttempt::getAttemptNo).thenComparing(QuizAttempt::getId))
+                .orElse(null);
+        QuizAttempt rep = active != null ? active : latestSubmitted;
+
         String status;
         String quizStatus;
         BigDecimal score = null;
-        if (a != null && a.getSubmittedAt() != null) {
+        if (latestSubmitted != null && active == null) {
             status = "GRADED";
             quizStatus = "SUBMITTED";
-            score = a.getScore();
-        } else if (a != null) {
+            score = latestSubmitted.getScore();
+        } else if (active != null) {
             status = "PENDING";
             quizStatus = "IN_PROGRESS";
         } else if (q.getEndTime() != null && !now.isBefore(q.getEndTime())) {
@@ -447,43 +666,90 @@ public class QuizService {
             status = "PENDING";
             quizStatus = "NOT_STARTED";
         }
+
+        BigDecimal bestScore = attempts.stream()
+                .filter(a -> a.getSubmittedAt() != null && a.getScore() != null)
+                .map(QuizAttempt::getScore)
+                .max(Comparator.naturalOrder())
+                .orElse(null);
+
+        boolean closedByWindow = q.getEndTime() != null && !now.isBefore(q.getEndTime());
+        boolean canSubmit = q.getMode() == QuizMode.PRACTICE
+                ? !closedByWindow
+                : (latestSubmitted == null && !closedByWindow);
+        String closedReason = canSubmit ? null : (latestSubmitted != null && q.getMode() == QuizMode.EXAM
+                ? "Bạn đã hoàn thành bài kiểm tra này" : "Quiz đã đóng");
+
         Course c = q.getCourse();
         Long minutesLeft = q.getEndTime() == null ? null : Duration.between(now, q.getEndTime()).toMinutes();
+        boolean isDone = "GRADED".equals(status) || (q.getMode() == QuizMode.PRACTICE && q.getEndTime() == null);
+        DeadlineUrgency urgency = DeadlineUrgency.of(q.getEndTime(), now, false, isDone);
         return new AssignmentDto(q.getId(), "QUIZ", c.getId(), c.getCourseName(), q.getTitle(), q.getDescription(),
                 null, q.getEndTime(), BigDecimal.TEN, q.getCreatedAt(), minutesLeft, status, null,
-                null, null, null, true, quizStatus, score, a == null ? 0 : a.getExitCount(),
-                q.getDurationMinutes(), a == null ? null : a.getId());
+                null, null, null, q.getMode() == QuizMode.EXAM, quizStatus, score,
+                rep == null ? 0 : rep.getExitCount(),
+                q.getDurationMinutes(), rep == null ? null : rep.getId(),
+                false, false, canSubmit, closedReason, q.getMode(), attempts.size(), bestScore, urgency.name());
     }
 
     /**
-     * Bắt đầu hoặc TIẾP TỤC quiz. Mỗi lần gọi khi đang có bài làm dở = 1 lần thoát (exitCount++).
-     * Hết giờ hoặc exitCount > 2 thì server chấm và trả finished = true.
+     * Bắt đầu hoặc TIẾP TỤC quiz.
+     * - EXAM: tối đa 1 lượt; mỗi lần resume khi làm dở cộng exitCount (> 2 tự nộp).
+     * - PRACTICE: làm lại không giới hạn (attemptNo = max + 1), không tăng exitCount khi resume, durationMinutes có thể null.
      */
     @Transactional
     public QuizSessionDto start(AuthUser me, Long quizId) {
         Quiz q = loadForStudent(me, quizId);
-        LocalDateTime now = LocalDateTime.now();
-        QuizAttempt a = attemptRepository.lockByQuizAndStudent(quizId, me.id()).orElse(null);
+        // Khóa dòng Enrollment của chính HV để tuần tự hóa start() chống race condition
+        enrollmentRepository.lockActive(q.getCourse().getId(), me.id())
+                .orElseThrow(() -> new AppException(HttpStatus.FORBIDDEN, "Bạn không thuộc lớp học này"));
 
-        if (a == null) {
-            if (q.getStartTime() != null && now.isBefore(q.getStartTime())) throw new AppException(HttpStatus.CONFLICT, "Quiz chưa mở");
-            if (q.getEndTime() != null && !now.isBefore(q.getEndTime())) throw new AppException(HttpStatus.CONFLICT, "Quiz đã đóng");
-            if (questionRepository.countByQuizId(quizId) == 0) throw new AppException(HttpStatus.CONFLICT, "Quiz chưa có câu hỏi");
-            LocalDateTime ends = now.plusMinutes(durationOf(q));
+        LocalDateTime now = LocalDateTime.now();
+        QuizAttempt active = attemptRepository.findActiveByQuizAndStudent(quizId, me.id()).orElse(null);
+        if (active != null) {
+            if (active.getEndsAt() != null && !now.isBefore(active.getEndsAt())) {
+                return finished(active, q, finalizeAttempt(active, true, now));
+            }
+            if (active.getModeSnapshot() == QuizMode.EXAM) {
+                active.incrementExit();
+                if (active.getExitCount() > MAX_EXITS) {
+                    return finished(active, q, finalizeAttempt(active, true, now));
+                }
+            }
+            return running(active, q, now);
+        }
+
+        if (q.getMode() == QuizMode.EXAM) {
+            List<QuizAttempt> existing = attemptRepository.findByQuizAndStudentOrderByAttemptNoDesc(quizId, me.id());
+            if (!existing.isEmpty()) {
+                throw new AppException(HttpStatus.CONFLICT, "Bạn đã hoàn thành quiz này. Mỗi bài kiểm tra chỉ được làm một lần");
+            }
+        }
+
+        if (q.getStartTime() != null && now.isBefore(q.getStartTime())) {
+            throw new AppException(HttpStatus.CONFLICT, "Quiz chưa mở");
+        }
+        if (q.getEndTime() != null && !now.isBefore(q.getEndTime())) {
+            throw new AppException(HttpStatus.CONFLICT, "Quiz đã đóng");
+        }
+        if (questionRepository.countByQuizId(quizId) == 0) {
+            throw new AppException(HttpStatus.CONFLICT, "Quiz chưa có câu hỏi");
+        }
+
+        LocalDateTime ends = null;
+        if (q.getMode() == QuizMode.EXAM) {
+            ends = now.plusMinutes(durationOf(q));
             if (q.getEndTime() != null && q.getEndTime().isBefore(ends)) ends = q.getEndTime();
-            a = attemptRepository.save(new QuizAttempt(q, userRepository.getReferenceById(me.id()), now, ends));
-            return running(a, q, now);
+        } else if (q.getDurationMinutes() != null) {
+            ends = now.plusMinutes(q.getDurationMinutes());
+            if (q.getEndTime() != null && q.getEndTime().isBefore(ends)) ends = q.getEndTime();
+        } else if (q.getEndTime() != null) {
+            ends = q.getEndTime();
         }
-        if (a.getSubmittedAt() != null) {
-            throw new AppException(HttpStatus.CONFLICT, "Bạn đã hoàn thành quiz này. Mỗi quiz chỉ được làm một lần");
-        }
-        if (a.getEndsAt() != null && !now.isBefore(a.getEndsAt())) {
-            return finished(a, q, finalizeAttempt(a, true, now));
-        }
-        a.incrementExit();
-        if (a.getExitCount() > MAX_EXITS) {
-            return finished(a, q, finalizeAttempt(a, true, now));
-        }
+
+        int nextNo = attemptRepository.findMaxAttemptNo(quizId, me.id()) + 1;
+        QuizAttempt a = attemptRepository.save(new QuizAttempt(
+                q, userRepository.getReferenceById(me.id()), now, ends, q.getMode(), nextNo));
         return running(a, q, now);
     }
 
@@ -496,6 +762,10 @@ public class QuizService {
         if (a.getEndsAt() != null && !now.isBefore(a.getEndsAt())) {
             finalizeAttempt(a, true, now);
             throw new AppException(HttpStatus.CONFLICT, "Đã hết giờ, bài đã được nộp tự động");
+        }
+        if (a.getModeSnapshot() == QuizMode.PRACTICE
+                && attemptCheckRepository.existsByAttemptIdAndQuestionId(attemptId, req.questionId())) {
+            throw new AppException(HttpStatus.CONFLICT, "Câu hỏi này đã được kiểm tra đáp án và khóa trong lượt làm hiện tại");
         }
         Long quizId = a.getQuiz().getId();
         Question qu = questionRepository.findByIdWithOptions(req.questionId())
@@ -557,6 +827,33 @@ public class QuizService {
         }
     }
 
+    @Transactional(noRollbackFor = AppException.class)
+    public QuestionCheckDto checkQuestion(AuthUser me, Long attemptId, CheckQuestionRequest req) {
+        QuizAttempt a = ownAttemptForUpdate(me, attemptId);
+        if (a.getModeSnapshot() != QuizMode.PRACTICE) {
+            throw new AppException(HttpStatus.CONFLICT, "Chế độ Kiểm tra không hỗ trợ kiểm tra đáp án từng câu");
+        }
+        if (a.getSubmittedAt() != null) {
+            throw new AppException(HttpStatus.CONFLICT, "Bài đã được nộp");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (a.getEndsAt() != null && !now.isBefore(a.getEndsAt())) {
+            finalizeAttempt(a, true, now);
+            throw new AppException(HttpStatus.CONFLICT, "Đã hết giờ, bài đã được nộp tự động");
+        }
+        Quiz q = a.getQuiz();
+        Question qu = questionRepository.findByIdWithOptions(req.questionId())
+                .filter(x -> x.getQuiz().getId().equals(q.getId()))
+                .orElseThrow(() -> bad("Câu hỏi không thuộc quiz này"));
+        if (!attemptCheckRepository.existsByAttemptIdAndQuestionId(attemptId, qu.getId())) {
+            attemptCheckRepository.save(new QuizAttemptCheck(attemptId, qu.getId(), now));
+        }
+        List<StudentAnswer> rawAnswers = answerRepository.findByAttemptId(attemptId).stream()
+                .filter(sa -> sa.getQuestionId().equals(qu.getId()))
+                .toList();
+        return toQuestionCheckDto(qu, rawAnswers, q.getScoringConfig());
+    }
+
     @Transactional
     public QuizResultDto submit(AuthUser me, Long attemptId) {
         QuizAttempt a = ownAttemptForUpdate(me, attemptId);
@@ -564,7 +861,7 @@ public class QuizService {
         return finalizeAttempt(a, false, LocalDateTime.now());
     }
 
-    /** Xem lại từng câu — chỉ sau khi đã nộp. Học viên chỉ xem bài của mình; GV/Admin xem bài của lớp mình. */
+    /** Xem lại từng câu — kiểm tra qua nguồn chân lý duy nhất canReveal(). */
     @Transactional(readOnly = true)
     public QuizReviewDto review(AuthUser me, Long attemptId) {
         QuizAttempt a = attemptRepository.findDetail(attemptId)
@@ -581,11 +878,9 @@ public class QuizService {
                 throw new AppException(HttpStatus.FORBIDDEN, "Bạn không có quyền xem bài làm này");
             }
         }
-        if (a.getSubmittedAt() == null) {
-            throw new AppException(HttpStatus.CONFLICT, "Chỉ xem lại được sau khi đã nộp bài");
-        }
-        if (me.role() == Role.STUDENT && q.getEndTime() != null && LocalDateTime.now().isBefore(q.getEndTime())) {
-            throw new AppException(HttpStatus.CONFLICT, "Chỉ xem lại đáp án sau khi đề đã đóng");
+        RevealState reveal = canReveal(q, a, LocalDateTime.now(), me.role());
+        if (!reveal.reviewAvailable()) {
+            throw new AppException(HttpStatus.CONFLICT, reveal.reviewLockReason());
         }
 
         List<Question> qs = questionRepository.findByQuizWithOptions(q.getId());
@@ -594,9 +889,11 @@ public class QuizService {
         Map<Long, SavedAnswerDto> savedMap = toSavedAnswersMap(qs, rawAnswers);
 
         List<ReviewQuestionDto> out = new ArrayList<>();
+        boolean hideDiff = me.role() == Role.STUDENT && !q.isShowDifficultyToStudents();
         for (Question qu : qs) {
             SavedAnswerDto saved = savedMap.get(qu.getId());
             QuizScoring.QuestionOutcome outcome = g.outcomes().get(qu.getId());
+            Topic visibleTopic = TopicVisibilityMapper.visibleTopic(qu.getTopic(), me);
             out.add(new ReviewQuestionDto(
                     qu.getId(),
                     qu.getOrderIndex(),
@@ -614,9 +911,16 @@ public class QuizService {
                     saved == null ? null : saved.tfChoices(),
                     saved == null ? null : saved.answerText(),
                     outcome == null ? BigDecimal.ZERO : outcome.earnedPoints().setScale(2, RoundingMode.HALF_UP),
-                    outcome == null ? null : outcome.correctFlag()));
+                    outcome == null ? null : outcome.correctFlag(),
+                    hideDiff ? null : qu.getDifficulty(),
+                    visibleTopic == null ? null : visibleTopic.getId(),
+                    TopicVisibilityMapper.visibleTopicNameOrPlaceholder(qu.getTopic(), me),
+                    TopicVisibilityMapper.visibleTopicPath(qu.getTopic(), me),
+                    qu.getKnowledgeNote()));
         }
-        return new QuizReviewDto(resultOf(a, g), q.getTitle(), a.getExitCount(), out);
+        Long courseId = q.getCourse() == null ? null : q.getCourse().getId();
+        List<DifficultyStatDto> diffStats = buildReviewDifficultyStats(qs, g.outcomes(), hideDiff);
+        return new QuizReviewDto(resultOf(a, g), courseId, q.getTitle(), a.getExitCount(), out, diffStats);
     }
 
     // ---------- job tự nộp bài hết giờ ----------
@@ -696,7 +1000,7 @@ public class QuizService {
         }
     }
 
-    private int saveQuestions(Quiz q, List<QuizQuestionInput> inputs) {
+    private int saveQuestions(Quiz q, List<QuizQuestionInput> inputs, AuthUser me) {
         if (inputs == null) return 0;
         int i = 0;
         for (QuizQuestionInput in : inputs) {
@@ -731,6 +1035,13 @@ public class QuizService {
             }
 
             Question question = new Question(q, type, in.points(), content, blankToNull(in.explanation()), i, correctAnswer);
+            question.setDifficulty(in.difficulty());
+            question.setKnowledgeNote(blankToNull(in.knowledgeNote()));
+            if (in.topicId() != null) {
+                question.setTopic(topicService.validateAssignableTopic(me, q.getCourse(), in.topicId()));
+            } else if (in.topic() != null && !in.topic().isBlank()) {
+                question.setTopic(topicService.resolveForImport(me, q.getCourse(), in.topic()));
+            }
             String qImgUrl = blankToNull(in.imageUrl());
             String qPending = qImgUrl != null ? null : blankToNull(in.pendingImage());
             question.setImage(qImgUrl, qImgUrl == null ? null : in.imageWidth(),
@@ -872,9 +1183,9 @@ public class QuizService {
         return slash >= 0 ? norm.substring(slash + 1).trim() : norm;
     }
 
-    private QuizDetailDto detail(Quiz q) {
+    private QuizDetailDto detail(Quiz q, AuthUser viewer) {
         List<Question> qs = questionRepository.findByQuizWithOptions(q.getId());
-        return new QuizDetailDto(toDto(q, qs.size()), qs.stream().map(x -> new QuestionDto(
+        return new QuizDetailDto(toDto(q, qs.size(), null, viewer.role()), qs.stream().map(x -> new QuestionDto(
                 x.getId(),
                 x.getOrderIndex(),
                 x.getType(),
@@ -886,7 +1197,12 @@ public class QuizService {
                 x.getImageHeight(),
                 x.getPendingImage(),
                 x.getCorrectAnswer(),
-                x.getOptions().stream().map(QuizService::toOptionDto).toList())).toList());
+                x.getOptions().stream().map(QuizService::toOptionDto).toList(),
+                x.getDifficulty(),
+                TopicVisibilityMapper.visibleTopicId(x.getTopic(), viewer),
+                TopicVisibilityMapper.visibleTopicNameOrPlaceholder(x.getTopic(), viewer),
+                TopicVisibilityMapper.visibleTopicPath(x.getTopic(), viewer),
+                x.getKnowledgeNote())).toList());
     }
 
     private static OptionDto toOptionDto(QuestionOption o) {
@@ -894,8 +1210,48 @@ public class QuizService {
                 o.getImageUrl(), o.getImageWidth(), o.getImageHeight(), o.getPendingImage());
     }
 
-    private QuizDto toDto(Quiz q, long questionCount) {
+    public static RevealState canReveal(Quiz q, QuizAttempt a, LocalDateTime now, Role role) {
+        if (a == null || a.getSubmittedAt() == null) {
+            return new RevealState(false, null, "Chỉ xem lại được sau khi đã nộp bài");
+        }
+        if (role == Role.ADMIN || role == Role.TEACHER) {
+            return new RevealState(true, null, null);
+        }
+        if (q.getMode() == QuizMode.PRACTICE) {
+            return new RevealState(true, a.getSubmittedAt(), null);
+        }
+        RevealPolicy policy = q.getRevealPolicy();
+        return switch (policy) {
+            case AFTER_SUBMIT -> new RevealState(true, a.getSubmittedAt(), null);
+            case AFTER_END -> {
+                if (q.getEndTime() == null || !now.isBefore(q.getEndTime())) {
+                    yield new RevealState(true, q.getEndTime(), null);
+                }
+                yield new RevealState(false, q.getEndTime(), "Đáp án sẽ mở sau " + q.getEndTime().format(FULL));
+            }
+            case AT_TIME -> {
+                if (q.getRevealAt() != null && !now.isBefore(q.getRevealAt())) {
+                    yield new RevealState(true, q.getRevealAt(), null);
+                }
+                String msg = q.getRevealAt() != null
+                        ? "Đáp án sẽ mở lúc " + q.getRevealAt().format(FULL)
+                        : "Chưa đến thời điểm mở đáp án";
+                yield new RevealState(false, q.getRevealAt(), msg);
+            }
+            case MANUAL -> {
+                if (q.isAnswersReleased()) {
+                    yield new RevealState(true, q.getAnswersReleasedAt(), null);
+                }
+                yield new RevealState(false, null, "Chờ giảng viên công bố đáp án");
+            }
+        };
+    }
+
+    private QuizDto toDto(Quiz q, long questionCount, QuizAttempt latestSubmitted, Role role) {
         Course c = q.getCourse();
+        RevealState rev = role == Role.STUDENT
+                ? canReveal(q, latestSubmitted, LocalDateTime.now(), role)
+                : new RevealState(true, null, null);
         return new QuizDto(
                 q.getId(),
                 c == null ? null : c.getId(),
@@ -911,12 +1267,22 @@ public class QuizService {
                 q.getGradeLevel(),
                 q.getSubject(),
                 q.isTemplate(),
-                q.getCreatedAt());
+                q.getCreatedAt(),
+                q.getMode(),
+                q.getRevealPolicy(),
+                q.getRevealAt(),
+                q.isAnswersReleased(),
+                rev.reviewAvailable(),
+                rev.reviewAvailableAt(),
+                rev.reviewLockReason(),
+                q.isShowDifficultyToStudents(),
+                q.getBlueprint());
     }
 
     private QuizSessionDto running(QuizAttempt a, Quiz q, LocalDateTime now) {
         List<Question> qs = questionRepository.findByQuizWithOptions(q.getId());
-        long remaining = a.getEndsAt() == null ? 0 : Math.max(0, Duration.between(now, a.getEndsAt()).getSeconds());
+        long remaining = a.getEndsAt() == null ? -1L : Math.max(0, Duration.between(now, a.getEndsAt()).getSeconds());
+        boolean showDiff = q.isShowDifficultyToStudents();
         List<StudentQuestionDto> list = qs.stream().map(x -> new StudentQuestionDto(
                 x.getId(),
                 x.getOrderIndex(),
@@ -928,15 +1294,40 @@ public class QuizService {
                 x.getImageHeight(),
                 x.getOptions().stream().map(o -> new PublicOptionDto(
                         o.getId(), o.getLabel(), o.getContent(),
-                        o.getImageUrl(), o.getImageWidth(), o.getImageHeight())).toList())).toList();
-        Map<Long, SavedAnswerDto> answers = toSavedAnswersMap(qs, answerRepository.findByAttemptId(a.getId()));
-        return new QuizSessionDto(false, false, a.getId(), q.getId(), q.getTitle(), durationOf(q), remaining,
-                a.getExitCount(), MAX_EXITS, a.getEndsAt(), list, answers, null, null, null);
+                        o.getImageUrl(), o.getImageWidth(), o.getImageHeight())).toList(),
+                showDiff ? x.getDifficulty() : null)).toList();
+        List<StudentAnswer> rawAnswers = answerRepository.findByAttemptId(a.getId());
+        Map<Long, SavedAnswerDto> answers = toSavedAnswersMap(qs, rawAnswers);
+
+        Map<Long, QuestionCheckDto> checkedQuestions = new LinkedHashMap<>();
+        if (a.getModeSnapshot() == QuizMode.PRACTICE) {
+            Set<Long> checkedIds = attemptCheckRepository.findByAttemptId(a.getId()).stream()
+                    .map(QuizAttemptCheck::getQuestionId)
+                    .collect(Collectors.toSet());
+            if (!checkedIds.isEmpty()) {
+                Map<Long, List<StudentAnswer>> ansByQ = rawAnswers.stream()
+                        .collect(Collectors.groupingBy(StudentAnswer::getQuestionId));
+                for (Question qu : qs) {
+                    if (checkedIds.contains(qu.getId())) {
+                        checkedQuestions.put(qu.getId(), toQuestionCheckDto(
+                                qu, ansByQ.getOrDefault(qu.getId(), List.of()), q.getScoringConfig()));
+                    }
+                }
+            }
+        }
+        int maxExits = a.getModeSnapshot() == QuizMode.PRACTICE ? 0 : MAX_EXITS;
+        Long courseId = q.getCourse() == null ? null : q.getCourse().getId();
+        return new QuizSessionDto(false, false, a.getId(), q.getId(), courseId, q.getTitle(), q.getDurationMinutes(), remaining,
+                a.getExitCount(), maxExits, a.getEndsAt(), list, answers, null, null, null,
+                a.getModeSnapshot(), a.getAttemptNo(), showDiff, checkedQuestions);
     }
 
     private QuizSessionDto finished(QuizAttempt a, Quiz q, QuizResultDto r) {
-        return new QuizSessionDto(true, r.autoSubmitted(), a.getId(), q.getId(), q.getTitle(), durationOf(q), 0,
-                a.getExitCount(), MAX_EXITS, a.getEndsAt(), null, null, r.score(), r.correctCount(), r.totalQuestions());
+        int maxExits = a.getModeSnapshot() == QuizMode.PRACTICE ? 0 : MAX_EXITS;
+        Long courseId = q.getCourse() == null ? null : q.getCourse().getId();
+        return new QuizSessionDto(true, r.autoSubmitted(), a.getId(), q.getId(), courseId, q.getTitle(), q.getDurationMinutes(), 0,
+                a.getExitCount(), maxExits, a.getEndsAt(), null, null, r.score(), r.correctCount(), r.totalQuestions(),
+                a.getModeSnapshot(), a.getAttemptNo(), q.isShowDifficultyToStudents(), Map.of());
     }
 
     private QuizResultDto finalizeAttempt(QuizAttempt a, boolean auto, LocalDateTime now) {
@@ -947,9 +1338,40 @@ public class QuizService {
     }
 
     private QuizResultDto resultOf(QuizAttempt a, QuizScoring.GradeResult g) {
+        RevealState rev = canReveal(a.getQuiz(), a, LocalDateTime.now(), Role.STUDENT);
         return new QuizResultDto(a.getId(), a.getQuiz().getId(), a.getScore(), g.correctCount(), g.totalQuestions(),
-                a.isAutoSubmitted(), a.getSubmittedAt());
+                a.isAutoSubmitted(), a.getSubmittedAt(),
+                a.getModeSnapshot(), a.getAttemptNo(),
+                rev.reviewAvailable(), rev.reviewAvailableAt(), rev.reviewLockReason());
     }
+
+    private static QuestionCheckDto toQuestionCheckDto(Question qu, List<StudentAnswer> rawAnswers, ScoringConfig cfg) {
+        ScoringConfig effective = cfg == null ? ScoringConfig.defaults() : cfg.withDefaults();
+        BigDecimal maxPts = QuizScoring.questionMaxPoints(qu, effective);
+        QuizScoring.QuestionOutcome outcome = QuizScoring.scoreQuestion(qu, rawAnswers, maxPts, effective);
+        return new QuestionCheckDto(
+                qu.getId(),
+                outcome.earnedPoints().setScale(2, RoundingMode.HALF_UP),
+                maxPts.setScale(2, RoundingMode.HALF_UP),
+                outcome.correctFlag(),
+                qu.getCorrectAnswer(),
+                qu.getOptions().stream().map(QuizService::toOptionDto).toList(),
+                qu.getExplanation(),
+                true);
+    }
+
+    private static RevealPolicy resolveRevealPolicy(QuizMode mode, RevealPolicy requested, LocalDateTime revealAt) {
+        if (mode == QuizMode.PRACTICE) {
+            return RevealPolicy.AFTER_SUBMIT;
+        }
+        RevealPolicy policy = requested == null ? RevealPolicy.AFTER_END : requested;
+        if (policy == RevealPolicy.AT_TIME && revealAt == null) {
+            throw bad("Vui lòng chọn thời điểm công bố đáp án");
+        }
+        return policy;
+    }
+
+    public record RevealState(boolean reviewAvailable, LocalDateTime reviewAvailableAt, String reviewLockReason) {}
 
     private QuizScoring.GradeResult grade(Quiz quiz, Long attemptId) {
         List<Question> qs = questionRepository.findByQuizWithOptions(quiz.getId());
@@ -1044,6 +1466,82 @@ public class QuizService {
                     answeredCount, fullCorrectCount, rate, optionStats));
         }
         return stats;
+    }
+
+    private static List<DifficultyStatDto> buildDifficultyStats(List<Question> questions,
+                                                                List<QuestionStatDto> qStats,
+                                                                int submittedCount) {
+        if (questions == null || questions.isEmpty()) return List.of();
+        Map<Long, QuestionStatDto> statByQId = new HashMap<>();
+        for (QuestionStatDto st : qStats) {
+            statByQId.put(st.questionId(), st);
+        }
+        Map<QuestionDifficulty, List<Question>> byDiff = new LinkedHashMap<>();
+        for (QuestionDifficulty d : QuestionDifficulty.values()) {
+            byDiff.put(d, new ArrayList<>());
+        }
+        List<Question> unassigned = new ArrayList<>();
+        for (Question qu : questions) {
+            if (qu.getDifficulty() == null) unassigned.add(qu);
+            else byDiff.get(qu.getDifficulty()).add(qu);
+        }
+
+        List<DifficultyStatDto> out = new ArrayList<>();
+        for (Map.Entry<QuestionDifficulty, List<Question>> e : byDiff.entrySet()) {
+            if (!e.getValue().isEmpty()) {
+                out.add(aggregateDifficulty(e.getKey(), e.getValue(), statByQId, submittedCount));
+            }
+        }
+        if (!unassigned.isEmpty()) {
+            out.add(aggregateDifficulty(null, unassigned, statByQId, submittedCount));
+        }
+        return out;
+    }
+
+    private static DifficultyStatDto aggregateDifficulty(QuestionDifficulty diff, List<Question> group,
+                                                         Map<Long, QuestionStatDto> statByQId, int submittedCount) {
+        int qCount = group.size();
+        long correctSum = 0;
+        for (Question qu : group) {
+            QuestionStatDto st = statByQId.get(qu.getId());
+            if (st != null) correctSum += st.correctCount();
+        }
+        long totalCount = (long) qCount * submittedCount;
+        Double rate = totalCount == 0 ? null : Math.round(correctSum * 1000.0 / totalCount) / 10.0;
+        return new DifficultyStatDto(diff, qCount, correctSum, totalCount, rate);
+    }
+
+    private static List<DifficultyStatDto> buildReviewDifficultyStats(List<Question> questions,
+                                                                      Map<Long, QuizScoring.QuestionOutcome> outcomes,
+                                                                      boolean hideDiff) {
+        if (hideDiff || questions == null || questions.isEmpty()) return List.of();
+        Map<QuestionDifficulty, int[]> counts = new LinkedHashMap<>();
+        for (QuestionDifficulty d : QuestionDifficulty.values()) {
+            counts.put(d, new int[2]); // [total, correct]
+        }
+        int[] unassigned = new int[2];
+        for (Question qu : questions) {
+            int[] bucket = qu.getDifficulty() == null ? unassigned : counts.get(qu.getDifficulty());
+            bucket[0]++;
+            QuizScoring.QuestionOutcome outcome = outcomes == null ? null : outcomes.get(qu.getId());
+            if (outcome != null && Boolean.TRUE.equals(outcome.correctFlag())) {
+                bucket[1]++;
+            }
+        }
+        List<DifficultyStatDto> out = new ArrayList<>();
+        for (Map.Entry<QuestionDifficulty, int[]> e : counts.entrySet()) {
+            int tot = e.getValue()[0];
+            if (tot > 0) {
+                int corr = e.getValue()[1];
+                double rate = Math.round(corr * 1000.0 / tot) / 10.0;
+                out.add(new DifficultyStatDto(e.getKey(), tot, corr, tot, rate));
+            }
+        }
+        if (unassigned[0] > 0) {
+            double rate = Math.round(unassigned[1] * 1000.0 / unassigned[0]) / 10.0;
+            out.add(new DifficultyStatDto(null, unassigned[0], unassigned[1], unassigned[0], rate));
+        }
+        return out;
     }
 
     private static int durationOf(Quiz q) {

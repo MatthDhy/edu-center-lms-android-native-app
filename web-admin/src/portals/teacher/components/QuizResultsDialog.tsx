@@ -1,9 +1,12 @@
 import * as React from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+import { toast } from 'sonner';
 import { assessmentsApi } from '@/api/endpoints/assessments';
 import { queryKeys } from '@/api/query-keys';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { DateText } from '@/components/shared/DateText';
+import { DifficultyStatsPanel } from '@/components/shared/DifficultyStatsPanel';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { MathText } from '@/components/shared/MathText';
 import { QuizAttemptReviewDialog } from '@/components/shared/QuizAttemptReviewDialog';
@@ -44,7 +47,10 @@ interface QuizResultsDialogProps {
 }
 
 export function QuizResultsDialog({ open, onOpenChange, quizId }: QuizResultsDialogProps) {
+  const qc = useQueryClient();
   const [tab, setTab] = React.useState('students');
+  const [releaseOpen, setReleaseOpen] = React.useState(false);
+  const [releasing, setReleasing] = React.useState(false);
   const [reviewStudent, setReviewStudent] = React.useState<{
     attemptId: number;
     fullName: string;
@@ -65,6 +71,29 @@ export function QuizResultsDialog({ open, onOpenChange, quizId }: QuizResultsDia
   });
 
   const data = query.data;
+  const isPractice = data?.quiz.mode === 'PRACTICE';
+  const canReleaseManual =
+    Boolean(data) &&
+    data?.quiz.mode !== 'PRACTICE' &&
+    data?.quiz.revealPolicy === 'MANUAL' &&
+    !data?.quiz.answersReleased;
+
+  const handleReleaseAnswers = async () => {
+    if (!quizId) return;
+    setReleasing(true);
+    try {
+      await assessmentsApi.releaseQuizAnswers(quizId);
+      toast.success('Đã công bố đáp án cho học viên');
+      setReleaseOpen(false);
+      await qc.invalidateQueries({ queryKey: queryKeys.quizResults(quizId) });
+      void qc.invalidateQueries({ queryKey: queryKeys.quizPreview(quizId) });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không thể công bố đáp án');
+    } finally {
+      setReleasing(false);
+    }
+  };
+
   const histogramData = React.useMemo(
     () =>
       (data?.histogram ?? []).map((v, i) => ({
@@ -78,7 +107,25 @@ export function QuizResultsDialog({ open, onOpenChange, quizId }: QuizResultsDia
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[88vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{data ? `Kết quả & Phổ điểm: ${data.quiz.title}` : 'Kết quả Quiz'}</DialogTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+            <div className="flex flex-wrap items-center gap-2">
+              <DialogTitle>
+                {data ? `Kết quả & Phổ điểm: ${data.quiz.title}` : 'Kết quả Quiz'}
+              </DialogTitle>
+              {data?.quiz.mode && <StatusBadge status={data.quiz.mode} />}
+              {data?.quiz.revealPolicy === 'MANUAL' && (
+                <StatusBadge
+                  status={data.quiz.answersReleased ? 'PUBLISHED' : 'DRAFT'}
+                  label={data.quiz.answersReleased ? 'Đã công bố đáp án' : 'Chưa công bố đáp án'}
+                />
+              )}
+            </div>
+            {canReleaseManual && (
+              <Button size="sm" onClick={() => setReleaseOpen(true)}>
+                Công bố đáp án
+              </Button>
+            )}
+          </div>
           <DialogDescription>
             Thống kê điểm học viên và tỷ lệ đúng theo từng dạng câu hỏi THPT (Phần I, II, III).
           </DialogDescription>
@@ -128,6 +175,8 @@ export function QuizResultsDialog({ open, onOpenChange, quizId }: QuizResultsDia
               </ChartContainer>
             </div>
 
+            <DifficultyStatsPanel stats={data.difficultyStats} />
+
             <Tabs value={tab} onValueChange={setTab}>
               <TabsList>
                 <TabsTrigger value="students">Học viên ({data.students.length})</TabsTrigger>
@@ -144,6 +193,7 @@ export function QuizResultsDialog({ open, onOpenChange, quizId }: QuizResultsDia
                         <TableHead>Học viên</TableHead>
                         <TableHead>Trạng thái</TableHead>
                         <TableHead>Điểm</TableHead>
+                        {isPractice && <TableHead>Số lượt · Cao nhất</TableHead>}
                         <TableHead>Thoát app</TableHead>
                         <TableHead>Nộp lúc</TableHead>
                         <TableHead className="text-right">Bài làm</TableHead>
@@ -162,6 +212,13 @@ export function QuizResultsDialog({ open, onOpenChange, quizId }: QuizResultsDia
                           <TableCell className="font-bold tabular-nums">
                             {s.score ?? '—'}
                           </TableCell>
+                          {isPractice && (
+                            <TableCell className="text-xs tabular-nums">
+                              {(s.attemptCount ?? 0) > 0
+                                ? `${s.attemptCount} lượt · ${s.bestScore ?? '—'}`
+                                : '—'}
+                            </TableCell>
+                          )}
                           <TableCell className="text-xs tabular-nums">
                             {s.status === 'NOT_STARTED' ? (
                               '—'
@@ -258,6 +315,16 @@ export function QuizResultsDialog({ open, onOpenChange, quizId }: QuizResultsDia
         attemptId={reviewStudent?.attemptId ?? null}
         studentName={reviewStudent?.fullName}
         studentEmail={reviewStudent?.email}
+      />
+
+      <ConfirmDialog
+        open={releaseOpen}
+        onOpenChange={setReleaseOpen}
+        title="Công bố đáp án cho học viên"
+        description="Sau khi công bố, mọi học viên đã nộp bài có thể xem đáp án đúng và lời giải chi tiết. Hành động này không thể thu hồi."
+        confirmLabel="Công bố đáp án"
+        loading={releasing}
+        onConfirm={handleReleaseAnswers}
       />
     </Dialog>
   );

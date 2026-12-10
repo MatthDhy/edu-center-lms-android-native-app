@@ -14,13 +14,17 @@ interface StatCardProps {
 
 export function StatCard({ label, value, hint, icon: Icon, loading, className }: StatCardProps) {
   return (
-    <Card className={cn('p-5', className)}>
+    <Card className={cn('p-5 transition-colors hover:border-foreground/20', className)}>
       <CardContent className="p-0 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {label}
           </span>
-          {Icon && <Icon className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />}
+          {Icon && (
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+          )}
         </div>
         {loading ? (
           <>

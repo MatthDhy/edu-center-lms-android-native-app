@@ -9,6 +9,7 @@ import type { Role, UserDto } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -154,7 +155,8 @@ export function UserFormModal({
         </DialogHeader>
 
         {createdUser ? (
-          <div className="mt-4 space-y-4">
+          <div className="mt-4 flex min-h-0 flex-1 flex-col">
+            <DialogBody className="space-y-4">
             <div className="flex items-start gap-2.5 rounded-md border border-[#ABEFC6] bg-[#ECFDF3] p-3.5 text-sm text-[#067647]">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <div>
@@ -219,6 +221,7 @@ export function UserFormModal({
                 </Button>
               </div>
             )}
+            </DialogBody>
 
             <DialogFooter>
               <Button type="button" className="w-full" onClick={() => onOpenChange(false)}>
@@ -228,7 +231,8 @@ export function UserFormModal({
           </div>
         ) : (
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(handleSubmit)} className="mt-4 space-y-4" noValidate>
+            <form onSubmit={form.handleSubmit(handleSubmit)} className="mt-4 flex min-h-0 flex-1 flex-col" noValidate>
+              <DialogBody className="space-y-4">
               {serverError && (
                 <div
                   role="alert"
@@ -306,6 +310,7 @@ export function UserFormModal({
                   </FormItem>
                 )}
               />
+              </DialogBody>
 
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

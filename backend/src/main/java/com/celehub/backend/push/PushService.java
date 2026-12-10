@@ -27,6 +27,9 @@ import com.google.firebase.messaging.SendResponse;
  */
 @Service
 public class PushService {
+    public static final String DEFAULT_CHANNEL = "celehub_default";
+    public static final String REMINDERS_CHANNEL = "celehub_reminders";
+
     private static final Logger log = LoggerFactory.getLogger(PushService.class);
     private static final int BATCH = 500;   // giới hạn của FCM mỗi lần gửi
 
@@ -40,12 +43,20 @@ public class PushService {
 
     @Async
     public void sendToUsers(Collection<Long> userIds, String title, String body, String imageUrl, Map<String, String> data) {
+        sendToUsers(userIds, title, body, imageUrl, data, DEFAULT_CHANNEL);
+    }
+
+    @Async
+    public void sendToUsers(Collection<Long> userIds, String title, String body, String imageUrl,
+                            Map<String, String> data, String channelId) {
         FirebaseMessaging messaging = messagingProvider.getIfAvailable();
         if (messaging == null || userIds == null || userIds.isEmpty()) return;
+        String resolvedChannel = (channelId == null || channelId.isBlank()) ? DEFAULT_CHANNEL : channelId;
         try {
             List<String> tokens = tokenRepository.findByUserIdIn(userIds).stream().map(DeviceToken::getFcmToken).distinct().toList();
             for (int i = 0; i < tokens.size(); i += BATCH) {
-                sendBatch(messaging, tokens.subList(i, Math.min(i + BATCH, tokens.size())), title, body, imageUrl, data);
+                sendBatch(messaging, tokens.subList(i, Math.min(i + BATCH, tokens.size())),
+                        title, body, imageUrl, data, resolvedChannel);
             }
         } catch (Exception e) {
             log.warn("Gửi push lỗi: {}", e.getMessage());
@@ -53,7 +64,7 @@ public class PushService {
     }
 
     private void sendBatch(FirebaseMessaging messaging, List<String> tokens, String title, String body,
-                           String imageUrl, Map<String, String> data) throws Exception {
+                           String imageUrl, Map<String, String> data, String channelId) throws Exception {
         com.google.firebase.messaging.Notification.Builder nb = com.google.firebase.messaging.Notification.builder()
                 .setTitle(title == null ? "CeLeHub" : title).setBody(body == null ? "" : body);
         if (imageUrl != null && !imageUrl.isBlank()) nb.setImage(imageUrl);
@@ -63,7 +74,7 @@ public class PushService {
                 .setNotification(nb.build())
                 .setAndroidConfig(AndroidConfig.builder()
                         .setPriority(AndroidConfig.Priority.HIGH)
-                        .setNotification(AndroidNotification.builder().setChannelId("celehub_default").build())
+                        .setNotification(AndroidNotification.builder().setChannelId(channelId).build())
                         .build());
         if (data != null && !data.isEmpty()) mb.putAllData(data);
 

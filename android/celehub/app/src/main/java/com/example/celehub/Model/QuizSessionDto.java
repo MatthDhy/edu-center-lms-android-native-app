@@ -8,6 +8,7 @@ public class QuizSessionDto {
     private boolean autoSubmitted;
     private Long attemptId;
     private Long quizId;
+    private Long courseId;
     private String title;
     private Integer durationMinutes;
     private long remainingSeconds;
@@ -19,11 +20,16 @@ public class QuizSessionDto {
     private Double score;
     private Integer correctCount;
     private Integer totalQuestions;
+    private String mode; // PRACTICE | EXAM
+    private int attemptNo;
+    private boolean showDifficultyToStudents;
+    private Map<Long, QuestionCheckDto> checkedQuestions;
 
     public boolean isFinished() { return finished; }
     public boolean isAutoSubmitted() { return autoSubmitted; }
     public Long getAttemptId() { return attemptId; }
     public Long getQuizId() { return quizId; }
+    public Long getCourseId() { return courseId; }
     public String getTitle() { return title; }
     public Integer getDurationMinutes() { return durationMinutes; }
     public long getRemainingSeconds() { return remainingSeconds; }
@@ -35,4 +41,9 @@ public class QuizSessionDto {
     public Double getScore() { return score; }
     public Integer getCorrectCount() { return correctCount; }
     public Integer getTotalQuestions() { return totalQuestions; }
+    public String getMode() { return mode; }
+    public boolean isPractice() { return "PRACTICE".equalsIgnoreCase(mode); }
+    public int getAttemptNo() { return attemptNo; }
+    public boolean isShowDifficultyToStudents() { return showDifficultyToStudents; }
+    public Map<Long, QuestionCheckDto> getCheckedQuestions() { return checkedQuestions; }
 }

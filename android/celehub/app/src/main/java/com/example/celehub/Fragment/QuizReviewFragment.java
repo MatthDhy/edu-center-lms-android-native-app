@@ -19,14 +19,17 @@ import androidx.fragment.app.Fragment;
 import com.example.celehub.API.ApiClient;
 import com.example.celehub.API.ApiErrors;
 import com.example.celehub.Model.ApiResponse;
+import com.example.celehub.Model.DifficultyStatDto;
 import com.example.celehub.Model.QuizOptionDto;
 import com.example.celehub.Model.QuizQuestionDto;
 import com.example.celehub.Model.QuizReviewDto;
 import com.example.celehub.R;
 import com.example.celehub.Util.ChildHeader;
+import com.example.celehub.Util.DifficultyStatsRenderer;
 import com.example.celehub.Util.HomeFormat;
 import com.example.celehub.Util.KatexViewHelper;
 import com.example.celehub.Util.StatusChip;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 
 import java.util.ArrayList;
@@ -47,13 +50,17 @@ public class QuizReviewFragment extends Fragment {
     private static final int FILTER_CORRECT = 2;
 
     private long attemptId;
+    @Nullable private Long reviewCourseId;
     private int filter = FILTER_ALL;
     private final List<QuizQuestionDto> questions = new ArrayList<>();
+    private final List<DifficultyStatDto> difficultyStats = new ArrayList<>();
     private final List<WebView> activeWebViews = new ArrayList<>();
 
     private TextView chipAll, chipWrong, chipCorrect;
     private ProgressBar progressLoading;
     private View scrollReviewContent;
+    private View llReviewDifficultySection;
+    private LinearLayout llReviewDifficultyStats;
     private LinearLayout llReviewContainer;
     private LinearLayout layoutEmptyFilter;
     private TextView tvEmptyFilterTitle, tvEmptyFilterSub;
@@ -88,6 +95,8 @@ public class QuizReviewFragment extends Fragment {
         chipWrong = root.findViewById(R.id.chipWrong);
         chipCorrect = root.findViewById(R.id.chipCorrect);
         progressLoading = root.findViewById(R.id.progressLoading);
+        llReviewDifficultySection = root.findViewById(R.id.llReviewDifficultySection);
+        llReviewDifficultyStats = root.findViewById(R.id.llReviewDifficultyStats);
         llReviewContainer = root.findViewById(R.id.llReviewContainer);
         scrollReviewContent = root.findViewById(R.id.scrollReviewContent);
         layoutEmptyFilter = root.findViewById(R.id.layoutEmptyFilter);
@@ -116,6 +125,8 @@ public class QuizReviewFragment extends Fragment {
         chipWrong = null;
         chipCorrect = null;
         progressLoading = null;
+        llReviewDifficultySection = null;
+        llReviewDifficultyStats = null;
         llReviewContainer = null;
         scrollReviewContent = null;
         layoutEmptyFilter = null;
@@ -135,9 +146,17 @@ public class QuizReviewFragment extends Fragment {
                 if (!isAdded() || getView() == null) return;
                 progressLoading.setVisibility(View.GONE);
                 if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
+                    reviewCourseId = res.body().getData().getCourseId();
                     questions.clear();
                     if (res.body().getData().getQuestions() != null) {
                         questions.addAll(res.body().getData().getQuestions());
+                    }
+                    difficultyStats.clear();
+                    if (res.body().getData().getDifficultyStats() != null) {
+                        difficultyStats.addAll(res.body().getData().getDifficultyStats());
+                    }
+                    if (llReviewDifficultyStats != null) {
+                        DifficultyStatsRenderer.bind(llReviewDifficultyStats, llReviewDifficultySection, difficultyStats);
                     }
                     render();
                 } else {
@@ -205,9 +224,27 @@ public class QuizReviewFragment extends Fragment {
             tvNum.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             int displayIdx = q.getOrderIndex() > 0 ? q.getOrderIndex() : (i + 1);
             tvNum.setText("Câu " + displayIdx);
-            tvNum.setTextSize(14f);
-            tvNum.setTextColor(Color.parseColor("#18181B"));
+            tvNum.setTextSize(15f);
+            tvNum.setTypeface(tvNum.getTypeface(), android.graphics.Typeface.BOLD);
+            tvNum.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_on_surface));
             topRow.addView(tvNum);
+
+            if (q.getDifficulty() != null && !q.getDifficulty().trim().isEmpty()) {
+                String diff = q.getDifficulty().trim();
+                TextView diffBadge = new TextView(requireContext());
+                LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                dLp.setMarginEnd(Math.round(6 * density));
+                diffBadge.setLayoutParams(dLp);
+                diffBadge.setPadding(Math.round(8 * density), Math.round(3 * density),
+                        Math.round(8 * density), Math.round(3 * density));
+                diffBadge.setTextSize(11f);
+                StatusChip.Variant v = "TH".equals(diff) ? StatusChip.Variant.SUCCESS
+                        : ("VD".equals(diff) ? StatusChip.Variant.WARNING
+                        : ("VDC".equals(diff) ? StatusChip.Variant.DANGER : StatusChip.Variant.PRIMARY));
+                StatusChip.apply(diffBadge, diff, v);
+                topRow.addView(diffBadge);
+            }
 
             TextView badge = new TextView(requireContext());
             badge.setPadding(Math.round(8 * density), Math.round(3 * density),
@@ -223,6 +260,15 @@ public class QuizReviewFragment extends Fragment {
             }
             topRow.addView(badge);
             box.addView(topRow);
+
+            if (q.getTopicPath() != null && !q.getTopicPath().trim().isEmpty()) {
+                TextView tvTopic = new TextView(requireContext());
+                tvTopic.setText(q.getTopicPath().trim());
+                tvTopic.setTextSize(11f);
+                tvTopic.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_primary));
+                tvTopic.setPadding(0, Math.round(4 * density), 0, 0);
+                box.addView(tvTopic);
+            }
 
             WebView wvQ = new WebView(requireContext());
             activeWebViews.add(wvQ);
@@ -242,7 +288,7 @@ public class QuizReviewFragment extends Fragment {
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                     rLp.topMargin = Math.round(6 * density);
                     row.setLayoutParams(rLp);
-                    int rPad = Math.round(8 * density);
+                    int rPad = Math.round(10 * density);
                     row.setPadding(rPad, rPad, rPad, rPad);
                     row.setBackgroundResource(R.drawable.bg_round_12);
                     if (right) {
@@ -274,7 +320,7 @@ public class QuizReviewFragment extends Fragment {
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                     rLp.topMargin = Math.round(6 * density);
                     row.setLayoutParams(rLp);
-                    int rPad = Math.round(8 * density);
+                    int rPad = Math.round(10 * density);
                     row.setPadding(rPad, rPad, rPad, rPad);
                     row.setBackgroundResource(R.drawable.bg_round_12);
                     row.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
@@ -289,7 +335,7 @@ public class QuizReviewFragment extends Fragment {
                 TextView tvSa = new TextView(requireContext());
                 tvSa.setText("Bài làm: " + (q.getAnswerText() != null ? q.getAnswerText() : "Bỏ trống")
                         + "   |   Đáp án chuẩn: " + (q.getCorrectAnswer() != null ? q.getCorrectAnswer() : ""));
-                tvSa.setTextSize(13f);
+                tvSa.setTextSize(15f);
                 tvSa.setTextColor(isCorrect ? Color.parseColor("#166534") : Color.parseColor("#991B1B"));
                 tvSa.setPadding(0, Math.round(8 * density), 0, 0);
                 box.addView(tvSa);
@@ -309,8 +355,9 @@ public class QuizReviewFragment extends Fragment {
 
                 TextView tvExpTitle = new TextView(requireContext());
                 tvExpTitle.setText("Lời giải chi tiết:");
-                tvExpTitle.setTextSize(12f);
-                tvExpTitle.setTextColor(Color.parseColor("#3B2A78"));
+                tvExpTitle.setTextSize(14f);
+                tvExpTitle.setTypeface(tvExpTitle.getTypeface(), android.graphics.Typeface.BOLD);
+                tvExpTitle.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_on_surface));
                 expBox.addView(tvExpTitle);
 
                 WebView wvExp = new WebView(requireContext());
@@ -318,6 +365,28 @@ public class QuizReviewFragment extends Fragment {
                 KatexViewHelper.bindCompact(wvExp, q.getExplanation(), null, null, null);
                 expBox.addView(wvExp);
                 box.addView(expBox);
+            }
+
+            if (q.getId() != null) {
+                MaterialButton btnKnowledge = new MaterialButton(
+                        requireContext(), null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+                LinearLayout.LayoutParams kLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                kLp.topMargin = Math.round(8 * density);
+                btnKnowledge.setLayoutParams(kLp);
+                btnKnowledge.setText(R.string.knowledge_title);
+                btnKnowledge.setAllCaps(false);
+                btnKnowledge.setTextSize(13f);
+                btnKnowledge.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_primary));
+                btnKnowledge.setStrokeColor(android.content.res.ColorStateList.valueOf(
+                        ContextCompat.getColor(requireContext(), R.color.color_primary)));
+                btnKnowledge.setCornerRadius(Math.round(10 * density));
+                btnKnowledge.setOnClickListener(v -> {
+                    if (!isAdded() || getParentFragmentManager().isStateSaved()) return;
+                    KnowledgeLinksBottomSheet.newInstance(q.getId(), reviewCourseId)
+                            .show(getParentFragmentManager(), "knowledge_links_review");
+                });
+                box.addView(btnKnowledge);
             }
 
             card.addView(box);

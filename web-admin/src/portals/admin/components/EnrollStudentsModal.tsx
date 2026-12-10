@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -89,7 +90,8 @@ export function EnrollStudentsModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 flex min-h-0 flex-1 flex-col">
+          <DialogBody className="space-y-3">
           {error && (
             <div
               role="alert"
@@ -143,6 +145,7 @@ export function EnrollStudentsModal({
               })
             )}
           </div>
+          </DialogBody>
 
           <DialogFooter className="sm:items-center sm:justify-between">
             <span className="text-xs text-muted-foreground">

@@ -232,6 +232,156 @@
                 android:padding="12dp"
                 android:textSize="14sp" />
 
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:fontFamily="@font/inter_bold"
+                android:text="@string/quiz_difficulty_label"
+                android:textColor="@color/color_on_surface"
+                android:textSize="13sp" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/chipDiffNone"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:fontFamily="@font/inter_semibold"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="@string/quiz_diff_none"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/chipDiffNb"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginStart="6dp"
+                        android:fontFamily="@font/inter_semibold"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="@string/quiz_diff_nb"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/chipDiffTh"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginStart="6dp"
+                        android:fontFamily="@font/inter_semibold"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="@string/quiz_diff_th"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/chipDiffVd"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginStart="6dp"
+                        android:fontFamily="@font/inter_semibold"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="@string/quiz_diff_vd"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/chipDiffVdc"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginStart="6dp"
+                        android:fontFamily="@font/inter_semibold"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="@string/quiz_diff_vdc"
+                        android:textSize="12sp" />
+                </LinearLayout>
+            </HorizontalScrollView>
+
+            <LinearLayout
+                android:id="@+id/boxQuestionTopic"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_round_12"
+                android:backgroundTint="#F4F4F6"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="12dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/topic_picker_title"
+                        android:textColor="@color/color_text_muted"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/tvQuestionTopicValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="@font/inter_semibold"
+                        android:text="@string/topic_uncategorized"
+                        android:textColor="@color/color_on_surface"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/inter_semibold"
+                    android:text="Chọn ›"
+                    android:textColor="@color/color_primary"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:fontFamily="@font/inter_bold"
+                android:text="@string/quiz_knowledge_note_label"
+                android:textColor="@color/color_on_surface"
+                android:textSize="13sp" />
+
+            <EditText
+                android:id="@+id/etKnowledgeNote"
+                android:layout_width="match_parent"
+                android:layout_height="76dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_round_12"
+                android:backgroundTint="#F4F4F6"
+                android:gravity="top"
+                android:hint="@string/quiz_knowledge_note_hint"
+                android:padding="12dp"
+                android:textColor="@color/color_on_surface"
+                android:textColorHint="@color/color_text_muted"
+                android:textSize="14sp" />
+
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 

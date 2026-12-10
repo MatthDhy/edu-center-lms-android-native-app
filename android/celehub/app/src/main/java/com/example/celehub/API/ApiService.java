@@ -27,19 +27,23 @@ import com.example.celehub.Model.BatchImagesUploadResponse;
 import com.example.celehub.Model.ChangePasswordRequest;
 import com.example.celehub.Model.CheckInRequest;
 import com.example.celehub.Model.CheckInResult;
+import com.example.celehub.Model.CheckQuestionRequest;
 import com.example.celehub.Model.ClassGradesResponse;
 import com.example.celehub.Model.CloneQuizRequest;
 import com.example.celehub.Model.CourseGradesItem;
 import com.example.celehub.Model.CourseItem;
+import com.example.celehub.Model.CourseMaterialTreeDto;
 import com.example.celehub.Model.CreateLeaveRequest;
 import com.example.celehub.Model.CreateQuizRequest;
 import com.example.celehub.Model.CreateSessionRequest;
+import com.example.celehub.Model.CurriculumSummaryDto;
 import com.example.celehub.Model.ExtendSessionRequest;
 import com.example.celehub.Model.ForceChangePasswordRequest;
 import com.example.celehub.Model.ForgotPasswordRequest;
 import com.example.celehub.Model.GradeBody;
 import com.example.celehub.Model.HomeStudentResponse;
 import com.example.celehub.Model.HomeTeacherResponse;
+import com.example.celehub.Model.KnowledgeResolveDto;
 import com.example.celehub.Model.LeaveRequestItem;
 import com.example.celehub.Model.LeaveReviewRequest;
 import com.example.celehub.Model.LeaveSuggestionItem;
@@ -51,10 +55,16 @@ import com.example.celehub.Model.MyPayrollResponse;
 import com.example.celehub.Model.NotificationPage;
 import com.example.celehub.Model.PayrollMonthSummary;
 import com.example.celehub.Model.ProfileResponse;
+import com.example.celehub.Model.ProposeTopicRequest;
+import com.example.celehub.Model.QuestionCheckDto;
+import com.example.celehub.Model.QuizAttemptSummaryDto;
 import com.example.celehub.Model.QuizBankItemDto;
 import com.example.celehub.Model.QuizDetailDto;
 import com.example.celehub.Model.QuizDto;
 import com.example.celehub.Model.QuizImportResponse;
+import com.example.celehub.Model.TopicNodeDto;
+import com.example.celehub.Model.UpdateCourseCurriculumRequest;
+import com.example.celehub.Model.UpdateMaterialRequest;
 import com.example.celehub.Model.QuizResultDto;
 import com.example.celehub.Model.QuizResultsDto;
 import com.example.celehub.Model.QuizReviewDto;
@@ -161,9 +171,49 @@ public interface ApiService {
                                                    @Part("description") RequestBody description,
                                                    @Part MultipartBody.Part file);
 
+    /** Giảng viên đăng tài liệu có gắn Bài (topicId) và ghi chú trang (pageHint). */
+    @Multipart
+    @POST("api/courses/{courseId}/materials")
+    Call<ApiResponse<MaterialItem>> uploadMaterial(@Path("courseId") long courseId,
+                                                   @Part("title") RequestBody title,
+                                                   @Part("description") RequestBody description,
+                                                   @Part("topicId") RequestBody topicId,
+                                                   @Part("pageHint") RequestBody pageHint,
+                                                   @Part MultipartBody.Part file);
+
+    /** Cây tài liệu Chương -> Bài của lớp. */
+    @GET("api/courses/{courseId}/materials/tree")
+    Call<ApiResponse<CourseMaterialTreeDto>> getMaterialTree(@Path("courseId") long courseId,
+                                                             @Query("hideEmpty") Boolean hideEmpty);
+
+    /** Cập nhật tài liệu (tiêu đề, mô tả, topicId, pageHint). */
+    @PATCH("api/materials/{id}")
+    Call<ApiResponse<MaterialItem>> updateMaterial(@Path("id") long materialId,
+                                                   @Body UpdateMaterialRequest body);
+
     /** Giảng viên xóa tài liệu của lớp mình (xóa cả tệp, không khôi phục được). */
     @DELETE("api/materials/{id}")
     Call<ApiResponse<Void>> deleteMaterial(@Path("id") long materialId);
+
+    // === TOPICS & KNOWLEDGE ===
+
+    @GET("api/topics/curricula")
+    Call<ApiResponse<java.util.List<CurriculumSummaryDto>>> getCurricula();
+
+    @GET("api/topics/tree")
+    Call<ApiResponse<java.util.List<TopicNodeDto>>> getTopicTree(@Query("rootId") Long rootId,
+                                                                 @Query("includePending") Boolean includePending);
+
+    @POST("api/topics/propose")
+    Call<ApiResponse<TopicNodeDto>> proposeTopic(@Body ProposeTopicRequest body);
+
+    @PATCH("api/courses/{id}/curriculum")
+    Call<ApiResponse<CourseItem>> updateCourseCurriculum(@Path("id") long courseId,
+                                                         @Body UpdateCourseCurriculumRequest body);
+
+    @GET("api/knowledge/resolve")
+    Call<ApiResponse<KnowledgeResolveDto>> resolveKnowledge(@Query("questionId") long questionId,
+                                                            @Query("courseId") Long courseId);
 
     // === ASSIGNMENT ===
 
@@ -175,6 +225,12 @@ public interface ApiService {
     Call<ApiResponse<List<AssignmentItem>>> getMyAssignments(@Query("courseId") Long courseId,
                                                             @Query("status") String status,
                                                             @Query("type") String type);
+
+    @GET("api/assignments/mine")
+    Call<ApiResponse<List<AssignmentItem>>> getMyAssignments(@Query("courseId") Long courseId,
+                                                            @Query("status") String status,
+                                                            @Query("type") String type,
+                                                            @Query("sort") String sort);
 
     @GET("api/assignments/{id}")
     Call<ApiResponse<AssignmentItem>> getAssignment(@Path("id") long id);
@@ -192,9 +248,17 @@ public interface ApiService {
     @GET("api/teacher/tasks")
     Call<ApiResponse<List<TeacherTaskItem>>> getTeacherTasks(@Query("courseId") Long courseId);
 
+    @GET("api/teacher/tasks")
+    Call<ApiResponse<List<TeacherTaskItem>>> getTeacherTasks(@Query("courseId") Long courseId,
+                                                             @Query("sort") String sort);
+
     /** Bài tập của một lớp. Giảng viên nhận thêm số bài đã nộp và đã chấm. */
     @GET("api/courses/{courseId}/assignments")
     Call<ApiResponse<List<AssignmentItem>>> getCourseAssignments(@Path("courseId") long courseId);
+
+    @GET("api/courses/{courseId}/assignments")
+    Call<ApiResponse<List<AssignmentItem>>> getCourseAssignments(@Path("courseId") long courseId,
+                                                               @Query("sort") String sort);
 
     /** Giao bài tập mới. Chỉ title và deadline bắt buộc; description và file có thể là null. */
     @Multipart
@@ -213,6 +277,7 @@ public interface ApiService {
                                                        @Part("deadline") RequestBody deadline,
                                                        @Part("maxScore") RequestBody maxScore,
                                                        @Part("graded") RequestBody graded,
+                                                       @Part("allowLate") RequestBody allowLate,
                                                        @Part MultipartBody.Part file);
 
     /** Giảng viên: bài nộp của một bài tập (kèm thông tin bài). */
@@ -355,9 +420,23 @@ public interface ApiService {
     Call<ApiResponse<QuizImportResponse>> importQuiz(@Path("courseId") long courseId,
                                                      @Query("title") String title,
                                                      @Query("description") String description,
-                                                     @Query("durationMinutes") int durationMinutes,
+                                                     @Query("durationMinutes") Integer durationMinutes,
                                                      @Query("startTime") String startTime,
                                                      @Query("endTime") String endTime,
+                                                     @Query("mode") String mode,
+                                                     @Part MultipartBody.Part file);
+
+    @Multipart
+    @POST("api/courses/{courseId}/quizzes/import")
+    Call<ApiResponse<QuizImportResponse>> importQuiz(@Path("courseId") long courseId,
+                                                     @Query("title") String title,
+                                                     @Query("description") String description,
+                                                     @Query("durationMinutes") Integer durationMinutes,
+                                                     @Query("startTime") String startTime,
+                                                     @Query("endTime") String endTime,
+                                                     @Query("mode") String mode,
+                                                     @Query("defaultTopicId") Long defaultTopicId,
+                                                     @Query("inheritPreviousTopic") Boolean inheritPreviousTopic,
                                                      @Part MultipartBody.Part file);
 
     @GET("api/courses/{courseId}/quizzes")
@@ -388,6 +467,9 @@ public interface ApiService {
     @POST("api/quizzes/{id}/publish")
     Call<ApiResponse<QuizDto>> publishQuiz(@Path("id") long quizId);
 
+    @POST("api/quizzes/{id}/release-answers")
+    Call<ApiResponse<QuizDto>> releaseQuizAnswers(@Path("id") long quizId);
+
     @DELETE("api/quizzes/{id}")
     Call<ApiResponse<Void>> deleteQuiz(@Path("id") long quizId);
 
@@ -410,12 +492,19 @@ public interface ApiService {
     @GET("api/quizzes/{id}/info")
     Call<ApiResponse<QuizDto>> getQuizInfo(@Path("id") long quizId);
 
+    @GET("api/quizzes/{id}/my-attempts")
+    Call<ApiResponse<List<QuizAttemptSummaryDto>>> getMyQuizAttempts(@Path("id") long quizId);
+
     @POST("api/quizzes/{id}/start")
     Call<ApiResponse<QuizSessionDto>> startQuiz(@Path("id") long quizId);
 
     @PUT("api/quiz-attempts/{id}/answers")
     Call<ApiResponse<Void>> saveQuizAnswer(@Path("id") long attemptId,
                                            @Body AnswerRequest body);
+
+    @POST("api/quiz-attempts/{id}/check")
+    Call<ApiResponse<QuestionCheckDto>> checkQuizQuestion(@Path("id") long attemptId,
+                                                          @Body CheckQuestionRequest body);
 
     @POST("api/quiz-attempts/{id}/submit")
     Call<ApiResponse<QuizResultDto>> submitQuiz(@Path("id") long attemptId);

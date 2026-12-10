@@ -130,6 +130,7 @@ public class GradesService {
                 FROM quiz_attempts qa
                 JOIN quizzes q ON q.id = qa.quiz_id
                 WHERE qa.student_id = ? AND q.course_id = ? AND q.is_template = FALSE
+                  AND q.mode = 'EXAM'
                   AND qa.submitted_at IS NOT NULL AND qa.score IS NOT NULL
                 ORDER BY qa.submitted_at DESC""",
                 (rs, i) -> new Entry(

@@ -46,6 +46,8 @@ public class QuizWordParser implements QuizFileParser {
     private static final Pattern SECTION_II = Pattern.compile("^(?:PHẦN|PHAN)\\s+II\\b", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern SECTION_I = Pattern.compile("^(?:PHẦN|PHAN)\\s+I\\b", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern QUESTION_START = Pattern.compile("^(?:Câu|Cau)\\s+(\\d+)\\s*[:.]\\s*(.*)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern DIFFICULTY_PREFIX = Pattern.compile("^\\[(NB|TH|VD|VDC)\\]\\s*(.*)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TOPIC_LINE = Pattern.compile("^(?:Chủ đề|Chu de)\\s*[:.]\\s*(.+)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern EXPLANATION_START = Pattern.compile("^(?:Lời giải|Hướng dẫn|Loi giai|Huong dan)\\s*[:.]?\\s*(.*)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern ANSWER_LINE = Pattern.compile("^(?:Đáp án|Dap an)\\s*[:.]\\s*(.+)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern OPTION_MCQ = Pattern.compile("^([A-D])\\s*[.)]\\s*(.*)$");
@@ -75,7 +77,8 @@ public class QuizWordParser implements QuizFileParser {
 
             doc.createParagraph().createRun().setText(
                     "Quy ước: Chia theo PHẦN I (Trắc nghiệm), PHẦN II (Đúng/Sai 4 ý a,b,c,d), PHẦN III (Trả lời ngắn). "
-                            + "Mỗi câu bắt đầu bằng \"Câu 1: ...\". Đánh dấu đáp án đúng bằng gạch chân/tô đỏ hoặc ghi dòng \"Đáp án: ...\"; "
+                            + "Mỗi câu bắt đầu bằng \"Câu 1: ...\" (có thể gắn mức độ [NB]/[TH]/[VD]/[VDC] ngay sau dấu hai chấm và dòng \"Chủ đề: ...\"). "
+                            + "Đánh dấu đáp án đúng bằng gạch chân/tô đỏ hoặc ghi dòng \"Đáp án: ...\"; "
                             + "có thể kèm dòng \"Lời giải: ...\" và chèn ảnh PNG/JPEG trực tiếp.");
 
             XWPFRun s1 = doc.createParagraph().createRun();
@@ -217,6 +220,11 @@ public class QuizWordParser implements QuizFileParser {
                 }
                 MutableQuestion mq = new MutableQuestion(state.questions.size() + 1, state.sectionType);
                 String stem = qm.group(2).trim();
+                Matcher dm = DIFFICULTY_PREFIX.matcher(stem);
+                if (dm.matches()) {
+                    mq.difficulty = QuestionDifficulty.valueOf(dm.group(1).toUpperCase(Locale.ROOT));
+                    stem = dm.group(2).trim();
+                }
                 if (!stem.isEmpty()) mq.content.append(stem);
                 if (hasOmml) mq.hasOmml = true;
                 state.questions.add(mq);
@@ -240,6 +248,14 @@ public class QuizWordParser implements QuizFileParser {
                         state.current.explanation.append(expRest);
                     }
                     attachPictures(pictures, state);
+                    return;
+                }
+
+                Matcher tm = TOPIC_LINE.matcher(text);
+                if (!state.inExplanation && tm.matches()) {
+                    String tp = tm.group(1).trim();
+                    if (!tp.isEmpty()) state.current.topic = tp;
+                    state.currentOption = null;
                     return;
                 }
 
@@ -443,7 +459,11 @@ public class QuizWordParser implements QuizFileParser {
                 mq.imageHeight,
                 mq.pendingImage,
                 shortAnswer,
-                optionInputs);
+                optionInputs,
+                mq.difficulty,
+                null,
+                mq.topic,
+                null);
     }
 
     private static boolean[] parseTrueFalseAnswer(String raw) {
@@ -512,6 +532,8 @@ public class QuizWordParser implements QuizFileParser {
         Integer imageHeight;
         String pendingImage;
         String explicitAnswer;
+        QuestionDifficulty difficulty;
+        String topic;
         boolean hasOmml;
 
         MutableQuestion(int index, QuestionType type) {

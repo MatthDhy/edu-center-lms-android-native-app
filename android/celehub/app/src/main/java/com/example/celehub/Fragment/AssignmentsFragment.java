@@ -17,6 +17,8 @@ import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -42,6 +44,9 @@ import com.example.celehub.Util.NotificationBadge;
 public class AssignmentsFragment extends Fragment {
 
     private static final String ARG_QUIZ_MODE = "quiz_mode";
+    private static final String ARG_SORT = "sort_mode";
+    private static final String[] SORT_VALUES = {"deadline_asc", "created_desc", "created_asc"};
+    private static final String[] SORT_LABELS = {"Hạn nộp gần nhất", "Mới giao nhất", "Cũ nhất"};
     private static final int TAB_ALL = 0;
     private static final int TAB_PENDING = 1;
     private static final int TAB_SUBMITTED = 2;
@@ -49,10 +54,11 @@ public class AssignmentsFragment extends Fragment {
 
     private final List<AssignmentItem> all = new ArrayList<>();
     private boolean quizMode;
+    private String sortMode = "deadline_asc";
     private int tab = TAB_ALL;
     private AssignmentAdapter adapter;
     private TextView[] tabViews;
-    private TextView modeEssay, modeQuiz;
+    private TextView modeEssay, modeQuiz, btnSort;
     private Call<ApiResponse<UnreadCountResponse>> badgeCall;
     private Call<ApiResponse<List<AssignmentItem>>> assignmentsCall;
     private Call<ApiResponse<List<CourseItem>>> coursesCall;
@@ -73,6 +79,7 @@ public class AssignmentsFragment extends Fragment {
         View view = inflater.inflate(R.layout.fragment_assignments, container, false);
         if (savedInstanceState != null) {
             quizMode = savedInstanceState.getBoolean(ARG_QUIZ_MODE, false);
+            sortMode = savedInstanceState.getString(ARG_SORT, "deadline_asc");
         } else if (getArguments() != null) {
             quizMode = getArguments().getBoolean(ARG_QUIZ_MODE, false);
         }
@@ -109,6 +116,9 @@ public class AssignmentsFragment extends Fragment {
             final int index = i;
             tabViews[i].setOnClickListener(v -> selectTab(index));
         }
+        btnSort = text(view, R.id.btnSort);
+        btnSort.setText(sortLabelOf(sortMode) + " ▾");
+        btnSort.setOnClickListener(v -> showSortDialog());
         styleMode();
         selectTab(TAB_ALL);
 
@@ -120,6 +130,7 @@ public class AssignmentsFragment extends Fragment {
     public void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putBoolean(ARG_QUIZ_MODE, quizMode);
+        outState.putString(ARG_SORT, sortMode);
     }
     private void switchMode(boolean toQuiz) {
         if (quizMode == toQuiz) return;
@@ -143,7 +154,7 @@ public class AssignmentsFragment extends Fragment {
         }
         if (assignmentsCall != null) assignmentsCall.cancel();
         String type = quizMode ? "QUIZ" : "ESSAY";
-        assignmentsCall = ApiClient.get(requireContext()).getMyAssignments(null, null, type);
+        assignmentsCall = ApiClient.get(requireContext()).getMyAssignments(null, null, type, sortMode);
         assignmentsCall.enqueue(new Callback<ApiResponse<List<AssignmentItem>>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<List<AssignmentItem>>> call,
@@ -155,7 +166,6 @@ public class AssignmentsFragment extends Fragment {
                         if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
                             all.clear();
                             all.addAll(res.body().getData());
-                            Collections.sort(all, AssignmentsFragment::compare);
                             updateBanner();
                             applyFilter();
                         } else {
@@ -202,20 +212,34 @@ public class AssignmentsFragment extends Fragment {
 
     // ===================== Sắp xếp, lọc, hiển thị =====================
 
-    private static int rank(AssignmentItem a) {
-        if (a.isPending()) return 0;
-        if (a.isOverdue()) return 1;
-        return 2;   // đã nộp, đã chấm
+    private void showSortDialog() {
+        if (!isAdded()) return;
+        int checked = 0;
+        for (int i = 0; i < SORT_VALUES.length; i++) {
+            if (SORT_VALUES[i].equals(sortMode)) {
+                checked = i;
+                break;
+            }
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Sắp xếp bài tập")
+                .setSingleChoiceItems(SORT_LABELS, checked, (dialog, which) -> {
+                    sortMode = SORT_VALUES[which];
+                    if (btnSort != null) {
+                        btnSort.setText(SORT_LABELS[which] + " ▾");
+                    }
+                    dialog.dismiss();
+                    loadAssignments();
+                })
+                .setNegativeButton("Đóng", null)
+                .show();
     }
 
-    /** Chưa nộp lên đầu (hạn gần nhất trước), rồi quá hạn, cuối cùng là bài đã nộp (mới nhất trước). */
-    private static int compare(AssignmentItem x, AssignmentItem y) {
-        int rx = rank(x);
-        int ry = rank(y);
-        if (rx != ry) return Integer.compare(rx, ry);
-        String dx = x.getDeadline() == null ? "" : x.getDeadline();
-        String dy = y.getDeadline() == null ? "" : y.getDeadline();
-        return rx == 2 ? dy.compareTo(dx) : dx.compareTo(dy);
+    private static String sortLabelOf(String value) {
+        for (int i = 0; i < SORT_VALUES.length; i++) {
+            if (SORT_VALUES[i].equals(value)) return SORT_LABELS[i];
+        }
+        return SORT_LABELS[0];
     }
 
     private void styleMode() {
@@ -267,7 +291,7 @@ public class AssignmentsFragment extends Fragment {
                 switch (tab) {
                     case TAB_PENDING: keep = a.isPending(); break;
                     case TAB_SUBMITTED: keep = a.isSubmitted() || a.isGraded(); break;
-                    case TAB_OVERDUE: keep = a.isOverdue(); break;
+                    case TAB_OVERDUE: keep = a.isOverdue() || a.isStatusClosed(); break;
                     default: keep = true;
                 }
             }
@@ -312,6 +336,7 @@ public class AssignmentsFragment extends Fragment {
         tabViews = null;
         modeEssay = null;
         modeQuiz = null;
+        btnSort = null;
         adapter = null;
         super.onDestroyView();
     }

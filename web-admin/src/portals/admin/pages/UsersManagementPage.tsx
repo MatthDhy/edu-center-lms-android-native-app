@@ -351,6 +351,7 @@ export function UsersManagementPage({ role }: UsersManagementPageProps) {
           rowKey={(u) => u.id}
           loading={usersQuery.isLoading}
           stickyFirstCol
+          stickyLastCol
           emptyTitle={`Chưa có ${entityLabel} nào`}
           emptyDescription="Hãy thêm mới tài khoản hoặc nhập danh sách từ tệp Excel."
           emptyAction={

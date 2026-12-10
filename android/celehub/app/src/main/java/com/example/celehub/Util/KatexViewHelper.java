@@ -31,7 +31,7 @@ public final class KatexViewHelper {
                             @Nullable String imageUrl,
                             @Nullable Integer imageWidth,
                             @Nullable OnImageClickListener imageClickListener) {
-        bindStyled(webView, rawText, imageUrl, imageWidth, "#18181B", 15, imageClickListener);
+        bindStyled(webView, rawText, imageUrl, imageWidth, "#1F2A5C", 18, imageClickListener);
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -40,7 +40,7 @@ public final class KatexViewHelper {
                                    @Nullable String imageUrl,
                                    @Nullable Integer imageWidth,
                                    @Nullable OnImageClickListener imageClickListener) {
-        bindStyled(webView, rawText, imageUrl, imageWidth, "#18181B", 14, imageClickListener);
+        bindStyled(webView, rawText, imageUrl, imageWidth, "#1F2A5C", 17, imageClickListener);
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -114,7 +114,8 @@ public final class KatexViewHelper {
                 + "<style>\n"
                 + ImageDisplay.KATEX_WEBVIEW_CSS + "\n"
                 + "html, body { background: transparent; color: " + textColorHex
-                + "; font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: " + fontSizePx + "px; line-height: 1.55; }\n"
+                + "; font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: " + fontSizePx
+                + "px; line-height: " + (fontSizePx >= 18 ? "1.6" : "1.55") + "; }\n"
                 + ".content { width: 100%; }\n"
                 + ".img-wrap { margin-top: 8px; text-align: center; }\n"
                 + "</style>"

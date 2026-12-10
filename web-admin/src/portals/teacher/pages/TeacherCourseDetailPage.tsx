@@ -7,10 +7,11 @@ import {
   CalendarDays,
   ClipboardCheck,
   ClipboardList,
-  ExternalLink,
   FilePenLine,
   FileText,
   Library,
+  Lock,
+  LockOpen,
   Pencil,
   Plus,
   QrCode,
@@ -64,6 +65,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { fmtDateTime, fmtTime, WEEKDAYS } from '@/lib/format';
 import { MaterialFormModal } from '@/portals/admin/components/MaterialFormModal';
+import { CourseMaterialsTree } from '@/components/shared/CourseMaterialsTree';
 import { AssignmentFormModal } from '../components/AssignmentFormModal';
 import { ProjectorAttendanceDialog } from '../components/ProjectorAttendanceDialog';
 import { QuizImportWizard } from '../components/QuizImportWizard';
@@ -82,13 +84,20 @@ export function TeacherCourseDetailPage() {
   const [sessionDuration, setSessionDuration] = React.useState('15');
   const [creatingSession, setCreatingSession] = React.useState(false);
 
-  const [materialOpen, setMaterialOpen] = React.useState(false);
+  const [materialModal, setMaterialModal] = React.useState<{
+    open: boolean;
+    defaultTopicId: number | null;
+    defaultTopicLabel: string | null;
+    material: MaterialDto | null;
+  }>({ open: false, defaultTopicId: null, defaultTopicLabel: null, material: null });
   const [deleteMaterialTarget, setDeleteMaterialTarget] = React.useState<MaterialDto | null>(null);
 
   const [assignmentModal, setAssignmentModal] = React.useState<{
     open: boolean;
     assignment: AssignmentDto | null;
   }>({ open: false, assignment: null });
+  const [assignmentSort, setAssignmentSort] = React.useState<string>('deadline_asc');
+  const [toggleLockTarget, setToggleLockTarget] = React.useState<AssignmentDto | null>(null);
   const [deleteAssignmentTarget, setDeleteAssignmentTarget] =
     React.useState<AssignmentDto | null>(null);
 
@@ -130,15 +139,9 @@ export function TeacherCourseDetailPage() {
     enabled: tab === 'attendance' && Number.isFinite(courseId),
   });
 
-  const materialsQuery = useQuery({
-    queryKey: queryKeys.courseMaterials(courseId),
-    queryFn: () => coursesApi.materials(courseId).then((r) => r.data),
-    enabled: tab === 'materials' && Number.isFinite(courseId),
-  });
-
   const assignmentsQuery = useQuery({
-    queryKey: queryKeys.courseAssignments(courseId),
-    queryFn: () => assessmentsApi.courseAssignments(courseId).then((r) => r.data),
+    queryKey: queryKeys.courseAssignments(courseId, assignmentSort),
+    queryFn: () => assessmentsApi.courseAssignments(courseId, assignmentSort).then((r) => r.data),
     enabled: tab === 'assignments' && Number.isFinite(courseId),
   });
 
@@ -194,6 +197,23 @@ export function TeacherCourseDetailPage() {
       void qc.invalidateQueries({ queryKey: queryKeys.teacherTasks });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Không thể xóa bài tập');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleLockAssignment = async () => {
+    if (!toggleLockTarget) return;
+    setBusy(true);
+    try {
+      const nextLocked = !toggleLockTarget.locked;
+      await assessmentsApi.updateAssignment(toggleLockTarget.id, { locked: nextLocked });
+      toast.success(nextLocked ? 'Đã khóa nộp bài tập' : 'Đã mở lại nộp bài tập');
+      setToggleLockTarget(null);
+      void qc.invalidateQueries({ queryKey: ['courses', courseId, 'assignments'] });
+      void qc.invalidateQueries({ queryKey: queryKeys.teacherTasks });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không thể đổi trạng thái khóa');
     } finally {
       setBusy(false);
     }
@@ -259,7 +279,6 @@ export function TeacherCourseDetailPage() {
   const students = studentsQuery.data ?? [];
   const sessions = sessionsQuery.data ?? [];
   const matrix = statsQuery.data;
-  const materials = materialsQuery.data ?? [];
   const assignments = assignmentsQuery.data ?? [];
   const quizzes = quizzesQuery.data ?? [];
 
@@ -508,81 +527,48 @@ export function TeacherCourseDetailPage() {
 
           {/* Tab 4: Tài liệu */}
           <TabsContent value="materials" className="space-y-4">
-            <div className="flex justify-end">
-              <Button size="sm" onClick={() => setMaterialOpen(true)}>
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Đăng tài liệu
-              </Button>
-            </div>
-
-            {materialsQuery.isLoading ? (
-              <Skeleton className="h-40 w-full" />
-            ) : materials.length === 0 ? (
-              <EmptyState
-                icon={FileText}
-                title="Lớp chưa có tài liệu"
-                description="Đăng slide bài giảng, đề cương hoặc tài liệu luyện tập cho học viên."
-              />
-            ) : (
-              <Card>
-                <CardContent className="p-0">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Tài liệu</TableHead>
-                        <TableHead>Người đăng</TableHead>
-                        <TableHead>Ngày đăng</TableHead>
-                        <TableHead className="text-right">Thao tác</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {materials.map((m) => (
-                        <TableRow key={m.id}>
-                          <TableCell>
-                            <div className="font-medium">{m.title}</div>
-                            {m.description && (
-                              <div className="text-xs text-muted-foreground">{m.description}</div>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-xs text-muted-foreground">
-                            {m.uploadedByName || '—'}
-                          </TableCell>
-                          <TableCell className="text-xs text-muted-foreground">
-                            <DateText value={m.createdAt} mode="datetime" />
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="inline-flex items-center gap-2">
-                              <a
-                                href={m.fileUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex h-8 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-accent"
-                              >
-                                Tải xuống
-                                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                              </a>
-                              <Button
-                                variant="destructive"
-                                size="sm"
-                                onClick={() => setDeleteMaterialTarget(m)}
-                              >
-                                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                                Xóa
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
-            )}
+            <CourseMaterialsTree
+              courseId={courseId}
+              allowPropose
+              onUploadClick={(defaultTopicId, defaultTopicLabel) =>
+                setMaterialModal({
+                  open: true,
+                  defaultTopicId: defaultTopicId ?? null,
+                  defaultTopicLabel: defaultTopicLabel ?? null,
+                  material: null,
+                })
+              }
+              onEditMaterial={(m) =>
+                setMaterialModal({
+                  open: true,
+                  defaultTopicId: null,
+                  defaultTopicLabel: null,
+                  material: m,
+                })
+              }
+              onDeleteMaterial={(m) => setDeleteMaterialTarget(m)}
+              onCurriculumChanged={() => {
+                void qc.invalidateQueries({ queryKey: queryKeys.teacherCourse(courseId) });
+                void qc.invalidateQueries({ queryKey: ['courses', courseId, 'materials'] });
+              }}
+            />
           </TabsContent>
 
           {/* Tab 5: Bài tập tự luận */}
           <TabsContent value="assignments" className="space-y-4">
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="w-56">
+                <Select value={assignmentSort} onValueChange={setAssignmentSort}>
+                  <SelectTrigger aria-label="Sắp xếp bài tập">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="deadline_asc">Hạn nộp gần nhất</SelectItem>
+                    <SelectItem value="created_desc">Mới tạo nhất</SelectItem>
+                    <SelectItem value="pending_desc">Nhiều bài chờ chấm nhất</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
               <Button
                 size="sm"
                 onClick={() => setAssignmentModal({ open: true, assignment: null })}
@@ -607,7 +593,7 @@ export function TeacherCourseDetailPage() {
                     <TableHeader>
                       <TableRow>
                         <TableHead>Bài tập</TableHead>
-                        <TableHead>Hạn nộp</TableHead>
+                        <TableHead>Hạn nộp &amp; Quy chế</TableHead>
                         <TableHead className="text-center">Đã nộp</TableHead>
                         <TableHead className="text-center">Đã chấm</TableHead>
                         <TableHead className="text-right">Thao tác</TableHead>
@@ -617,7 +603,13 @@ export function TeacherCourseDetailPage() {
                       {assignments.map((a) => (
                         <TableRow key={a.id}>
                           <TableCell>
-                            <div className="font-semibold">{a.title}</div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold">{a.title}</span>
+                              {a.locked && <StatusBadge status="LOCKED" label="Đã khóa" />}
+                              {!a.allowLate && (
+                                <StatusBadge status="CLOSED" label="Không nộp trễ" />
+                              )}
+                            </div>
                             <div className="text-xs text-muted-foreground">
                               {a.graded ? `Thang điểm ${a.maxScore ?? 10}` : 'Không chấm điểm'}
                             </div>
@@ -639,6 +631,23 @@ export function TeacherCourseDetailPage() {
                               >
                                 <FilePenLine className="h-4 w-4" aria-hidden="true" />
                                 Chấm bài
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setToggleLockTarget(a)}
+                              >
+                                {a.locked ? (
+                                  <>
+                                    <LockOpen className="h-4 w-4" aria-hidden="true" />
+                                    Mở lại
+                                  </>
+                                ) : (
+                                  <>
+                                    <Lock className="h-4 w-4" aria-hidden="true" />
+                                    Khóa nộp
+                                  </>
+                                )}
                               </Button>
                               <Button
                                 variant="outline"
@@ -722,12 +731,17 @@ export function TeacherCourseDetailPage() {
                     <TableBody>
                       {quizzes.map((q) => (
                         <TableRow key={q.id}>
-                          <TableCell className="font-semibold">{q.title}</TableCell>
+                          <TableCell>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold">{q.title}</span>
+                              <StatusBadge status={q.mode === 'PRACTICE' ? 'PRACTICE' : 'EXAM'} />
+                            </div>
+                          </TableCell>
                           <TableCell className="text-center tabular-nums">
                             {q.questionCount}
                           </TableCell>
                           <TableCell className="text-center tabular-nums">
-                            {q.durationMinutes} phút
+                            {q.durationMinutes != null ? `${q.durationMinutes} phút` : 'Không giới hạn'}
                           </TableCell>
                           <TableCell>
                             <StatusBadge status={q.published ? 'PUBLISHED' : 'DRAFT'} />
@@ -864,10 +878,15 @@ export function TeacherCourseDetailPage() {
         />
 
         <MaterialFormModal
-          open={materialOpen}
-          onOpenChange={setMaterialOpen}
+          open={materialModal.open}
+          onOpenChange={(open) => setMaterialModal((prev) => ({ ...prev, open }))}
           courseId={courseId}
-          onSaved={() => void qc.invalidateQueries({ queryKey: queryKeys.courseMaterials(courseId) })}
+          curriculumRootId={course.curriculumRootId}
+          defaultTopicId={materialModal.defaultTopicId}
+          defaultTopicLabel={materialModal.defaultTopicLabel}
+          material={materialModal.material}
+          allowPropose
+          onSaved={() => void qc.invalidateQueries({ queryKey: ['courses', courseId, 'materials'] })}
         />
 
         <AssignmentFormModal
@@ -876,7 +895,7 @@ export function TeacherCourseDetailPage() {
           courseId={courseId}
           assignment={assignmentModal.assignment}
           onSaved={() => {
-            void qc.invalidateQueries({ queryKey: queryKeys.courseAssignments(courseId) });
+            void qc.invalidateQueries({ queryKey: ['courses', courseId, 'assignments'] });
             void qc.invalidateQueries({ queryKey: queryKeys.teacherTasks });
           }}
         />
@@ -904,6 +923,23 @@ export function TeacherCourseDetailPage() {
           variant="destructive"
           loading={busy}
           onConfirm={handleDeleteMaterial}
+        />
+
+        <ConfirmDialog
+          open={Boolean(toggleLockTarget)}
+          onOpenChange={(open) => !open && setToggleLockTarget(null)}
+          title={toggleLockTarget?.locked ? 'Mở lại nộp bài tập' : 'Khóa nhận bài nộp'}
+          description={
+            toggleLockTarget
+              ? toggleLockTarget.locked
+                ? `Mở lại nhận bài nộp cho "${toggleLockTarget.title}"? Học viên trong lớp sẽ nhận được thông báo.`
+                : `Khóa nhận bài nộp cho "${toggleLockTarget.title}"? Học viên chưa nộp sẽ không thể nộp thêm, và học viên đã nộp không thể xóa hay sửa bài.`
+              : ''
+          }
+          confirmLabel={toggleLockTarget?.locked ? 'Mở lại' : 'Khóa nộp bài'}
+          variant={toggleLockTarget?.locked ? 'default' : 'destructive'}
+          loading={busy}
+          onConfirm={handleToggleLockAssignment}
         />
 
         <ConfirmDialog

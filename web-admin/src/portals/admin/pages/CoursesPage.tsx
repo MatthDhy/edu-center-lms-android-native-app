@@ -311,6 +311,7 @@ export function CoursesPage() {
           rowKey={(c) => c.id}
           loading={coursesQuery.isLoading}
           stickyFirstCol
+          stickyLastCol
           emptyTitle="Chưa có lớp học nào"
           emptyDescription="Tạo lớp học đầu tiên để bắt đầu xếp lịch và học viên."
           emptyAction={

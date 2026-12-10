@@ -1,9 +1,19 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, ClipboardCheck, HelpCircle, XCircle } from 'lucide-react';
+import {
+  BookOpen,
+  CheckCircle2,
+  ClipboardCheck,
+  ExternalLink,
+  HelpCircle,
+  Loader2,
+  XCircle,
+} from 'lucide-react';
 import { assessmentsApi } from '@/api/endpoints/assessments';
+import { knowledgeApi } from '@/api/endpoints/knowledge';
 import { queryKeys } from '@/api/query-keys';
 import { DateText } from '@/components/shared/DateText';
+import { DifficultyStatsPanel } from '@/components/shared/DifficultyStatsPanel';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { MathText } from '@/components/shared/MathText';
@@ -28,6 +38,108 @@ interface QuizAttemptReviewDialogProps {
 }
 
 type ReviewFilter = 'ALL' | 'WRONG' | 'CORRECT';
+
+function QuestionKnowledgeBlock({
+  questionId,
+  courseId,
+  topicId,
+  topicPath,
+  knowledgeNote,
+}: {
+  questionId: number;
+  courseId?: number | null;
+  topicId?: number | null;
+  topicPath?: string | null;
+  knowledgeNote?: string | null;
+}) {
+  const [expanded, setExpanded] = React.useState(false);
+
+  const resolveQuery = useQuery({
+    queryKey: queryKeys.knowledgeResolve(questionId, courseId ?? 0),
+    queryFn: () => knowledgeApi.resolve(questionId, courseId!).then((r) => r.data),
+    enabled: expanded && Boolean(courseId) && Boolean(topicId),
+  });
+
+  if (!knowledgeNote && !topicId) return null;
+
+  return (
+    <div className="rounded-md border border-border bg-accent/30 px-3 py-2.5 text-xs space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+          <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          <span>Kiến thức liên quan</span>
+          {topicPath && (
+            <span className="font-normal text-muted-foreground">· {topicPath}</span>
+          )}
+        </div>
+        {courseId != null && topicId != null && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-6 px-2 text-[11px]"
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {expanded ? 'Thu gọn tài liệu' : 'Xem tài liệu lớp'}
+          </Button>
+        )}
+      </div>
+
+      {knowledgeNote && (
+        <MathText text={knowledgeNote} className="text-xs text-foreground" />
+      )}
+
+      {expanded && (
+        <div className="border-t border-border pt-2 space-y-1.5">
+          {resolveQuery.isLoading ? (
+            <div className="inline-flex items-center gap-1.5 text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              Đang tìm tài liệu của lớp...
+            </div>
+          ) : resolveQuery.isError ? (
+            <div className="text-destructive">{resolveQuery.error.message}</div>
+          ) : resolveQuery.data ? (
+            resolveQuery.data.materials.length === 0 ? (
+              <div className="text-muted-foreground">
+                {resolveQuery.data.emptyReason ?? 'Lớp chưa có tài liệu cho bài này'}
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {resolveQuery.data.fallbackToChapter && (
+                  <div className="text-[11px] font-medium text-[#B54708]">
+                    Hiển thị tài liệu cấp Chương cha (bài chưa có tài liệu riêng):
+                  </div>
+                )}
+                {resolveQuery.data.materials.map((m) => (
+                  <div
+                    key={m.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-card px-2.5 py-1.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium text-foreground truncate">{m.title}</div>
+                      {m.pageHint && (
+                        <div className="text-[11px] text-muted-foreground">{m.pageHint}</div>
+                      )}
+                    </div>
+                    <a
+                      href={m.fileUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline shrink-0"
+                    >
+                      Mở tài liệu
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function QuizAttemptReviewDialog({
   open,
@@ -112,6 +224,8 @@ export function QuizAttemptReviewDialog({
               </div>
             </div>
 
+            <DifficultyStatsPanel stats={data.difficultyStats} compact />
+
             <div className="flex flex-wrap items-center gap-2">
               {(
                 [
@@ -148,11 +262,17 @@ export function QuizAttemptReviewDialog({
                       className="rounded-lg border border-border bg-card p-4 space-y-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-heading text-sm font-bold tabular-nums text-primary">
                             Câu {displayIdx}
                           </span>
                           <StatusBadge status={q.type ?? 'MCQ'} />
+                          {q.difficulty && <StatusBadge status={q.difficulty} />}
+                          {q.topicPath && (
+                            <span className="rounded bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+                              {q.topicPath}
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-2">
@@ -339,6 +459,14 @@ export function QuizAttemptReviewDialog({
                           <MathText text={q.explanation} className="text-xs text-muted-foreground" />
                         </div>
                       )}
+
+                      <QuestionKnowledgeBlock
+                        questionId={q.id}
+                        courseId={data.courseId}
+                        topicId={q.topicId}
+                        topicPath={q.topicPath}
+                        knowledgeNote={q.knowledgeNote}
+                      />
                     </div>
                   );
                 })}

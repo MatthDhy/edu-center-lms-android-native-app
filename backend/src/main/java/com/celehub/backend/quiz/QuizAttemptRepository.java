@@ -20,18 +20,25 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, Long> 
     Optional<QuizAttempt> lockById(@Param("id") Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT a FROM QuizAttempt a WHERE a.quiz.id = :quizId AND a.student.id = :studentId")
-    Optional<QuizAttempt> lockByQuizAndStudent(@Param("quizId") Long quizId, @Param("studentId") Long studentId);
+    @Query("SELECT a FROM QuizAttempt a WHERE a.quiz.id = :quizId AND a.student.id = :studentId AND a.submittedAt IS NULL")
+    Optional<QuizAttempt> findActiveByQuizAndStudent(@Param("quizId") Long quizId, @Param("studentId") Long studentId);
+
+    @Query("SELECT a FROM QuizAttempt a WHERE a.quiz.id = :quizId AND a.student.id = :studentId ORDER BY a.attemptNo DESC")
+    List<QuizAttempt> findByQuizAndStudentOrderByAttemptNoDesc(@Param("quizId") Long quizId,
+                                                               @Param("studentId") Long studentId);
+
+    @Query("SELECT COALESCE(MAX(a.attemptNo), 0) FROM QuizAttempt a WHERE a.quiz.id = :quizId AND a.student.id = :studentId")
+    int findMaxAttemptNo(@Param("quizId") Long quizId, @Param("studentId") Long studentId);
 
     @Query("""
             SELECT a FROM QuizAttempt a JOIN FETCH a.quiz q LEFT JOIN FETCH q.course c JOIN FETCH a.student
             WHERE a.id = :id""")
     Optional<QuizAttempt> findDetail(@Param("id") Long id);
 
-    @Query("SELECT a FROM QuizAttempt a WHERE a.student.id = :studentId AND a.quiz.id IN :ids")
+    @Query("SELECT a FROM QuizAttempt a WHERE a.student.id = :studentId AND a.quiz.id IN :ids ORDER BY a.attemptNo DESC, a.id DESC")
     List<QuizAttempt> findByStudentAndQuizIds(@Param("studentId") Long studentId, @Param("ids") Collection<Long> ids);
 
-    @Query("SELECT a FROM QuizAttempt a JOIN FETCH a.student WHERE a.quiz.id = :quizId")
+    @Query("SELECT a FROM QuizAttempt a JOIN FETCH a.student WHERE a.quiz.id = :quizId ORDER BY a.attemptNo DESC, a.id DESC")
     List<QuizAttempt> findByQuiz(@Param("quizId") Long quizId);
 
     long countByQuizId(Long quizId);

@@ -67,19 +67,23 @@ public class QuizController {
         return ApiResponse.success("Đã lưu quiz (bản nháp)", quizService.create(me, courseId, req));
     }
 
-    /** multipart: title, description?, durationMinutes, startTime?, endTime?, file (.xlsx) */
+    /** multipart: title, description?, durationMinutes?, startTime?, endTime?, mode?, defaultTopicId?, inheritPreviousTopic?, file (.xlsx/.tex/.docx) */
     @PostMapping(value = "/courses/{courseId}/quizzes/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('TEACHER')")
     public ApiResponse<QuizImportResponse> importFile(
             @AuthenticationPrincipal AuthUser me, @PathVariable Long courseId,
             @RequestParam String title,
             @RequestParam(required = false) String description,
-            @RequestParam Integer durationMinutes,
+            @RequestParam(required = false) Integer durationMinutes,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startTime,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endTime,
+            @RequestParam(required = false) QuizMode mode,
+            @RequestParam(required = false) Long defaultTopicId,
+            @RequestParam(defaultValue = "true") boolean inheritPreviousTopic,
             @RequestPart("file") MultipartFile file) {
         return ApiResponse.success("Đã nhập quiz từ file (bản nháp)",
-                quizService.importFile(me, courseId, title, description, durationMinutes, startTime, endTime, file));
+                quizService.importFile(me, courseId, title, description, durationMinutes, startTime, endTime,
+                        mode, defaultTopicId, inheritPreviousTopic, file));
     }
 
     @GetMapping("/courses/{courseId}/quizzes")
@@ -135,6 +139,12 @@ public class QuizController {
         return ApiResponse.success("Đã xuất bản quiz", quizService.publish(me, id));
     }
 
+    @PostMapping("/quizzes/{id}/release-answers")
+    @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
+    public ApiResponse<QuizDto> releaseAnswers(@AuthenticationPrincipal AuthUser me, @PathVariable Long id) {
+        return ApiResponse.success("Đã công bố đáp án", quizService.releaseAnswers(me, id));
+    }
+
     @DeleteMapping("/quizzes/{id}")
     @PreAuthorize("hasRole('TEACHER')")
     public ApiResponse<Void> delete(@AuthenticationPrincipal AuthUser me, @PathVariable Long id) {
@@ -157,6 +167,12 @@ public class QuizController {
         return ApiResponse.success(quizService.info(me, id));
     }
 
+    @GetMapping("/quizzes/{id}/my-attempts")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ApiResponse<List<QuizAttemptSummaryDto>> myAttempts(@AuthenticationPrincipal AuthUser me, @PathVariable Long id) {
+        return ApiResponse.success(quizService.myAttempts(me, id));
+    }
+
     @PostMapping("/quizzes/{id}/start")
     @PreAuthorize("hasRole('STUDENT')")
     public ApiResponse<QuizSessionDto> start(@AuthenticationPrincipal AuthUser me, @PathVariable Long id) {
@@ -169,6 +185,13 @@ public class QuizController {
                                         @Valid @RequestBody AnswerRequest req) {
         quizService.saveAnswer(me, id, req);
         return ApiResponse.success("Đã lưu", null);
+    }
+
+    @PostMapping("/quiz-attempts/{id}/check")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ApiResponse<QuestionCheckDto> checkQuestion(@AuthenticationPrincipal AuthUser me, @PathVariable Long id,
+                                                         @Valid @RequestBody CheckQuestionRequest req) {
+        return ApiResponse.success(quizService.checkQuestion(me, id, req));
     }
 
     @PostMapping("/quiz-attempts/{id}/submit")

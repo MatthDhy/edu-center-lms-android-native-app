@@ -21,5 +21,6 @@ export const teacherApi = {
   myLessons: (from: string, to: string) =>
     http.get<LessonDto[]>('/api/lessons', { params: { from, to } }),
 
-  tasks: () => http.get<TeacherTaskDto[]>('/api/teacher/tasks'),
+  tasks: (params?: { courseId?: number; sort?: string }) =>
+    http.get<TeacherTaskDto[]>('/api/teacher/tasks', { params }),
 };

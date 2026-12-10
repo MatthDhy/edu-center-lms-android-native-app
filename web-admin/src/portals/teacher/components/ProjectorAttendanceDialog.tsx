@@ -119,7 +119,7 @@ export function ProjectorAttendanceDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-5xl max-h-[92vh] overflow-y-auto bg-card">
+        <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col overflow-hidden bg-card">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl">
               <QrCode className="h-5 w-5 text-primary" aria-hidden="true" />
@@ -136,7 +136,7 @@ export function ProjectorAttendanceDialog({
               <Skeleton className="h-80 w-full" />
             </div>
           ) : live ? (
-            <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="mt-4 grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto lg:grid-cols-12 lg:overflow-hidden">
               {/* Cột trái: QR + PIN cỡ cực đại để chiếu máy chiếu */}
               <div className="lg:col-span-5 flex flex-col items-center justify-between rounded-xl border border-border bg-background p-6 text-center space-y-5">
                 <div className="flex items-center gap-2">
@@ -185,7 +185,7 @@ export function ProjectorAttendanceDialog({
               </div>
 
               {/* Cột phải: Danh sách điểm danh trực tiếp */}
-              <div className="lg:col-span-7 flex flex-col rounded-xl border border-border bg-card overflow-hidden">
+              <div className="lg:col-span-7 flex min-h-0 flex-col rounded-xl border border-border bg-card">
                 <div className="flex items-center justify-between border-b border-border px-4 py-3 bg-muted/30">
                   <div className="flex items-center gap-2 font-heading text-sm font-semibold">
                     <Users className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -197,7 +197,7 @@ export function ProjectorAttendanceDialog({
                   </span>
                 </div>
 
-                <div className="max-h-[420px] overflow-y-auto divide-y divide-border">
+                <div className="flex-1 min-h-[320px] max-h-[65vh] overflow-y-auto divide-y divide-border">
                   {live.students.map((st) => (
                     <div
                       key={st.studentId}
@@ -215,25 +215,54 @@ export function ProjectorAttendanceDialog({
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        <StatusBadge status={st.status} />
-                        <div className="w-32">
-                          <Select
-                            value={st.status}
-                            disabled={updatingStudentId === st.studentId}
-                            onValueChange={(v) =>
-                              void handleManualStatus(st.studentId, v as AttendanceStatus)
-                            }
-                          >
-                            <SelectTrigger className="h-8 text-xs">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="PRESENT">Có mặt</SelectItem>
-                              <SelectItem value="LATE">Đi muộn</SelectItem>
-                              <SelectItem value="EXCUSED">Có phép</SelectItem>
-                              <SelectItem value="ABSENT">Vắng mặt</SelectItem>
-                            </SelectContent>
-                          </Select>
+                        <div className="hidden xl:inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5">
+                          {(
+                            [
+                              ['PRESENT', 'Có mặt'],
+                              ['LATE', 'Muộn'],
+                              ['EXCUSED', 'Phép'],
+                              ['ABSENT', 'Vắng'],
+                            ] as const
+                          ).map(([code, label]) => {
+                            const active = st.status === code;
+                            return (
+                              <button
+                                key={code}
+                                type="button"
+                                disabled={updatingStudentId === st.studentId}
+                                onClick={() => void handleManualStatus(st.studentId, code)}
+                                className={
+                                  active
+                                    ? 'rounded px-2 py-1 text-[11px] font-semibold bg-primary text-primary-foreground shadow-xs cursor-pointer'
+                                    : 'rounded px-2 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground hover:bg-card cursor-pointer'
+                                }
+                              >
+                                {label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="flex items-center gap-2 xl:hidden">
+                          <StatusBadge status={st.status} />
+                          <div className="w-32">
+                            <Select
+                              value={st.status}
+                              disabled={updatingStudentId === st.studentId}
+                              onValueChange={(v) =>
+                                void handleManualStatus(st.studentId, v as AttendanceStatus)
+                              }
+                            >
+                              <SelectTrigger className="h-8 text-xs">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="PRESENT">Có mặt</SelectItem>
+                                <SelectItem value="LATE">Đi muộn</SelectItem>
+                                <SelectItem value="EXCUSED">Có phép</SelectItem>
+                                <SelectItem value="ABSENT">Vắng mặt</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
                         </div>
                       </div>
                     </div>

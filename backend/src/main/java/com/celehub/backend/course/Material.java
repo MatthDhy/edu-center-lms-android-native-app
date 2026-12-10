@@ -2,6 +2,7 @@ package com.celehub.backend.course;
 
 import java.time.LocalDateTime;
 
+import com.celehub.backend.topic.Topic;
 import com.celehub.backend.user.User;
 
 import jakarta.persistence.Column;
@@ -36,6 +37,13 @@ public class Material {
     @Column(name = "file_url", length = 500)
     private String fileUrl;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "topic_id")
+    private Topic topic;
+
+    @Column(name = "page_hint", length = 120)
+    private String pageHint;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -50,7 +58,13 @@ public class Material {
     public Course getCourse() { return course; }
     public User getUploadedBy() { return uploadedBy; }
     public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title; }
     public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
     public String getFileUrl() { return fileUrl; }
+    public Topic getTopic() { return topic; }
+    public void setTopic(Topic topic) { this.topic = topic; }
+    public String getPageHint() { return pageHint; }
+    public void setPageHint(String pageHint) { this.pageHint = pageHint; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 }

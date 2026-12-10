@@ -9,6 +9,7 @@ public class TaskItem {
     private String deadline;    // ISO "2026-10-16T23:59:00"
     private long minutesLeft;
     private boolean urgent;     // hạn trong vòng 24 giờ
+    private String urgencyLevel; // NORMAL | SOON | URGENT | OVERDUE | CLOSED
 
     public Long getId() { return id; }
     public String getType() { return type; }
@@ -17,4 +18,5 @@ public class TaskItem {
     public String getDeadline() { return deadline; }
     public long getMinutesLeft() { return minutesLeft; }
     public boolean isUrgent() { return urgent; }
+    public String getUrgencyLevel() { return urgencyLevel; }
 }

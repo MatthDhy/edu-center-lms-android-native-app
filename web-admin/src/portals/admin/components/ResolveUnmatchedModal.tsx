@@ -10,6 +10,7 @@ import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -89,7 +90,8 @@ export function ResolveUnmatchedModal({
         </DialogHeader>
 
         {txn && (
-          <div className="mt-4 space-y-4">
+          <div className="mt-4 flex min-h-0 flex-1 flex-col">
+            <DialogBody className="space-y-4">
             <div className="rounded-md border border-border bg-muted/40 p-3 text-xs space-y-1">
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Số tiền ngân hàng nhận:</span>
@@ -182,6 +184,7 @@ export function ResolveUnmatchedModal({
                 placeholder="Ví dụ: Học viên ghi sai cú pháp chuyển khoản"
               />
             </div>
+            </DialogBody>
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

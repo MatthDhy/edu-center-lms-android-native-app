@@ -58,6 +58,8 @@ import com.example.celehub.Util.StatusChip;
 public class TeacherAssignmentsFragment extends Fragment {
 
     private static final String ARG_OPEN_QUIZ_MANAGE = "open_quiz_manage";
+    private static final String[] SORT_VALUES = {"deadline_asc", "created_desc", "pending_desc"};
+    private static final String[] SORT_LABELS = {"Hạn nộp gần nhất", "Mới giao nhất", "Nhiều bài chờ chấm"};
     private static final int TAB_PENDING = 0;
     private static final int TAB_GRADED = 1;
     private static final int TAB_MANAGE = 2;
@@ -75,6 +77,7 @@ public class TeacherAssignmentsFragment extends Fragment {
     private int requestId = 0;          // bỏ qua kết quả của lớp đã chọn trước đó
     private int tab = TAB_PENDING;
     private boolean manageQuizMode;
+    private String sortMode = "deadline_asc";
     private boolean assignmentsReady;
     private boolean quizzesReady;
     private boolean rowsReady;
@@ -83,7 +86,7 @@ public class TeacherAssignmentsFragment extends Fragment {
     private TeacherQuizAdapter quizAdapter;
     private SubmissionAdapter submissionAdapter;
     private TextView[] tabViews;
-    private TextView chipManageEssay, chipManageQuiz;
+    private TextView chipManageEssay, chipManageQuiz, btnSort;
     private Call<ApiResponse<UnreadCountResponse>> badgeCall;
 
     public static TeacherAssignmentsFragment newInstance(boolean openQuizManage) {
@@ -140,6 +143,9 @@ public class TeacherAssignmentsFragment extends Fragment {
         chipManageQuiz = text(view, R.id.chipManageQuiz);
         chipManageEssay.setOnClickListener(v -> { manageQuizMode = false; styleManageChips(); applyTab(); });
         chipManageQuiz.setOnClickListener(v -> { manageQuizMode = true; styleManageChips(); applyTab(); });
+        btnSort = text(view, R.id.btnSort);
+        btnSort.setText(sortLabelOf(sortMode) + " ▾");
+        btnSort.setOnClickListener(v -> showSortDialog());
         view.findViewById(R.id.btnQuizBank).setOnClickListener(v -> openQuizBank());
 
         tabViews = new TextView[]{
@@ -235,7 +241,7 @@ public class TeacherAssignmentsFragment extends Fragment {
         applyTab();
         loadCourseQuizzes(myRequest);
 
-        Call<ApiResponse<List<TeacherTaskItem>>> call = ApiClient.get(requireContext()).getTeacherTasks(courseId);
+        Call<ApiResponse<List<TeacherTaskItem>>> call = ApiClient.get(requireContext()).getTeacherTasks(courseId, sortMode);
         activeCalls.add(call);
         call.enqueue(new Callback<ApiResponse<List<TeacherTaskItem>>>() {
                     @Override
@@ -250,7 +256,6 @@ public class TeacherAssignmentsFragment extends Fragment {
                                     assignments.add(AssignmentItem.fromTeacherTask(task));
                                 }
                             }
-                            Collections.sort(assignments, TeacherAssignmentsFragment::compareAssignments);
                             assignmentAdapter.submit(assignments);
                             assignmentsReady = true;
                             fetchSubmissions(myRequest);
@@ -406,6 +411,9 @@ public class TeacherAssignmentsFragment extends Fragment {
         boolean hasCourses = !courses.isEmpty();
 
         v.findViewById(R.id.llManageControls).setVisibility(manage && hasCourses ? View.VISIBLE : View.GONE);
+        if (btnSort != null) {
+            btnSort.setVisibility(manage && !showQuiz && hasCourses ? View.VISIBLE : View.GONE);
+        }
         v.findViewById(R.id.rvAssignments).setVisibility(manage && !showQuiz ? View.VISIBLE : View.GONE);
         v.findViewById(R.id.rvQuizzes).setVisibility(showQuiz ? View.VISIBLE : View.GONE);
         v.findViewById(R.id.rvSubmissions).setVisibility(manage ? View.GONE : View.VISIBLE);
@@ -462,14 +470,32 @@ public class TeacherAssignmentsFragment extends Fragment {
         return s == null ? "" : s;
     }
 
-    /** Bài đang mở lên trước (hạn gần nhất trước), bài đã đóng xuống sau (mới nhất trước). */
-    private static int compareAssignments(AssignmentItem x, AssignmentItem y) {
-        boolean cx = x.isClosed();
-        boolean cy = y.isClosed();
-        if (cx != cy) return cx ? 1 : -1;
-        String dx = nz(x.getDeadline());
-        String dy = nz(y.getDeadline());
-        return cx ? dy.compareTo(dx) : dx.compareTo(dy);
+    private void showSortDialog() {
+        if (!isAdded()) return;
+        int checked = 0;
+        for (int i = 0; i < SORT_VALUES.length; i++) {
+            if (SORT_VALUES[i].equals(sortMode)) {
+                checked = i;
+                break;
+            }
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Sắp xếp bài tập")
+                .setSingleChoiceItems(SORT_LABELS, checked, (dialog, which) -> {
+                    sortMode = SORT_VALUES[which];
+                    if (btnSort != null) btnSort.setText(SORT_LABELS[which] + " ▾");
+                    dialog.dismiss();
+                    loadClassData();
+                })
+                .setNegativeButton("Đóng", null)
+                .show();
+    }
+
+    private static String sortLabelOf(String value) {
+        for (int i = 0; i < SORT_VALUES.length; i++) {
+            if (SORT_VALUES[i].equals(value)) return SORT_LABELS[i];
+        }
+        return SORT_LABELS[0];
     }
 
     // ===================== Chọn lớp, mở màn khác =====================
@@ -843,10 +869,11 @@ public class TeacherAssignmentsFragment extends Fragment {
         public void onBindViewHolder(@NonNull VH h, int pos) {
             QuizDto q = items.get(pos);
             h.tvTitle.setText(q.getTitle());
-            String dur = q.getDurationMinutes() != null ? q.getDurationMinutes() + " phút" : "--";
+            String modeLabel = q.isPractice() ? "Ôn tập" : "Kiểm tra";
+            String dur = q.getDurationMinutes() != null ? q.getDurationMinutes() + " phút" : "Không giới hạn";
             String open = q.getStartTime() != null ? HomeFormat.dateTime(q.getStartTime()) : "Mở ngay";
             String close = q.getEndTime() != null ? HomeFormat.dateTime(q.getEndTime()) : "Không giới hạn";
-            h.tvMeta.setText(q.getQuestionCount() + " câu · " + dur + "\n" + open + " → " + close);
+            h.tvMeta.setText(modeLabel + " · " + q.getQuestionCount() + " câu · " + dur + "\n" + open + " → " + close);
 
             long now = System.currentTimeMillis();
             Date start = HomeFormat.parse(q.getStartTime());

@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.celehub.backend.topic.Topic;
+
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -60,6 +62,17 @@ public class Question {
     @Column(name = "correct_answer", length = 200)
     private String correctAnswer;
 
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private QuestionDifficulty difficulty;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "topic_id")
+    private Topic topic;
+
+    @Column(name = "knowledge_note")
+    private String knowledgeNote;
+
     @OneToMany(mappedBy = "question", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id ASC")
     private List<QuestionOption> options = new ArrayList<>();
@@ -109,5 +122,11 @@ public class Question {
     public Integer getImageHeight() { return imageHeight; }
     public String getPendingImage() { return pendingImage; }
     public String getCorrectAnswer() { return correctAnswer; }
+    public QuestionDifficulty getDifficulty() { return difficulty; }
+    public void setDifficulty(QuestionDifficulty difficulty) { this.difficulty = difficulty; }
+    public Topic getTopic() { return topic; }
+    public void setTopic(Topic topic) { this.topic = topic; }
+    public String getKnowledgeNote() { return knowledgeNote; }
+    public void setKnowledgeNote(String knowledgeNote) { this.knowledgeNote = knowledgeNote; }
     public List<QuestionOption> getOptions() { return options; }
 }

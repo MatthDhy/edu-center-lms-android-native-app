@@ -107,14 +107,14 @@ export function AdminLayout() {
   return (
     <div className="min-h-screen bg-background text-foreground flex">
       {/* Desktop sidebar (248px) */}
-      <aside className="hidden lg:block w-[248px] shrink-0 border-r border-border sticky top-0 h-screen">
+      <aside className="hidden xl:block w-[248px] shrink-0 border-r border-border sticky top-0 h-screen">
         <AdminSidebar collapsed={false} />
       </aside>
 
-      {/* Tablet sidebar (64px icon rail or expanded) */}
+      {/* Tablet & compact laptop sidebar (64px icon rail or expanded) */}
       <aside
         className={cn(
-          'hidden md:block lg:hidden shrink-0 border-r border-border sticky top-0 h-screen transition-[width] duration-200',
+          'hidden md:block xl:hidden shrink-0 border-r border-border sticky top-0 h-screen transition-[width] duration-200',
           tabletExpanded ? 'w-[248px]' : 'w-16'
         )}
       >
@@ -286,7 +286,9 @@ export function AdminLayout() {
 
         {/* Main Workspace */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
-          <Outlet />
+          <div className="mx-auto w-full max-w-[1600px]">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

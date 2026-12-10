@@ -215,6 +215,20 @@
                 app:cornerRadius="14dp" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRetryPractice"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="10dp"
+                android:fontFamily="@font/inter_semibold"
+                android:text="Làm lại lượt mới"
+                android:textAllCaps="false"
+                android:textColor="@color/color_primary"
+                android:visibility="gone"
+                app:cornerRadius="14dp"
+                app:strokeColor="@color/color_primary" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnBackList"
                 style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="match_parent"

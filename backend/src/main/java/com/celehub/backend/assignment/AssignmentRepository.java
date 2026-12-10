@@ -13,7 +13,7 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
 
     @Query("""
             SELECT a FROM Assignment a JOIN FETCH a.course c
-            WHERE a.deadline IS NOT NULL AND a.deadline > :now
+            WHERE a.deadline IS NOT NULL AND a.deadline > :now AND a.locked = false
               AND c.id IN (SELECT e.course.id FROM Enrollment e WHERE e.student.id = :studentId AND e.status = 'ACTIVE')
               AND NOT EXISTS (SELECT s.id FROM Submission s WHERE s.assignment.id = a.id AND s.student.id = :studentId)
             ORDER BY a.deadline ASC""")
@@ -22,7 +22,7 @@ public interface AssignmentRepository extends JpaRepository<Assignment, Long> {
 
     @Query("""
             SELECT a FROM Assignment a JOIN FETCH a.course c
-            WHERE c.teacher.id = :teacherId AND a.deadline IS NOT NULL AND a.deadline > :now
+            WHERE c.teacher.id = :teacherId AND a.deadline IS NOT NULL AND a.deadline > :now AND a.locked = false
             ORDER BY a.deadline ASC""")
     List<Assignment> findOpenForTeacher(@Param("teacherId") Long teacherId, @Param("now") LocalDateTime now,
                                         Pageable pageable);

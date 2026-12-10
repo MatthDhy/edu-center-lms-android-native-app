@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -39,6 +40,8 @@ export function AssignmentFormModal({
   const [description, setDescription] = React.useState('');
   const [deadline, setDeadline] = React.useState('');
   const [graded, setGraded] = React.useState(true);
+  const [allowLate, setAllowLate] = React.useState(true);
+  const [locked, setLocked] = React.useState(false);
   const [maxScore, setMaxScore] = React.useState('10');
   const [file, setFile] = React.useState<File | null>(null);
   const [loading, setLoading] = React.useState(false);
@@ -53,12 +56,16 @@ export function AssignmentFormModal({
       setDescription(assignment.description ?? '');
       setDeadline(toInputDateTime(assignment.deadline));
       setGraded(assignment.graded);
+      setAllowLate(assignment.allowLate ?? true);
+      setLocked(assignment.locked ?? false);
       setMaxScore(assignment.maxScore != null ? String(assignment.maxScore) : '10');
     } else {
       setTitle('');
       setDescription('');
       setDeadline('');
       setGraded(true);
+      setAllowLate(true);
+      setLocked(false);
       setMaxScore('10');
     }
   }, [open, assignment]);
@@ -79,6 +86,8 @@ export function AssignmentFormModal({
           deadline,
           graded,
           maxScore: graded ? Number(maxScore || 10) : undefined,
+          allowLate,
+          locked,
         });
         toast.success('Đã cập nhật bài tập');
       } else {
@@ -87,6 +96,7 @@ export function AssignmentFormModal({
         if (description.trim()) fd.append('description', description.trim());
         fd.append('deadline', deadline);
         fd.append('graded', String(graded));
+        fd.append('allowLate', String(allowLate));
         if (graded) fd.append('maxScore', String(Number(maxScore || 10)));
         if (file) fd.append('file', file);
         await assessmentsApi.createAssignment(courseId, fd);
@@ -111,7 +121,8 @@ export function AssignmentFormModal({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-4 flex min-h-0 flex-1 flex-col">
+          <DialogBody className="space-y-4">
           {error && (
             <div
               role="alert"
@@ -182,6 +193,31 @@ export function AssignmentFormModal({
             </Label>
           </div>
 
+          <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
+            <div className="flex items-center gap-2.5">
+              <Checkbox
+                id="ass-allow-late"
+                checked={allowLate}
+                onCheckedChange={(v) => setAllowLate(Boolean(v))}
+              />
+              <Label htmlFor="ass-allow-late" className="cursor-pointer">
+                Cho phép nộp trễ sau hạn
+              </Label>
+            </div>
+            {editing && (
+              <div className="flex items-center gap-2.5">
+                <Checkbox
+                  id="ass-locked"
+                  checked={locked}
+                  onCheckedChange={(v) => setLocked(Boolean(v))}
+                />
+                <Label htmlFor="ass-locked" className="cursor-pointer text-destructive">
+                  Khóa nhận bài nộp ngay (học viên không thể nộp hoặc xóa bài)
+                </Label>
+              </div>
+            )}
+          </div>
+
           {!editing && (
             <div className="space-y-2">
               <Label>Tệp đề bài đính kèm (tùy chọn)</Label>
@@ -199,6 +235,7 @@ export function AssignmentFormModal({
               )}
             </div>
           )}
+          </DialogBody>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

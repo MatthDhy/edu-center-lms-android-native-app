@@ -12,10 +12,23 @@ public class CreateQuizRequest {
     private String gradeLevel;
     private String subject;
     private List<QuizQuestionInput> questions;
+    private String mode;
+    private String revealPolicy;
+    private String revealAt;
+    private Boolean showDifficultyToStudents;
+    private QuizBlueprintDto blueprint;
 
     public CreateQuizRequest(String title, String description, Integer durationMinutes,
                              String startTime, String endTime, ScoringConfig scoringConfig,
                              String gradeLevel, String subject, List<QuizQuestionInput> questions) {
+        this(title, description, durationMinutes, startTime, endTime, scoringConfig, gradeLevel, subject, questions,
+                null, null, null);
+    }
+
+    public CreateQuizRequest(String title, String description, Integer durationMinutes,
+                             String startTime, String endTime, ScoringConfig scoringConfig,
+                             String gradeLevel, String subject, List<QuizQuestionInput> questions,
+                             String mode, String revealPolicy, String revealAt) {
         this.title = title;
         this.description = description;
         this.durationMinutes = durationMinutes;
@@ -25,5 +38,16 @@ public class CreateQuizRequest {
         this.gradeLevel = gradeLevel;
         this.subject = subject;
         this.questions = questions;
+        this.mode = mode;
+        this.revealPolicy = revealPolicy;
+        this.revealAt = revealAt;
+    }
+
+    public void setShowDifficultyToStudents(Boolean showDifficultyToStudents) {
+        this.showDifficultyToStudents = showDifficultyToStudents;
+    }
+
+    public void setBlueprint(QuizBlueprintDto blueprint) {
+        this.blueprint = blueprint;
     }
 }

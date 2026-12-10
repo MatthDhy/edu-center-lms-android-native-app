@@ -15,7 +15,7 @@ import { toast } from 'sonner';
 import { assessmentsApi } from '@/api/endpoints/assessments';
 import { teacherApi } from '@/api/endpoints/teacher';
 import { queryKeys } from '@/api/query-keys';
-import type { QuizDto } from '@/api/types';
+import type { QuizDto, QuizMode } from '@/api/types';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { DataTable, type DataColumn } from '@/components/shared/DataTable';
 import { DateText } from '@/components/shared/DateText';
@@ -53,6 +53,7 @@ export function TeacherQuizzesPage() {
   const [createOpen, setCreateOpen] = React.useState(false);
   const [newCourseId, setNewCourseId] = React.useState('');
   const [newTitle, setNewTitle] = React.useState('');
+  const [newMode, setNewMode] = React.useState<QuizMode>('EXAM');
   const [newDuration, setNewDuration] = React.useState('45');
   const [creating, setCreating] = React.useState(false);
 
@@ -106,11 +107,16 @@ export function TeacherQuizzesPage() {
   const handleCreateQuiz = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCourseId || !newTitle.trim()) return;
+    if (newMode === 'EXAM' && (!newDuration.trim() || Number(newDuration) < 1)) {
+      toast.error('Đề kiểm tra bắt buộc đặt thời lượng làm bài');
+      return;
+    }
     setCreating(true);
     try {
       const res = await assessmentsApi.createQuiz(Number(newCourseId), {
         title: newTitle.trim(),
-        durationMinutes: Number(newDuration || 45),
+        mode: newMode,
+        durationMinutes: newDuration.trim() ? Number(newDuration) : null,
         questions: [],
       });
       toast.success('Đã tạo đề Quiz nháp');
@@ -147,13 +153,16 @@ export function TeacherQuizzesPage() {
       header: 'Tên bài Quiz',
       cell: (q) => (
         <div className="min-w-[180px]">
-          <button
-            type="button"
-            onClick={() => navigate(`/teacher/quizzes/${q.id}/edit`)}
-            className="text-left font-semibold text-foreground hover:text-primary hover:underline cursor-pointer"
-          >
-            {q.title}
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => navigate(`/teacher/quizzes/${q.id}/edit`)}
+              className="text-left font-semibold text-foreground hover:text-primary hover:underline cursor-pointer"
+            >
+              {q.title}
+            </button>
+            <StatusBadge status={q.mode === 'PRACTICE' ? 'PRACTICE' : 'EXAM'} />
+          </div>
           <div className="text-xs text-muted-foreground">{q.courseName || 'Đề mẫu'}</div>
         </div>
       ),
@@ -170,7 +179,7 @@ export function TeacherQuizzesPage() {
       header: 'Thời lượng',
       headerClassName: 'text-center',
       className: 'text-center tabular-nums',
-      cell: (q) => `${q.durationMinutes} phút`,
+      cell: (q) => (q.durationMinutes != null ? `${q.durationMinutes} phút` : 'Không giới hạn'),
     },
     {
       key: 'window',
@@ -310,6 +319,7 @@ export function TeacherQuizzesPage() {
             rowKey={(q) => q.id}
             loading={coursesQuery.isLoading || quizzesQuery.isLoading}
             stickyFirstCol
+            stickyLastCol
             emptyTitle="Chưa có bài Quiz nào"
             emptyDescription="Bấm Tạo Quiz mới hoặc Import đề (.xlsx) để bắt đầu."
             emptyAction={
@@ -362,15 +372,30 @@ export function TeacherQuizzesPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="q-create-dur">Thời lượng (phút) *</Label>
+                <Label>Chế độ Quiz</Label>
+                <Select value={newMode} onValueChange={(v) => setNewMode(v as QuizMode)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="EXAM">Kiểm tra (1 lượt · tính điểm)</SelectItem>
+                    <SelectItem value="PRACTICE">Ôn tập (làm lại · kiểm tra từng câu)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="q-create-dur">
+                  {newMode === 'PRACTICE' ? 'Thời lượng (phút · tùy chọn)' : 'Thời lượng (phút) *'}
+                </Label>
                 <Input
                   id="q-create-dur"
                   type="number"
                   min={1}
                   max={600}
+                  placeholder={newMode === 'PRACTICE' ? 'Không giới hạn' : '45'}
                   value={newDuration}
                   onChange={(e) => setNewDuration(e.target.value)}
-                  required
+                  required={newMode === 'EXAM'}
                 />
               </div>
               <DialogFooter>

@@ -47,6 +47,7 @@ export function TeacherGradingPage() {
   const paramAssignmentId = searchParams.get('assignmentId');
 
   const [assignmentId, setAssignmentId] = React.useState(paramAssignmentId || '');
+  const [taskSort, setTaskSort] = React.useState('pending_desc');
   const [tab, setTab] = React.useState<'SUBMITTED' | 'GRADED'>('SUBMITTED');
   const [selectedId, setSelectedId] = React.useState<number | null>(null);
   const [score, setScore] = React.useState('');
@@ -55,9 +56,9 @@ export function TeacherGradingPage() {
   const [zoomImageUrl, setZoomImageUrl] = React.useState<string | null>(null);
 
   const tasksQuery = useQuery({
-    queryKey: queryKeys.teacherTasks,
+    queryKey: queryKeys.teacherTasksSorted(taskSort),
     queryFn: () =>
-      teacherApi.tasks().then((r) => r.data.filter((t) => t.type === 'ESSAY')),
+      teacherApi.tasks({ sort: taskSort }).then((r) => r.data.filter((t) => t.type === 'ESSAY')),
   });
 
   const essayTasks = tasksQuery.data ?? [];
@@ -149,25 +150,39 @@ export function TeacherGradingPage() {
         title="Chấm bài tự luận"
         description="Xem bài nộp của học viên, nhập điểm và phản hồi liên tục trên không gian 2 cột."
         actions={
-          <div className="w-72">
-            <Select
-              value={assignmentId}
-              onValueChange={(v) => {
-                setAssignmentId(v);
-                setSearchParams({ assignmentId: v });
-              }}
-            >
-              <SelectTrigger aria-label="Chọn bài tập">
-                <SelectValue placeholder="Chọn bài tập tự luận" />
-              </SelectTrigger>
-              <SelectContent>
-                {essayTasks.map((t) => (
-                  <SelectItem key={t.id} value={String(t.id)}>
-                    {t.title} ({t.courseName})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="w-48">
+              <Select value={taskSort} onValueChange={setTaskSort}>
+                <SelectTrigger aria-label="Sắp xếp danh sách bài tập">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pending_desc">Nhiều chờ chấm nhất</SelectItem>
+                  <SelectItem value="deadline_asc">Hạn nộp gần nhất</SelectItem>
+                  <SelectItem value="created_desc">Mới tạo nhất</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="w-72">
+              <Select
+                value={assignmentId}
+                onValueChange={(v) => {
+                  setAssignmentId(v);
+                  setSearchParams({ assignmentId: v });
+                }}
+              >
+                <SelectTrigger aria-label="Chọn bài tập">
+                  <SelectValue placeholder="Chọn bài tập tự luận" />
+                </SelectTrigger>
+                <SelectContent>
+                  {essayTasks.map((t) => (
+                    <SelectItem key={t.id} value={String(t.id)}>
+                      {t.title} ({t.courseName})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         }
       />
@@ -227,7 +242,7 @@ export function TeacherGradingPage() {
                     : 'Chưa có bài nào được chấm.'}
                 </div>
               ) : (
-                <div className="max-h-[540px] overflow-y-auto divide-y divide-border">
+                <div className="max-h-[65vh] overflow-y-auto divide-y divide-border">
                   {filteredList.map((s) => {
                     const selected = s.id === activeSub?.id;
                     return (

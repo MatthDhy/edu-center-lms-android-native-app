@@ -6,6 +6,7 @@ import type { CourseDto } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -104,7 +105,8 @@ export function CreateBillsModal({
         </DialogHeader>
 
         {result ? (
-          <div className="mt-4 space-y-4">
+          <div className="mt-4 flex min-h-0 flex-1 flex-col">
+            <DialogBody className="space-y-4">
             <div className="flex items-start gap-2.5 rounded-md border border-[#ABEFC6] bg-[#ECFDF3] p-3.5 text-sm text-[#067647]">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
@@ -115,6 +117,7 @@ export function CreateBillsModal({
                 . Học viên đã nhận thông báo.
               </span>
             </div>
+            </DialogBody>
             <DialogFooter>
               <Button type="button" onClick={() => onOpenChange(false)}>
                 Đóng
@@ -122,7 +125,8 @@ export function CreateBillsModal({
             </DialogFooter>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          <form onSubmit={handleSubmit} className="mt-4 flex min-h-0 flex-1 flex-col">
+            <DialogBody className="space-y-4">
             {error && (
               <div
                 role="alert"
@@ -189,6 +193,7 @@ export function CreateBillsModal({
                 />
               </div>
             </div>
+            </DialogBody>
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

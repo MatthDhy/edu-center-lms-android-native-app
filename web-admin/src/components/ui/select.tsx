@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
@@ -10,6 +11,8 @@ interface SelectContextValue {
   labels: Record<string, string>;
   registerLabel: (val: string, label: string) => void;
   unregisterLabel: (val: string, label: string) => void;
+  triggerRef: React.MutableRefObject<HTMLButtonElement | null>;
+  contentRef: React.RefObject<HTMLDivElement>;
   disabled?: boolean;
 }
 
@@ -46,6 +49,8 @@ export function Select({
   const [open, setOpen] = React.useState(false);
   const [labels, setLabels] = React.useState<Record<string, string>>({});
   const rootRef = React.useRef<HTMLDivElement>(null);
+  const triggerRef = React.useRef<HTMLButtonElement | null>(null);
+  const contentRef = React.useRef<HTMLDivElement>(null);
 
   const isControlled = controlledValue !== undefined;
   const value = isControlled ? controlledValue : uncontrolled;
@@ -75,18 +80,36 @@ export function Select({
   React.useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        !rootRef.current?.contains(target) &&
+        !contentRef.current?.contains(target)
+      ) {
         setOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
     };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
+    const onScroll = (e: Event) => {
+      if (contentRef.current && contentRef.current.contains(e.target as Node)) {
+        return;
+      }
+      setOpen(false);
+    };
+    const onResize = () => setOpen(false);
+    document.addEventListener('mousedown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
     return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
     };
   }, [open]);
 
@@ -100,6 +123,8 @@ export function Select({
         labels,
         registerLabel,
         unregisterLabel,
+        triggerRef,
+        contentRef,
         disabled,
       }}
     >
@@ -116,9 +141,19 @@ export const SelectTrigger = React.forwardRef<
 >(({ className, children, ...props }, ref) => {
   const ctx = React.useContext(SelectContext);
   if (!ctx) throw new Error('SelectTrigger must be used inside Select');
+
+  const setRefs = React.useCallback(
+    (node: HTMLButtonElement | null) => {
+      ctx.triggerRef.current = node;
+      if (typeof ref === 'function') ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ctx, ref]
+  );
+
   return (
     <button
-      ref={ref}
+      ref={setRefs}
       type="button"
       role="combobox"
       aria-expanded={ctx.open}
@@ -156,17 +191,67 @@ export function SelectContent({
   children: React.ReactNode;
 }) {
   const ctx = React.useContext(SelectContext);
+  const [pos, setPos] = React.useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
+
+  React.useLayoutEffect(() => {
+    if (!ctx?.open || !ctx.triggerRef.current) {
+      setPos(null);
+      return;
+    }
+    const rect = ctx.triggerRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const spaceAbove = rect.top - 8;
+    const openUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+    const width = Math.max(rect.width, 140);
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    if (openUp) {
+      setPos({
+        bottom: window.innerHeight - rect.top + 4,
+        left,
+        width,
+        maxHeight: Math.max(100, Math.min(240, spaceAbove)),
+      });
+    } else {
+      setPos({
+        top: rect.bottom + 4,
+        left,
+        width,
+        maxHeight: Math.max(100, Math.min(240, spaceBelow)),
+      });
+    }
+  }, [ctx?.open, ctx?.triggerRef]);
+
   if (!ctx || !ctx.open) return <div className="hidden">{children}</div>;
-  return (
+
+  return createPortal(
     <div
+      ref={ctx.contentRef}
       role="listbox"
+      style={
+        pos
+          ? {
+              top: pos.top,
+              bottom: pos.bottom,
+              left: pos.left,
+              width: pos.width,
+              maxHeight: pos.maxHeight,
+            }
+          : { visibility: 'hidden', top: 0, left: 0 }
+      }
       className={cn(
-        'absolute left-0 top-full z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md',
+        'fixed z-[70] overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md',
         className
       )}
     >
       {children}
-    </div>
+    </div>,
+    document.body
   );
 }
 

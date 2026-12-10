@@ -3,16 +3,18 @@ package com.celehub.backend.assignment.dto;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+import com.celehub.backend.quiz.QuizMode;
+
 /**
  * type = "ESSAY" (bài tập) hoặc "QUIZ" (khi GET /api/assignments/mine?type=ALL|QUIZ).
- * Học viên: status = PENDING | OVERDUE | SUBMITTED | GRADED, mySubmission có giá trị nếu đã nộp,
+ * Học viên: status = PENDING | OVERDUE | CLOSED | SUBMITTED | GRADED, mySubmission có giá trị nếu đã nộp,
  *           submittedCount/gradedCount/totalStudents = null.
  * Giảng viên / admin: status = null, mySubmission = null, 3 số đếm có giá trị.
  * minutesLeft âm nghĩa là đã quá hạn.
- * graded = bài có chấm điểm tay (essay). Bài graded=false chỉ có "Đã nộp", không điểm.
+ * graded = bài có chấm điểm tay (essay) hoặc EXAM (quiz).
+ * allowLate / locked / canSubmit / closedReason: server là nguồn chân lý duy nhất cho quyền nộp.
  * Chỉ dành cho QUIZ (essay: null): quizStatus = NOT_STARTED | IN_PROGRESS | SUBMITTED | MISSED,
- *   quizScore, exitCount (số lần đã thoát app), durationMinutes, attemptId (dùng gọi /review).
- *   Quiz đã nộp có status = GRADED; quiz bỏ lỡ có status = OVERDUE.
+ *   quizMode (PRACTICE | EXAM), attemptCount, bestScore, quizScore, exitCount, durationMinutes, attemptId.
  */
 public record AssignmentDto(
         Long id,
@@ -36,4 +38,12 @@ public record AssignmentDto(
         BigDecimal quizScore,
         Integer exitCount,
         Integer durationMinutes,
-        Long attemptId) {}
+        Long attemptId,
+        boolean allowLate,
+        boolean locked,
+        Boolean canSubmit,
+        String closedReason,
+        QuizMode quizMode,
+        Integer attemptCount,
+        BigDecimal bestScore,
+        String urgencyLevel) {}

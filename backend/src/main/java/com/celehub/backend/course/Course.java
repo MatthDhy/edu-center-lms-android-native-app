@@ -13,6 +13,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
+import com.celehub.backend.topic.Topic;
 import com.celehub.backend.user.User;
 
 /** "courses" = một LỚP HỌC cụ thể (Toán 11A) có 1 giảng viên. */
@@ -44,6 +45,10 @@ public class Course {
     @Column(nullable = false, length = 20)
     private String status = ACTIVE;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "curriculum_root_id")
+    private Topic curriculumRoot;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -70,5 +75,7 @@ public class Course {
     public void setTotalSessions(Integer totalSessions) { this.totalSessions = totalSessions; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public Topic getCurriculumRoot() { return curriculumRoot; }
+    public void setCurriculumRoot(Topic curriculumRoot) { this.curriculumRoot = curriculumRoot; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 }

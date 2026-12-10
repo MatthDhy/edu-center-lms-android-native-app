@@ -31,6 +31,8 @@ public class MainActivity extends AppCompatActivity {
 
     private Intent pendingPushIntent;
     private boolean pendingOpenQuiz = false;
+    private boolean forceHideBottomNav = false;
+    private boolean lastKeyboardOpen = false;
     private BottomNavigationView bottomNav;
 
     private final ActivityResultLauncher<String> notificationPermission =
@@ -45,8 +47,8 @@ public class MainActivity extends AppCompatActivity {
         // Ẩn thanh điều hướng khi bàn phím mở bằng WindowInsetsCompat (không đè lên adjustResize)
         final View mainRoot = findViewById(R.id.mainRoot);
         ViewCompat.setOnApplyWindowInsetsListener(mainRoot, (v, insets) -> {
-            boolean keyboardOpen = insets.isVisible(WindowInsetsCompat.Type.ime());
-            int navTarget = keyboardOpen ? View.GONE : View.VISIBLE;
+            lastKeyboardOpen = insets.isVisible(WindowInsetsCompat.Type.ime());
+            int navTarget = (forceHideBottomNav || lastKeyboardOpen) ? View.GONE : View.VISIBLE;
             if (bottomNav.getVisibility() != navTarget) {
                 bottomNav.setVisibility(navTarget);
             }
@@ -143,6 +145,16 @@ public class MainActivity extends AppCompatActivity {
 
         NotificationRouter.route(this, SessionManager.get(this), refType, refId, courseId, null);
     }
+    public void setBottomNavHidden(boolean hidden) {
+        this.forceHideBottomNav = hidden;
+        if (bottomNav != null) {
+            int target = (forceHideBottomNav || lastKeyboardOpen) ? View.GONE : View.VISIBLE;
+            if (bottomNav.getVisibility() != target) {
+                bottomNav.setVisibility(target);
+            }
+        }
+    }
+
     public void navigateToAssignments(boolean openQuiz) {
         this.pendingOpenQuiz = openQuiz;
         bottomNav.setSelectedItemId(R.id.nav_assignments);

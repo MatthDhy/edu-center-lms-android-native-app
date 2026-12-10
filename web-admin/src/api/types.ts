@@ -8,6 +8,8 @@ export type BillStatus = 'UNPAID' | 'OVERDUE' | 'PAID';
 export type UnmatchedStatus = 'PENDING' | 'RESOLVED' | 'IGNORED';
 export type PayrollPeriodStatus = 'DRAFT' | 'APPROVED';
 export type NotificationType = 'GENERAL' | 'COURSE' | 'TUITION' | 'ASSIGNMENT' | 'QUIZ' | 'ATTENDANCE' | 'LEAVE';
+export type NotificationPriority = 'INFO' | 'WARNING' | 'URGENT';
+export type DeadlineUrgency = 'NORMAL' | 'SOON' | 'URGENT' | 'OVERDUE' | 'CLOSED';
 
 export interface ApiResponse<T> {
   status: number;
@@ -95,6 +97,8 @@ export interface CourseDto {
   lessonCount: number;
   heldCount: number;
   createdAt: string;
+  curriculumRootId?: number | null;
+  curriculumLabel?: string | null;
 }
 
 export interface LessonDto {
@@ -127,6 +131,102 @@ export interface MaterialDto {
   fileUrl: string;
   uploadedByName: string | null;
   createdAt: string;
+  topicId?: number | null;
+  topicName?: string | null;
+  chapterId?: number | null;
+  chapterName?: string | null;
+  pageHint?: string | null;
+}
+
+export type TopicLevel = 'SUBJECT' | 'GRADE' | 'CHAPTER' | 'LESSON';
+export type TopicStatus = 'APPROVED' | 'PENDING';
+
+export interface CurriculumSummaryDto {
+  gradeTopicId: number;
+  subjectId: number;
+  subjectName: string;
+  gradeName: string;
+  label: string;
+  chapterCount: number;
+  lessonCount: number;
+}
+
+export interface TopicNodeDto {
+  id: number;
+  parentId: number | null;
+  level: TopicLevel;
+  code: string | null;
+  name: string;
+  orderIndex: number;
+  status: TopicStatus;
+  createdById: number | null;
+  children: TopicNodeDto[];
+}
+
+export interface PendingTopicDto {
+  id: number;
+  parentId: number | null;
+  parentName: string | null;
+  path: string;
+  name: string;
+  createdById: number | null;
+  createdByName: string | null;
+  createdAt: string;
+  materialCount: number;
+  questionCount: number;
+}
+
+export interface TopicImportResultDto {
+  created: number;
+  updated: number;
+  skipped: number;
+  warnings: string[];
+}
+
+export interface MaterialLessonGroupDto {
+  lessonId: number;
+  lessonName: string;
+  status: TopicStatus;
+  orderIndex: number;
+  materials: MaterialDto[];
+}
+
+export interface MaterialChapterGroupDto {
+  chapterId: number;
+  chapterName: string;
+  orderIndex: number;
+  materials: MaterialDto[];
+  lessons: MaterialLessonGroupDto[];
+}
+
+export interface CourseMaterialTreeDto {
+  curriculumRootId: number | null;
+  curriculumLabel: string | null;
+  hasCurriculum: boolean;
+  chapters: MaterialChapterGroupDto[];
+  uncategorized: MaterialDto[];
+}
+
+export interface KnowledgeMaterialItemDto {
+  id: number;
+  title: string;
+  description: string | null;
+  fileUrl: string;
+  pageHint: string | null;
+  matchedLevel: string;
+  matchedTopicName: string;
+}
+
+export interface KnowledgeResolveDto {
+  questionId: number;
+  courseId: number;
+  knowledgeNote: string | null;
+  topicId: number | null;
+  topicLevel: string | null;
+  topicPath: string | null;
+  fallbackToChapter: boolean;
+  emptyReason: string | null;
+  materials: KnowledgeMaterialItemDto[];
 }
 
 export interface MonthRevenueDto {
@@ -340,6 +440,9 @@ export interface LeaveDto {
   createdAt: string;
 }
 
+export type QuizMode = 'PRACTICE' | 'EXAM';
+export type RevealPolicy = 'AFTER_SUBMIT' | 'AFTER_END' | 'AT_TIME' | 'MANUAL';
+
 export interface AssignmentDto {
   id: number;
   type: 'ESSAY' | 'QUIZ';
@@ -362,6 +465,14 @@ export interface AssignmentDto {
   exitCount: number | null;
   durationMinutes: number | null;
   attemptId: number | null;
+  allowLate: boolean;
+  locked: boolean;
+  canSubmit?: boolean | null;
+  closedReason?: string | null;
+  quizMode?: QuizMode | null;
+  attemptCount?: number | null;
+  bestScore?: number | null;
+  urgencyLevel?: DeadlineUrgency | null;
 }
 
 export interface SubmissionDto {
@@ -387,6 +498,12 @@ export interface SubmissionsOverviewDto {
 }
 
 export type QuestionType = 'MCQ' | 'TRUE_FALSE' | 'SHORT_ANSWER';
+export type QuestionDifficulty = 'NB' | 'TH' | 'VD' | 'VDC';
+
+export interface QuizBlueprintDto {
+  counts?: Partial<Record<QuestionDifficulty, number>> | null;
+  byTopic?: Array<{ topicId: number; count: number }> | null;
+}
 
 export interface ScoringConfigDto {
   mcqPoints: number;
@@ -402,7 +519,7 @@ export interface QuizDto {
   courseName: string | null;
   title: string;
   description: string | null;
-  durationMinutes: number;
+  durationMinutes: number | null;
   startTime: string | null;
   endTime: string | null;
   published: boolean;
@@ -412,6 +529,15 @@ export interface QuizDto {
   subject?: string | null;
   template?: boolean;
   createdAt: string;
+  mode?: QuizMode;
+  revealPolicy?: RevealPolicy;
+  revealAt?: string | null;
+  answersReleased?: boolean;
+  reviewAvailable?: boolean;
+  reviewAvailableAt?: string | null;
+  reviewLockReason?: string | null;
+  showDifficultyToStudents?: boolean;
+  blueprint?: QuizBlueprintDto | null;
 }
 
 export interface QuizOptionInput {
@@ -435,6 +561,10 @@ export interface QuizQuestionInput {
   pendingImage?: string | null;
   correctAnswer?: string | null;
   options: QuizOptionInput[];
+  difficulty?: QuestionDifficulty | null;
+  topicId?: number | null;
+  topic?: string | null;
+  knowledgeNote?: string | null;
 }
 
 export interface QuizOptionDto {
@@ -461,6 +591,11 @@ export interface QuizQuestionDto {
   pendingImage?: string | null;
   correctAnswer?: string | null;
   options: QuizOptionDto[];
+  difficulty?: QuestionDifficulty | null;
+  topicId?: number | null;
+  topicName?: string | null;
+  topicPath?: string | null;
+  knowledgeNote?: string | null;
 }
 
 export interface QuizDetailDto {
@@ -516,6 +651,14 @@ export interface OptionStatDto {
   correctRate: number | null;
 }
 
+export interface DifficultyStatDto {
+  difficulty: QuestionDifficulty | null;
+  questionCount: number;
+  correctCount: number;
+  totalCount: number;
+  avgCorrectRate: number | null;
+}
+
 export interface QuizResultsDto {
   quiz: QuizDto;
   totalStudents: number;
@@ -537,6 +680,8 @@ export interface QuizResultsDto {
     startedAt: string | null;
     submittedAt: string | null;
     durationSeconds: number | null;
+    attemptCount?: number;
+    bestScore?: number | null;
   }>;
   questionStats: Array<{
     questionId: number;
@@ -548,6 +693,7 @@ export interface QuizResultsDto {
     correctRate: number | null;
     optionStats?: OptionStatDto[];
   }>;
+  difficultyStats?: DifficultyStatDto[];
 }
 
 export interface QuizReviewQuestionDto {
@@ -568,6 +714,11 @@ export interface QuizReviewQuestionDto {
   answerText: string | null;
   earnedPoints: number | null;
   correct: boolean | null;
+  difficulty?: QuestionDifficulty | null;
+  topicId?: number | null;
+  topicName?: string | null;
+  topicPath?: string | null;
+  knowledgeNote?: string | null;
 }
 
 export interface QuizAttemptReviewDto {
@@ -580,9 +731,11 @@ export interface QuizAttemptReviewDto {
     autoSubmitted: boolean;
     submittedAt: string | null;
   };
+  courseId?: number | null;
   title: string;
   exitCount: number;
   questions: QuizReviewQuestionDto[];
+  difficultyStats?: DifficultyStatDto[];
 }
 
 export interface NotificationDto {
@@ -598,6 +751,7 @@ export interface NotificationDto {
   imageHeight?: number | null;
   refType: string | null;
   refId: number | null;
+  priority?: NotificationPriority;
 }
 
 export interface BroadcastLogDto {
@@ -648,6 +802,7 @@ export interface HomeTaskDto {
   deadline: string | null;
   minutesLeft: number;
   urgent: boolean;
+  urgencyLevel?: DeadlineUrgency | null;
 }
 
 export interface HomeTeacherResponse {
@@ -677,4 +832,7 @@ export interface TeacherTaskDto {
   totalStudents: number;
   avgScore: number | null;
   createdAt: string;
+  allowLate: boolean;
+  locked: boolean;
+  quizMode?: QuizMode | null;
 }

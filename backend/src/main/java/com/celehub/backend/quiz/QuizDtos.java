@@ -12,7 +12,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-/** Toàn bộ request/response của Quiz v2. JSON camelCase. */
+/** Toàn bộ request/response của Quiz v3. JSON camelCase. */
 public final class QuizDtos {
     private QuizDtos() {}
 
@@ -36,12 +36,15 @@ public final class QuizDtos {
             Integer imageHeight,
             String pendingImage,
             String correctAnswer,
-            List<@Valid QuizOptionInput> options) {}
+            List<@Valid QuizOptionInput> options,
+            QuestionDifficulty difficulty,
+            Long topicId,
+            String topic,
+            String knowledgeNote) {}
 
     public record CreateQuizRequest(
             @NotBlank(message = "Tên đề không được để trống") @Size(max = 200, message = "Tên đề tối đa 200 ký tự") String title,
             @Size(max = 5000, message = "Mô tả tối đa 5000 ký tự") String description,
-            @NotNull(message = "Thời gian làm bài không được để trống")
             @Min(value = 1, message = "Thời gian làm bài tối thiểu 1 phút")
             @Max(value = 600, message = "Thời gian làm bài tối đa 600 phút") Integer durationMinutes,
             LocalDateTime startTime,
@@ -49,7 +52,12 @@ public final class QuizDtos {
             ScoringConfig scoringConfig,
             String gradeLevel,
             String subject,
-            List<@Valid QuizQuestionInput> questions) {}
+            List<@Valid QuizQuestionInput> questions,
+            QuizMode mode,
+            RevealPolicy revealPolicy,
+            LocalDateTime revealAt,
+            Boolean showDifficultyToStudents,
+            QuizBlueprint blueprint) {}
 
     /** Trường nào null thì giữ nguyên. */
     public record UpdateQuizRequest(
@@ -61,7 +69,12 @@ public final class QuizDtos {
             LocalDateTime endTime,
             ScoringConfig scoringConfig,
             String gradeLevel,
-            String subject) {}
+            String subject,
+            QuizMode mode,
+            RevealPolicy revealPolicy,
+            LocalDateTime revealAt,
+            Boolean showDifficultyToStudents,
+            QuizBlueprint blueprint) {}
 
     public record ReplaceQuestionsRequest(@NotNull(message = "Thiếu danh sách câu hỏi") List<@Valid QuizQuestionInput> questions) {}
 
@@ -76,6 +89,8 @@ public final class QuizDtos {
             Long optionId,
             Boolean boolValue,
             String answerText) {}
+
+    public record CheckQuestionRequest(@NotNull(message = "Thiếu questionId") Long questionId) {}
 
     // ---------- response chung ----------
     public record QuizDto(
@@ -93,7 +108,16 @@ public final class QuizDtos {
             String gradeLevel,
             String subject,
             boolean template,
-            LocalDateTime createdAt) {}
+            LocalDateTime createdAt,
+            QuizMode mode,
+            RevealPolicy revealPolicy,
+            LocalDateTime revealAt,
+            boolean answersReleased,
+            boolean reviewAvailable,
+            LocalDateTime reviewAvailableAt,
+            String reviewLockReason,
+            boolean showDifficultyToStudents,
+            QuizBlueprint blueprint) {}
 
     // ---------- upload ảnh & import ----------
     public record UploadedImageDto(String url, int width, int height) {}
@@ -125,7 +149,12 @@ public final class QuizDtos {
             Integer imageHeight,
             String pendingImage,
             String correctAnswer,
-            List<OptionDto> options) {}
+            List<OptionDto> options,
+            QuestionDifficulty difficulty,
+            Long topicId,
+            String topicName,
+            String topicPath,
+            String knowledgeNote) {}
 
     public record QuizDetailDto(QuizDto quiz, List<QuestionDto> questions) {}
 
@@ -133,7 +162,8 @@ public final class QuizDtos {
     /** status: NOT_STARTED | IN_PROGRESS | SUBMITTED */
     public record StudentResultDto(Long studentId, Long attemptId, String fullName, String email, String status,
                                    BigDecimal score, int exitCount, boolean autoSubmitted, LocalDateTime startedAt,
-                                   LocalDateTime submittedAt, Long durationSeconds) {}
+                                   LocalDateTime submittedAt, Long durationSeconds,
+                                   int attemptCount, BigDecimal bestScore) {}
 
     public record OptionStatDto(Long optionId, String label, long answeredCount, long correctCount, Double correctRate) {}
 
@@ -148,11 +178,19 @@ public final class QuizDtos {
             Double correctRate,
             List<OptionStatDto> optionStats) {}
 
+    public record DifficultyStatDto(
+            QuestionDifficulty difficulty,
+            int questionCount,
+            long correctCount,
+            long totalCount,
+            Double avgCorrectRate) {}
+
     /** histogram: 10 phần tử, [0] = điểm [0,1), ..., [9] = điểm [9,10]. */
     public record QuizResultsDto(QuizDto quiz, int totalStudents, int submittedCount, int inProgressCount,
                                  BigDecimal avgScore, BigDecimal maxScore, BigDecimal minScore,
                                  List<Integer> histogram, List<StudentResultDto> students,
-                                 List<QuestionStatDto> questionStats) {}
+                                 List<QuestionStatDto> questionStats,
+                                 List<DifficultyStatDto> difficultyStats) {}
 
     // ---------- học viên: làm bài ----------
     /** KHÔNG bao gồm correct để tránh lộ đáp án khi đang làm bài. */
@@ -174,9 +212,33 @@ public final class QuizDtos {
             String imageUrl,
             Integer imageWidth,
             Integer imageHeight,
-            List<PublicOptionDto> options) {}
+            List<PublicOptionDto> options,
+            QuestionDifficulty difficulty) {}
 
     public record SavedAnswerDto(Long selectedOptionId, Map<Long, Boolean> tfChoices, String answerText) {}
+
+    public record QuestionCheckDto(
+            Long questionId,
+            BigDecimal earnedPoints,
+            BigDecimal maxPoints,
+            Boolean correct,
+            String correctAnswer,
+            List<OptionDto> options,
+            String explanation,
+            boolean locked) {}
+
+    public record QuizAttemptSummaryDto(
+            Long attemptId,
+            int attemptNo,
+            BigDecimal score,
+            int correctCount,
+            int totalQuestions,
+            LocalDateTime startedAt,
+            LocalDateTime submittedAt,
+            boolean autoSubmitted,
+            boolean reviewAvailable,
+            LocalDateTime reviewAvailableAt,
+            String reviewLockReason) {}
 
     /**
      * Trả về từ POST /api/quizzes/{id}/start.
@@ -188,6 +250,7 @@ public final class QuizDtos {
             boolean autoSubmitted,
             Long attemptId,
             Long quizId,
+            Long courseId,
             String title,
             Integer durationMinutes,
             long remainingSeconds,
@@ -198,10 +261,16 @@ public final class QuizDtos {
             Map<Long, SavedAnswerDto> answers,
             BigDecimal score,
             Integer correctCount,
-            Integer totalQuestions) {}
+            Integer totalQuestions,
+            QuizMode mode,
+            int attemptNo,
+            boolean showDifficultyToStudents,
+            Map<Long, QuestionCheckDto> checkedQuestions) {}
 
     public record QuizResultDto(Long attemptId, Long quizId, BigDecimal score, int correctCount, int totalQuestions,
-                                boolean autoSubmitted, LocalDateTime submittedAt) {}
+                                boolean autoSubmitted, LocalDateTime submittedAt,
+                                QuizMode mode, int attemptNo,
+                                boolean reviewAvailable, LocalDateTime reviewAvailableAt, String reviewLockReason) {}
 
     /** correct: true/false, null nếu bỏ trống. */
     public record ReviewQuestionDto(
@@ -221,7 +290,14 @@ public final class QuizDtos {
             Map<Long, Boolean> tfChoices,
             String answerText,
             BigDecimal earnedPoints,
-            Boolean correct) {}
+            Boolean correct,
+            QuestionDifficulty difficulty,
+            Long topicId,
+            String topicName,
+            String topicPath,
+            String knowledgeNote) {}
 
-    public record QuizReviewDto(QuizResultDto summary, String title, int exitCount, List<ReviewQuestionDto> questions) {}
+    public record QuizReviewDto(QuizResultDto summary, Long courseId, String title, int exitCount,
+                                List<ReviewQuestionDto> questions,
+                                List<DifficultyStatDto> difficultyStats) {}
 }

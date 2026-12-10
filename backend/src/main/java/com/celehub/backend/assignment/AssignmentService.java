@@ -29,6 +29,7 @@ import com.celehub.backend.course.Course;
 import com.celehub.backend.course.CourseService;
 import com.celehub.backend.course.Enrollment;
 import com.celehub.backend.course.EnrollmentRepository;
+import com.celehub.backend.notification.DeadlineUrgency;
 import com.celehub.backend.notification.NotificationService;
 import com.celehub.backend.quiz.QuizService;
 import com.celehub.backend.security.AuthUser;
@@ -74,7 +75,8 @@ public class AssignmentService {
 
     @Transactional
     public AssignmentDto create(AuthUser me, Long courseId, String title, String description,
-                                LocalDateTime deadline, BigDecimal maxScore, boolean graded, MultipartFile file) {
+                                LocalDateTime deadline, BigDecimal maxScore, boolean graded,
+                                boolean allowLate, MultipartFile file) {
         Course c = courseService.requireTeacherOf(me, courseId);
         String t = requireTitle(title);
         if (deadline == null) throw new AppException(HttpStatus.BAD_REQUEST, "Hạn nộp không được để trống");
@@ -84,6 +86,7 @@ public class AssignmentService {
         if (hasFile) UploadValidator.require(file, UploadValidator.DOCUMENTS, MAX_FILE, "đính kèm");
 
         Assignment a = new Assignment(c, t, blankToNull(description), deadline, max, graded);
+        a.setAllowLate(allowLate);
         if (hasFile) a.setAttachmentUrl(storageService.upload(file, "assignments"));
         assignmentRepository.save(a);
 
@@ -114,6 +117,29 @@ public class AssignmentService {
             notificationService.createForUsers(enrollmentRepository.findActiveStudentIds(courseId),
                     "Đổi hạn nộp: " + a.getTitle(), "Hạn nộp mới: " + req.deadline().format(FULL),
                     courseId, REF, a.getId());
+        }
+        if (req.allowLate() != null) {
+            a.setAllowLate(req.allowLate());
+        }
+        boolean wasLocked = a.isLocked();
+        if (req.locked() != null) {
+            a.setLocked(req.locked());
+        }
+        if (wasLocked != a.isLocked()) {
+            List<Long> studentIds = enrollmentRepository.findActiveStudentIds(courseId);
+            String courseName = a.getCourse().getCourseName();
+            if (a.isLocked()) {
+                notificationService.createForUsers(studentIds,
+                        "Đã khóa nộp bài: " + a.getTitle(),
+                        courseName + " - Giảng viên đã khóa nhận bài nộp.",
+                        courseId, REF, a.getId());
+            } else {
+                String dlText = a.getDeadline() != null ? " - Hạn nộp " + a.getDeadline().format(FULL) : "";
+                notificationService.createForUsers(studentIds,
+                        "Đã mở lại nộp bài: " + a.getTitle(),
+                        courseName + dlText,
+                        courseId, REF, a.getId());
+            }
         }
         return teacherDto(a, enrollmentRepository.countByCourseIdAndStatus(courseId, Enrollment.ACTIVE), LocalDateTime.now());
     }
@@ -158,30 +184,36 @@ public class AssignmentService {
     // =====================================================================
 
     @Transactional(readOnly = true)
-    public List<AssignmentDto> listByCourse(AuthUser me, Long courseId) {
+    public List<AssignmentDto> listByCourse(AuthUser me, Long courseId, String sort) {
         courseService.requireAccess(me, courseId);
+        String s = normalizeCourseSort(sort, me.role());
         List<Assignment> list = assignmentRepository.findByCourse(courseId);
         LocalDateTime now = LocalDateTime.now();
+        List<AssignmentDto> out;
         if (me.role() == Role.STUDENT) {
             Map<Long, Submission> subs = mySubmissions(me.id(), list);
-            return list.stream().map(a -> studentDto(a, subs.get(a.getId()), now)).toList();
+            out = list.stream().map(a -> studentDto(a, subs.get(a.getId()), now)).toList();
+        } else {
+            long total = enrollmentRepository.countByCourseIdAndStatus(courseId, Enrollment.ACTIVE);
+            out = list.stream().map(a -> teacherDto(a, total, now)).toList();
         }
-        long total = enrollmentRepository.countByCourseIdAndStatus(courseId, Enrollment.ACTIVE);
-        return list.stream().map(a -> teacherDto(a, total, now)).toList();
+        return sortCourseAssignments(out, s, now);
     }
 
     /**
      * Tab "Bài tập" của học viên.
      * type: ESSAY (mặc định, giữ tương thích app cũ) | QUIZ | ALL (gộp bài tập + quiz).
-     * status: TODO (chưa nộp / chưa làm / quá hạn) | SUBMITTED (bài tự luận chờ chấm) | GRADED
+     * status: TODO (chưa nộp / chưa làm / quá hạn / đã khóa) | SUBMITTED (bài tự luận chờ chấm) | GRADED
      *         (đã có điểm — quiz đã nộp nằm ở đây vì chấm tự động) | rỗng = tất cả.
+     * sort: deadline_asc (mặc định) | created_desc | created_asc.
      */
     @Transactional(readOnly = true)
-    public List<AssignmentDto> mine(AuthUser me, Long courseId, String status, String type) {
+    public List<AssignmentDto> mine(AuthUser me, Long courseId, String status, String type, String sort) {
         String t = type == null || type.isBlank() ? "ESSAY" : type.trim().toUpperCase();
         if (!Set.of("ESSAY", "QUIZ", "ALL").contains(t)) {
             throw new AppException(HttpStatus.BAD_REQUEST, "type chỉ nhận ESSAY, QUIZ hoặc ALL");
         }
+        String s = normalizeStudentSort(sort);
         LocalDateTime now = LocalDateTime.now();
         List<AssignmentDto> all = new ArrayList<>();
         if (!"QUIZ".equals(t)) {
@@ -194,21 +226,16 @@ public class AssignmentService {
         if (!"ESSAY".equals(t)) all.addAll(quizService.mineAsTasks(me, courseId));
 
         String f = status == null ? "" : status.trim().toUpperCase();
-        Comparator<AssignmentDto> byDeadlineAsc = Comparator.comparing(AssignmentDto::deadline,
-                Comparator.nullsLast(Comparator.<LocalDateTime>naturalOrder()));
-        switch (f) {
-            case "TODO":
-                return all.stream().filter(x -> "PENDING".equals(x.status()) || "OVERDUE".equals(x.status()))
-                        .sorted(byDeadlineAsc).toList();
-            case "SUBMITTED":
-                return all.stream().filter(x -> "SUBMITTED".equals(x.status())).sorted(byDeadlineAsc.reversed()).toList();
-            case "GRADED":
-                return all.stream().filter(x -> "GRADED".equals(x.status())).sorted(byDeadlineAsc.reversed()).toList();
-            case "":
-                return all.stream().sorted(byDeadlineAsc).toList();
-            default:
-                throw new AppException(HttpStatus.BAD_REQUEST, "status chỉ nhận TODO, SUBMITTED hoặc GRADED");
-        }
+        List<AssignmentDto> filtered = switch (f) {
+            case "TODO" -> all.stream()
+                    .filter(x -> "PENDING".equals(x.status()) || "OVERDUE".equals(x.status()) || "CLOSED".equals(x.status()))
+                    .toList();
+            case "SUBMITTED" -> all.stream().filter(x -> "SUBMITTED".equals(x.status())).toList();
+            case "GRADED" -> all.stream().filter(x -> "GRADED".equals(x.status())).toList();
+            case "" -> all;
+            default -> throw new AppException(HttpStatus.BAD_REQUEST, "status chỉ nhận TODO, SUBMITTED hoặc GRADED");
+        };
+        return sortStudentAssignments(filtered, s, f);
     }
 
     @Transactional(readOnly = true)
@@ -238,11 +265,14 @@ public class AssignmentService {
         UploadValidator.require(file, UploadValidator.SUBMISSIONS, MAX_FILE, "bài làm");
 
         LocalDateTime now = LocalDateTime.now();
-        boolean late = a.getDeadline() != null && now.isAfter(a.getDeadline());
         Submission existing = submissionRepository.findByAssignmentIdAndStudentId(assignmentId, me.id()).orElse(null);
         if (existing != null && existing.getScore() != null) {
             throw new AppException(HttpStatus.CONFLICT, "Bài đã được chấm điểm, không thể nộp lại");
         }
+        if (isSubmissionClosed(a, now)) {
+            throw new AppException(HttpStatus.CONFLICT, closedReason(a, now));
+        }
+        boolean late = a.getDeadline() != null && now.isAfter(a.getDeadline());
 
         String url = storageService.upload(file, "submissions");
         Submission s;
@@ -268,11 +298,15 @@ public class AssignmentService {
      */
     @Transactional
     public void deleteMySubmission(AuthUser me, Long assignmentId) {
-        loadDetail(assignmentId);
+        Assignment a = loadDetail(assignmentId);
         Submission s = submissionRepository.findByAssignmentIdAndStudentId(assignmentId, me.id())
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "Bạn chưa nộp bài này"));
         if (s.getScore() != null) {
             throw new AppException(HttpStatus.CONFLICT, "Bài đã được chấm điểm, không thể xóa");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (isSubmissionClosed(a, now)) {
+            throw new AppException(HttpStatus.CONFLICT, closedReason(a, now));
         }
         String url = s.getFileUrl();
         submissionRepository.delete(s);
@@ -370,29 +404,148 @@ public class AssignmentService {
                 .collect(Collectors.toMap(s -> s.getAssignment().getId(), Function.identity(), (x, y) -> x));
     }
 
+    private static boolean isSubmissionClosed(Assignment a, LocalDateTime now) {
+        boolean pastDeadline = a.getDeadline() != null && now.isAfter(a.getDeadline());
+        return a.isLocked() || (pastDeadline && !a.isAllowLate());
+    }
+
+    private static String closedReason(Assignment a, LocalDateTime now) {
+        if (a.isLocked()) {
+            return "Giảng viên đã khóa nộp bài cho bài tập này";
+        }
+        if (a.getDeadline() != null && now.isAfter(a.getDeadline()) && !a.isAllowLate()) {
+            return "Đã quá hạn nộp và bài tập không cho phép nộp trễ";
+        }
+        return null;
+    }
+
     private AssignmentDto studentDto(Assignment a, Submission s, LocalDateTime now) {
+        boolean closed = isSubmissionClosed(a, now);
+        String reason = closed ? closedReason(a, now) : null;
         String status;
         if (s == null) {
-            status = a.getDeadline() != null && now.isAfter(a.getDeadline()) ? "OVERDUE" : "PENDING";
+            if (closed) {
+                status = "CLOSED";
+            } else {
+                status = a.getDeadline() != null && now.isAfter(a.getDeadline()) ? "OVERDUE" : "PENDING";
+            }
         } else {
             // bài không chấm điểm không bao giờ có score nên luôn dừng ở SUBMITTED
             status = s.getScore() != null ? "GRADED" : "SUBMITTED";
         }
-        return dto(a, status, s == null ? null : SubmissionDto.from(s), null, null, null, now);
+        boolean canSubmit = !closed && (s == null || s.getScore() == null);
+        return dto(a, status, s == null ? null : SubmissionDto.from(s), null, null, null, now,
+                canSubmit, canSubmit ? null : (s != null && s.getScore() != null ? "Bài đã được chấm điểm" : reason));
     }
 
     private AssignmentDto teacherDto(Assignment a, long totalStudents, LocalDateTime now) {
         return dto(a, null, null, submissionRepository.countByAssignmentId(a.getId()),
-                submissionRepository.countGraded(a.getId()), totalStudents, now);
+                submissionRepository.countGraded(a.getId()), totalStudents, now, null, null);
     }
 
     private AssignmentDto dto(Assignment a, String status, SubmissionDto mine,
-                              Long submitted, Long graded, Long total, LocalDateTime now) {
+                              Long submitted, Long graded, Long total, LocalDateTime now,
+                              Boolean canSubmit, String closedReason) {
         Course c = a.getCourse();
         Long minutesLeft = a.getDeadline() == null ? null : Duration.between(now, a.getDeadline()).toMinutes();
+        boolean isLocked = "CLOSED".equals(status) || a.isLocked();
+        boolean isDone = "SUBMITTED".equals(status) || "GRADED".equals(status);
+        DeadlineUrgency urgency = DeadlineUrgency.of(a.getDeadline(), now, isLocked, isDone);
         return new AssignmentDto(a.getId(), "ESSAY", c.getId(), c.getCourseName(), a.getTitle(), a.getDescription(),
                 a.getAttachmentUrl(), a.getDeadline(), a.getMaxScore(), a.getCreatedAt(), minutesLeft, status, mine,
-                submitted, graded, total, a.isGraded(), null, null, null, null, null);
+                submitted, graded, total, a.isGraded(), null, null, null, null, null,
+                a.isAllowLate(), a.isLocked(), canSubmit, closedReason, null, null, null, urgency.name());
+    }
+
+    private static String normalizeStudentSort(String sort) {
+        if (sort == null || sort.isBlank()) return "deadline_asc";
+        String s = sort.trim().toLowerCase();
+        if (!Set.of("deadline_asc", "created_desc", "created_asc").contains(s)) {
+            throw new AppException(HttpStatus.BAD_REQUEST, "Tham số sort không hợp lệ");
+        }
+        return s;
+    }
+
+    private static String normalizeCourseSort(String sort, Role role) {
+        if (sort == null || sort.isBlank()) return "deadline_desc";
+        String s = sort.trim().toLowerCase();
+        if (!Set.of("deadline_asc", "deadline_desc", "created_desc", "created_asc", "pending_desc").contains(s)) {
+            throw new AppException(HttpStatus.BAD_REQUEST, "Tham số sort không hợp lệ");
+        }
+        if ("pending_desc".equals(s) && role == Role.STUDENT) {
+            return "deadline_asc";
+        }
+        return s;
+    }
+
+    private static int studentGroupRank(String status) {
+        if ("PENDING".equals(status)) return 0;
+        if ("OVERDUE".equals(status)) return 1;
+        if ("CLOSED".equals(status)) return 2;
+        return 3; // SUBMITTED / GRADED
+    }
+
+    private static List<AssignmentDto> sortStudentAssignments(List<AssignmentDto> list, String sort, String statusFilter) {
+        Comparator<AssignmentDto> byDeadlineAsc = Comparator
+                .comparing(AssignmentDto::deadline, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(AssignmentDto::createdAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(AssignmentDto::id, Comparator.nullsLast(Comparator.reverseOrder()));
+        Comparator<AssignmentDto> byCreatedDesc = Comparator
+                .comparing(AssignmentDto::createdAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(AssignmentDto::id, Comparator.nullsLast(Comparator.reverseOrder()));
+        Comparator<AssignmentDto> byCreatedAsc = Comparator
+                .comparing(AssignmentDto::createdAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(AssignmentDto::id, Comparator.nullsLast(Comparator.naturalOrder()));
+
+        Comparator<AssignmentDto> comp = switch (sort) {
+            case "created_desc" -> byCreatedDesc;
+            case "created_asc" -> byCreatedAsc;
+            default -> {
+                if ("SUBMITTED".equals(statusFilter) || "GRADED".equals(statusFilter)) {
+                    yield Comparator.comparing(AssignmentDto::deadline, Comparator.nullsLast(Comparator.reverseOrder()))
+                            .thenComparing(AssignmentDto::createdAt, Comparator.nullsLast(Comparator.reverseOrder()));
+                }
+                yield Comparator.comparingInt((AssignmentDto d) -> studentGroupRank(d.status()))
+                        .thenComparing(byDeadlineAsc);
+            }
+        };
+        return list.stream().sorted(comp).toList();
+    }
+
+    private static List<AssignmentDto> sortCourseAssignments(List<AssignmentDto> list, String sort, LocalDateTime now) {
+        Comparator<AssignmentDto> byDeadlineAsc = Comparator
+                .comparing(AssignmentDto::deadline, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(AssignmentDto::createdAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(AssignmentDto::id, Comparator.nullsLast(Comparator.reverseOrder()));
+        Comparator<AssignmentDto> byDeadlineDesc = Comparator
+                .comparing(AssignmentDto::deadline, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(AssignmentDto::id, Comparator.nullsLast(Comparator.reverseOrder()));
+        Comparator<AssignmentDto> byCreatedDesc = Comparator
+                .comparing(AssignmentDto::createdAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(AssignmentDto::id, Comparator.nullsLast(Comparator.reverseOrder()));
+        Comparator<AssignmentDto> byCreatedAsc = Comparator
+                .comparing(AssignmentDto::createdAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(AssignmentDto::id, Comparator.nullsLast(Comparator.naturalOrder()));
+
+        Comparator<AssignmentDto> comp = switch (sort) {
+            case "deadline_asc" -> Comparator
+                    .comparing((AssignmentDto d) -> !d.locked() && d.deadline() != null && d.deadline().isAfter(now) ? 0 : 1)
+                    .thenComparing((a, b) -> {
+                        boolean aOpen = !a.locked() && a.deadline() != null && a.deadline().isAfter(now);
+                        boolean bOpen = !b.locked() && b.deadline() != null && b.deadline().isAfter(now);
+                        if (aOpen && bOpen) return byDeadlineAsc.compare(a, b);
+                        return byDeadlineDesc.compare(a, b);
+                    });
+            case "created_desc" -> byCreatedDesc;
+            case "created_asc" -> byCreatedAsc;
+            case "pending_desc" -> Comparator
+                    .comparingLong((AssignmentDto d) -> d.graded() && d.submittedCount() != null && d.gradedCount() != null
+                            ? Math.max(0L, d.submittedCount() - d.gradedCount()) : 0L)
+                    .reversed()
+                    .thenComparing(byDeadlineAsc);
+            default -> byDeadlineDesc;
+        };
+        return list.stream().sorted(comp).toList();
     }
 
     private static String requireTitle(String title) {

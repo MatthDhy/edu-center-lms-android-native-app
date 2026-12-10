@@ -10,6 +10,7 @@ import { AttendancePage } from '@/portals/admin/pages/AttendancePage';
 import { BroadcastsPage } from '@/portals/admin/pages/BroadcastsPage';
 import { CourseDetailPage } from '@/portals/admin/pages/CourseDetailPage';
 import { CoursesPage } from '@/portals/admin/pages/CoursesPage';
+import { CurriculumPage } from '@/portals/admin/pages/CurriculumPage';
 import { DashboardPage } from '@/portals/admin/pages/DashboardPage';
 import { FinancePage } from '@/portals/admin/pages/FinancePage';
 import { LeavePage } from '@/portals/admin/pages/LeavePage';
@@ -55,6 +56,7 @@ export function AppRouter() {
             <Route path="teachers" element={<UsersManagementPage role="TEACHER" />} />
             <Route path="courses" element={<CoursesPage />} />
             <Route path="courses/:id" element={<CourseDetailPage />} />
+            <Route path="curriculum" element={<CurriculumPage />} />
             <Route path="timetable" element={<TimetablePage />} />
             <Route path="attendance" element={<AttendancePage />} />
             <Route path="leave" element={<LeavePage />} />

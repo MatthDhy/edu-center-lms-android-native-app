@@ -4,11 +4,14 @@ import type {
   BatchImagesUploadResponseDto,
   QuizAttemptReviewDto,
   QuizBankItemDto,
+  QuizBlueprintDto,
   QuizDetailDto,
   QuizDto,
   QuizImportResponseDto,
+  QuizMode,
   QuizQuestionInput,
   QuizResultsDto,
+  RevealPolicy,
   ScoringConfigDto,
   SharedTeacherDto,
   SubmissionDto,
@@ -18,8 +21,10 @@ import type {
 
 export const assessmentsApi = {
   // Essay assignments
-  courseAssignments: (courseId: number) =>
-    http.get<AssignmentDto[]>(`/api/courses/${courseId}/assignments`),
+  courseAssignments: (courseId: number, sort?: string) =>
+    http.get<AssignmentDto[]>(`/api/courses/${courseId}/assignments`, {
+      params: sort ? { sort } : undefined,
+    }),
 
   getAssignment: (id: number) => http.get<AssignmentDto>(`/api/assignments/${id}`),
 
@@ -34,6 +39,8 @@ export const assessmentsApi = {
       deadline?: string;
       graded?: boolean;
       maxScore?: number;
+      allowLate?: boolean;
+      locked?: boolean;
     }
   ) => http.put<AssignmentDto>(`/api/assignments/${id}`, payload),
 
@@ -62,13 +69,18 @@ export const assessmentsApi = {
     payload: {
       title: string;
       description?: string;
-      durationMinutes: number;
+      durationMinutes?: number | null;
       startTime?: string | null;
       endTime?: string | null;
       scoringConfig?: ScoringConfigDto;
       gradeLevel?: string;
       subject?: string;
       questions?: QuizQuestionInput[];
+      mode?: QuizMode;
+      revealPolicy?: RevealPolicy;
+      revealAt?: string | null;
+      showDifficultyToStudents?: boolean;
+      blueprint?: QuizBlueprintDto | null;
     }
   ) => http.post<QuizDto>(`/api/courses/${courseId}/quizzes`, payload),
 
@@ -99,12 +111,17 @@ export const assessmentsApi = {
     payload: {
       title?: string;
       description?: string;
-      durationMinutes?: number;
+      durationMinutes?: number | null;
       startTime?: string | null;
       endTime?: string | null;
       scoringConfig?: ScoringConfigDto;
       gradeLevel?: string;
       subject?: string;
+      mode?: QuizMode;
+      revealPolicy?: RevealPolicy;
+      revealAt?: string | null;
+      showDifficultyToStudents?: boolean;
+      blueprint?: QuizBlueprintDto | null;
     }
   ) => http.put<QuizDto>(`/api/quizzes/${quizId}`, payload),
 
@@ -112,6 +129,9 @@ export const assessmentsApi = {
     http.put<QuizDetailDto>(`/api/quizzes/${quizId}/questions`, { questions }),
 
   publishQuiz: (quizId: number) => http.post<QuizDto>(`/api/quizzes/${quizId}/publish`),
+
+  releaseQuizAnswers: (quizId: number) =>
+    http.post<QuizDto>(`/api/quizzes/${quizId}/release-answers`),
 
   deleteQuiz: (quizId: number) => http.delete<void>(`/api/quizzes/${quizId}`),
 

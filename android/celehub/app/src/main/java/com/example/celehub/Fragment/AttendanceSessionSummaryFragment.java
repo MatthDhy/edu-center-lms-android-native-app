@@ -191,7 +191,7 @@ public class AttendanceSessionSummaryFragment extends Fragment {
     private void styleChip(TextView chip, boolean active) {
         chip.setBackgroundResource(active ? R.drawable.bg_chip_on : R.drawable.bg_chip_off);
         chip.setTextColor(ContextCompat.getColor(requireContext(),
-                active ? R.color.color_primary : R.color.color_text_secondary));
+                active ? R.color.white : R.color.color_text_secondary));
     }
 
     private void render() {

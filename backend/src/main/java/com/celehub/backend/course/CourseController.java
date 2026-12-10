@@ -5,7 +5,9 @@ import java.util.List;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -13,6 +15,7 @@ import com.celehub.backend.common.ApiResponse;
 import com.celehub.backend.course.dto.CourseDto;
 import com.celehub.backend.course.dto.EnrolledStudentDto;
 import com.celehub.backend.course.dto.LessonDto;
+import com.celehub.backend.course.dto.UpdateCourseCurriculumRequest;
 import com.celehub.backend.security.AuthUser;
 
 /** Tab "Khóa học" của STUDENT và TEACHER. */
@@ -53,5 +56,14 @@ public class CourseController {
     @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
     public ApiResponse<List<EnrolledStudentDto>> students(@AuthenticationPrincipal AuthUser me, @PathVariable Long id) {
         return ApiResponse.success(enrollmentService.roster(me, id));
+    }
+
+    @PatchMapping("/{id}/curriculum")
+    @PreAuthorize("hasAnyRole('TEACHER','ADMIN')")
+    public ApiResponse<CourseDto> updateCurriculum(@AuthenticationPrincipal AuthUser me,
+                                                     @PathVariable Long id,
+                                                     @RequestBody UpdateCourseCurriculumRequest req) {
+        return ApiResponse.success("Đã cập nhật khung chương trình của lớp",
+                courseService.updateCurriculum(me, id, req == null ? null : req.curriculumRootId()));
     }
 }
