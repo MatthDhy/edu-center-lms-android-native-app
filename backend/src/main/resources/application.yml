@@ -66,6 +66,9 @@ app:
     webhook-secret: ${BANK_WEBHOOK_SECRET}
   makeup:
     max-class-size: ${MAKEUP_MAX_CLASS_SIZE:30}
+  seed:
+    enabled: ${SEED_ENABLED:false}
+    exit-after: ${SEED_EXIT_AFTER:false}
 
 logging:
   level:
