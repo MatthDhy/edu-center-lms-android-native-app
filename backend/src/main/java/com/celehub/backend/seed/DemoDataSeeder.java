@@ -437,7 +437,7 @@ public class DemoDataSeeder implements CommandLineRunner {
         // hv01 & hvTest: có lịch sử lượt nộp + 1 lượt đang làm dở có 2 câu đã bấm "Kiểm tra đáp án"
         createScoredAttempt(qPractice, q1Questions, hv01, 1, now.minusDays(4), now.minusDays(4).plusMinutes(18), null, true, 6);
         createScoredAttempt(qPractice, q1Questions, hv01, 2, now.minusDays(2), now.minusDays(2).plusMinutes(14), null, true, 7);
-        QuizAttempt hv01ActivePractice = quizAttemptRepository.save(
+        QuizAttempt hv01ActivePractice = quizAttemptRepository.saveAndFlush(
                 new QuizAttempt(qPractice, hv01, now.minusMinutes(25), null, QuizMode.PRACTICE, 3));
         saveCorrectAnswerForQuestion(hv01ActivePractice.getId(), q1Questions.get(0));
         saveCorrectAnswerForQuestion(hv01ActivePractice.getId(), q1Questions.get(1));
@@ -445,7 +445,7 @@ public class DemoDataSeeder implements CommandLineRunner {
         quizAttemptCheckRepository.save(new QuizAttemptCheck(hv01ActivePractice.getId(), q1Questions.get(1).getId(), now.minusMinutes(18)));
 
         createScoredAttempt(qPractice, q1Questions, hvTest, 1, now.minusDays(3), now.minusDays(3).plusMinutes(15), null, true, 7);
-        QuizAttempt hvTestActivePractice = quizAttemptRepository.save(
+        QuizAttempt hvTestActivePractice = quizAttemptRepository.saveAndFlush(
                 new QuizAttempt(qPractice, hvTest, now.minusMinutes(20), null, QuizMode.PRACTICE, 2));
         saveCorrectAnswerForQuestion(hvTestActivePractice.getId(), q1Questions.get(0));
         saveCorrectAnswerForQuestion(hvTestActivePractice.getId(), q1Questions.get(1));
@@ -768,11 +768,33 @@ public class DemoDataSeeder implements CommandLineRunner {
         return saved;
     }
 
-    private void createScoredAttempt(Quiz quiz, List<Question> questions, User student, int attemptNo,
-                                     LocalDateTime startedAt, LocalDateTime submittedAt, LocalDateTime endsAt,
-                                     boolean autoSubmitted, int correctQuestionsCount) {
-        QuizAttempt attempt = quizAttemptRepository.save(
-                new QuizAttempt(quiz, student, startedAt, endsAt, quiz.getMode(), attemptNo));
+    void createScoredAttempt(Quiz quiz, List<Question> questions, User student, int attemptNo,
+                             LocalDateTime startedAt, LocalDateTime submittedAt, LocalDateTime endsAt,
+                             boolean autoSubmitted, int correctQuestionsCount) {
+        java.util.Objects.requireNonNull(submittedAt, "submittedAt bắt buộc khác null cho lượt đã nộp");
+        List<StudentAnswer> draftAnswers = buildDraftAnswers(questions, correctQuestionsCount);
+        QuizScoring.GradeResult result = QuizScoring.grade(questions, draftAnswers, quiz.getScoringConfig());
+
+        QuizAttempt attempt = new QuizAttempt(quiz, student, startedAt, endsAt, quiz.getMode(), attemptNo);
+        attempt.finish(result.score(), submittedAt, autoSubmitted);
+        attempt = quizAttemptRepository.saveAndFlush(attempt);
+
+        Long attemptId = attempt.getId();
+        for (StudentAnswer draft : draftAnswers) {
+            if (draft.getOptionId() != null) {
+                studentAnswerRepository.save(StudentAnswer.forTrueFalse(
+                        attemptId, draft.getQuestionId(), draft.getOptionId(), draft.getBoolValue()));
+            } else if (draft.getSelectedOptionId() != null) {
+                studentAnswerRepository.save(new StudentAnswer(
+                        attemptId, draft.getQuestionId(), draft.getSelectedOptionId()));
+            } else {
+                studentAnswerRepository.save(StudentAnswer.forShortAnswer(
+                        attemptId, draft.getQuestionId(), draft.getAnswerText()));
+            }
+        }
+    }
+
+    private static List<StudentAnswer> buildDraftAnswers(List<Question> questions, int correctQuestionsCount) {
         List<StudentAnswer> answers = new ArrayList<>();
         for (int i = 0; i < questions.size(); i++) {
             Question q = questions.get(i);
@@ -782,23 +804,19 @@ public class DemoDataSeeder implements CommandLineRunner {
                         .filter(o -> o.isCorrect() == answerCorrect)
                         .findFirst()
                         .orElse(q.getOptions().get(0));
-                answers.add(studentAnswerRepository.save(new StudentAnswer(attempt.getId(), q.getId(), picked.getId())));
+                answers.add(new StudentAnswer(0L, q.getId(), picked.getId()));
             } else if (q.getType() == QuestionType.TRUE_FALSE) {
                 for (int idx = 0; idx < q.getOptions().size(); idx++) {
                     QuestionOption opt = q.getOptions().get(idx);
                     boolean val = answerCorrect ? opt.isCorrect() : (idx < 2 ? opt.isCorrect() : !opt.isCorrect());
-                    answers.add(studentAnswerRepository.save(
-                            StudentAnswer.forTrueFalse(attempt.getId(), q.getId(), opt.getId(), val)));
+                    answers.add(StudentAnswer.forTrueFalse(0L, q.getId(), opt.getId(), val));
                 }
             } else {
                 String ans = answerCorrect ? q.getCorrectAnswer() : "0";
-                answers.add(studentAnswerRepository.save(
-                        StudentAnswer.forShortAnswer(attempt.getId(), q.getId(), ans)));
+                answers.add(StudentAnswer.forShortAnswer(0L, q.getId(), ans));
             }
         }
-        QuizScoring.GradeResult result = QuizScoring.grade(questions, answers, quiz.getScoringConfig());
-        attempt.finish(result.score(), submittedAt, autoSubmitted);
-        quizAttemptRepository.save(attempt);
+        return answers;
     }
 
     private void saveCorrectAnswerForQuestion(Long attemptId, Question q) {
