@@ -189,8 +189,11 @@ public class VietQrFragment extends Fragment {
                 .placeholder(R.drawable.bg_image_placeholder)
                 .error(R.drawable.bg_image_error)
                 .into(img);
-        img.setOnClickListener(x -> ImageViewerDialogFragment.newInstance(q.getQrImageUrl())
-                .show(requireActivity().getSupportFragmentManager(), "image_viewer"));
+        img.setOnClickListener(x -> {
+            if (!isAdded() || getParentFragmentManager().isStateSaved()) return;
+            ImageViewerDialogFragment.newInstance(q.getQrImageUrl())
+                    .show(getParentFragmentManager(), "image_viewer");
+        });
     }
 
     private void showError(String message) {

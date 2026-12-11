@@ -1,9 +1,11 @@
 package com.celehub.backend.task;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,7 +21,6 @@ import com.celehub.backend.common.AppException;
 import com.celehub.backend.course.Enrollment;
 import com.celehub.backend.course.EnrollmentRepository;
 import com.celehub.backend.quiz.Quiz;
-import com.celehub.backend.quiz.QuizAttempt;
 import com.celehub.backend.quiz.QuizAttemptRepository;
 import com.celehub.backend.quiz.QuizMode;
 import com.celehub.backend.quiz.QuizRepository;
@@ -48,25 +49,69 @@ public class TeacherTaskService {
     public List<TeacherTaskDto> list(AuthUser me, Long courseId, String sort) {
         String s = normalizeSort(sort);
         long cid = courseId == null ? 0L : courseId;
-        Map<Long, Long> totals = new HashMap<>();
-        List<TeacherTaskDto> out = new ArrayList<>();
+        List<Assignment> assignments = assignmentRepository.findForTeacher(me.id(), cid);
+        List<Quiz> quizzes = quizRepository.findForTeacher(me.id(), cid);
 
-        for (Assignment a : assignmentRepository.findForTeacher(me.id(), cid)) {
+        Set<Long> courseIds = new HashSet<>();
+        List<Long> assignmentIds = new ArrayList<>(assignments.size());
+        for (Assignment a : assignments) {
+            courseIds.add(a.getCourse().getId());
+            assignmentIds.add(a.getId());
+        }
+        List<Long> quizIds = new ArrayList<>(quizzes.size());
+        for (Quiz q : quizzes) {
+            courseIds.add(q.getCourse().getId());
+            quizIds.add(q.getId());
+        }
+
+        Map<Long, Long> totals = new HashMap<>();
+        if (!courseIds.isEmpty()) {
+            for (Object[] row : enrollmentRepository.countByCourseIdsAndStatus(courseIds, Enrollment.ACTIVE)) {
+                totals.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+            }
+        }
+
+        Map<Long, long[]> subStats = new HashMap<>();
+        if (!assignmentIds.isEmpty()) {
+            for (Object[] row : submissionRepository.countStatsByAssignmentIds(assignmentIds)) {
+                subStats.put(((Number) row[0]).longValue(),
+                        new long[]{((Number) row[1]).longValue(), ((Number) row[2]).longValue()});
+            }
+        }
+
+        // Mỗi học viên giữ 1 lượt nộp mới nhất (attemptNo lớn nhất) trên từng quiz
+        Map<Long, Map<Long, AttemptSummary>> quizLatest = new HashMap<>();
+        if (!quizIds.isEmpty()) {
+            for (Object[] row : attemptRepository.findSubmittedSummaryByQuizIds(quizIds)) {
+                long qid = ((Number) row[0]).longValue();
+                long sid = ((Number) row[1]).longValue();
+                int attemptNo = ((Number) row[2]).intValue();
+                BigDecimal score = (BigDecimal) row[3];
+                Map<Long, AttemptSummary> byStudent = quizLatest.computeIfAbsent(qid, k -> new HashMap<>());
+                AttemptSummary cur = byStudent.get(sid);
+                if (cur == null || attemptNo > cur.attemptNo) {
+                    byStudent.put(sid, new AttemptSummary(attemptNo, score));
+                }
+            }
+        }
+
+        List<TeacherTaskDto> out = new ArrayList<>(assignments.size() + quizzes.size());
+        for (Assignment a : assignments) {
             Long cId = a.getCourse().getId();
-            long total = totals.computeIfAbsent(cId, id -> enrollmentRepository.countByCourseIdAndStatus(id, Enrollment.ACTIVE));
+            long total = totals.getOrDefault(cId, 0L);
+            long[] st = subStats.getOrDefault(a.getId(), new long[]{0L, 0L});
             out.add(new TeacherTaskDto("ESSAY", a.getId(), cId, a.getCourse().getCourseName(), a.getTitle(),
-                    a.getDeadline(), a.isGraded(), true, submissionRepository.countByAssignmentId(a.getId()),
-                    submissionRepository.countGraded(a.getId()), total, null, a.getCreatedAt(),
+                    a.getDeadline(), a.isGraded(), true, st[0], st[1], total, null, a.getCreatedAt(),
                     a.isAllowLate(), a.isLocked(), null));
         }
-        for (Quiz q : quizRepository.findForTeacher(me.id(), cid)) {
+        for (Quiz q : quizzes) {
             Long cId = q.getCourse().getId();
-            long total = totals.computeIfAbsent(cId, id -> enrollmentRepository.countByCourseIdAndStatus(id, Enrollment.ACTIVE));
-            Map<Long, QuizAttempt> latestSubmitted = latestSubmittedByStudent(attemptRepository.findByQuiz(q.getId()));
+            long total = totals.getOrDefault(cId, 0L);
+            Map<Long, AttemptSummary> latestSubmitted = quizLatest.getOrDefault(q.getId(), Map.of());
             long done = latestSubmitted.size();
             Double avg = latestSubmitted.values().stream()
-                    .filter(a -> a.getScore() != null)
-                    .mapToDouble(a -> a.getScore().doubleValue())
+                    .filter(a -> a.score != null)
+                    .mapToDouble(a -> a.score.doubleValue())
                     .average()
                     .stream()
                     .boxed()
@@ -110,18 +155,7 @@ public class TeacherTaskService {
         return out;
     }
 
-    private static Map<Long, QuizAttempt> latestSubmittedByStudent(List<QuizAttempt> attempts) {
-        Map<Long, QuizAttempt> latest = new HashMap<>();
-        for (QuizAttempt a : attempts) {
-            if (a.getSubmittedAt() == null) continue;
-            Long sid = a.getStudent().getId();
-            QuizAttempt cur = latest.get(sid);
-            if (cur == null || a.getAttemptNo() > cur.getAttemptNo()) {
-                latest.put(sid, a);
-            }
-        }
-        return latest;
-    }
+    private record AttemptSummary(int attemptNo, BigDecimal score) {}
 
     private static String normalizeSort(String sort) {
         if (sort == null || sort.isBlank()) return "created_desc";

@@ -26,10 +26,10 @@
 
             <ImageButton
                 android:id="@+id/btnBack"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
+                android:layout_width="@dimen/touch_min"
+                android:layout_height="@dimen/touch_min"
                 android:background="@drawable/bg_circle"
-                android:backgroundTint="#FFFFFF"
+                android:backgroundTint="@color/white"
                 android:contentDescription="Thoát"
                 android:src="@drawable/ic_arrow_back"
                 app:tint="@color/color_on_surface" />
@@ -48,16 +48,16 @@
                     android:ellipsize="end"
                     android:fontFamily="@font/inter_bold"
                     android:maxLines="1"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp" />
+                    android:textColor="@color/white"
+                    android:textSize="@dimen/text_title" />
 
                 <TextView
                     android:id="@+id/tvExitBadge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Thoát: 0/2"
-                    android:textColor="#EDE9FE"
-                    android:textSize="11sp" />
+                    android:textColor="@color/color_primary_container"
+                    android:textSize="@dimen/text_meta" />
             </LinearLayout>
 
             <TextView
@@ -66,46 +66,57 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="8dp"
                 android:background="@drawable/bg_round_12"
-                android:backgroundTint="#FFFFFF"
+                android:backgroundTint="@color/white"
                 android:fontFamily="@font/inter_bold"
                 android:paddingStart="10dp"
-                android:paddingTop="5dp"
+                android:paddingTop="6dp"
                 android:paddingEnd="10dp"
-                android:paddingBottom="5dp"
+                android:paddingBottom="6dp"
                 android:text="00:00"
-                android:textColor="#3B2A78"
-                android:textSize="13sp" />
+                android:textColor="@color/color_on_surface"
+                android:textSize="@dimen/text_body" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnSubmitTop"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
+                android:layout_height="@dimen/touch_min"
                 android:fontFamily="@font/inter_semibold"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
+                android:insetTop="4dp"
+                android:insetBottom="4dp"
                 android:minWidth="0dp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
                 android:text="Nộp bài"
                 android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp"
-                app:backgroundTint="#18181B"
+                android:textColor="@color/white"
+                android:textSize="@dimen/text_meta"
+                app:backgroundTint="@color/color_on_surface"
                 app:cornerRadius="10dp" />
         </LinearLayout>
     </LinearLayout>
+
+    <!-- Thanh tiến độ số câu đã hoàn thành -->
+    <com.google.android.material.progressindicator.LinearProgressIndicator
+        android:id="@+id/pbQuizProgress"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:max="100"
+        android:progress="0"
+        app:indicatorColor="@color/color_primary"
+        app:trackColor="@color/color_primary_container"
+        app:trackThickness="4dp" />
 
     <!-- Thanh câu hiện tại + Đánh dấu + Danh sách câu -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#F9F8FE"
+        android:background="@color/color_primary_container"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="16dp"
-        android:paddingTop="10dp"
+        android:paddingTop="8dp"
         android:paddingEnd="16dp"
-        android:paddingBottom="10dp">
+        android:paddingBottom="8dp">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -120,7 +131,7 @@
                 android:fontFamily="@font/inter_bold"
                 android:text="Câu 1/1"
                 android:textColor="@color/color_on_surface"
-                android:textSize="14sp" />
+                android:textSize="@dimen/text_body" />
 
             <TextView
                 android:id="@+id/tvSaveStatus"
@@ -128,36 +139,36 @@
                 android:layout_height="wrap_content"
                 android:text="Tự động lưu đáp án"
                 android:textColor="@color/color_text_muted"
-                android:textSize="11sp" />
+                android:textSize="@dimen/text_meta" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/btnFlag"
             android:layout_width="wrap_content"
-            android:layout_height="32dp"
+            android:layout_height="@dimen/touch_min"
             android:layout_marginEnd="8dp"
             android:background="@drawable/bg_chip_off"
             android:fontFamily="@font/inter_semibold"
             android:gravity="center"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:text="Đánh dấu"
             android:textColor="@color/color_text_secondary"
-            android:textSize="12sp" />
+            android:textSize="@dimen/text_meta" />
 
         <TextView
             android:id="@+id/btnQuestionList"
             android:layout_width="wrap_content"
-            android:layout_height="32dp"
+            android:layout_height="@dimen/touch_min"
             android:background="@drawable/bg_round_12"
-            android:backgroundTint="@color/color_primary_container"
+            android:backgroundTint="@color/white"
             android:fontFamily="@font/inter_semibold"
             android:gravity="center"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:text="DS câu"
-            android:textColor="#3B2A78"
-            android:textSize="12sp" />
+            android:textColor="@color/color_on_surface"
+            android:textSize="@dimen/text_meta" />
     </LinearLayout>
 
     <androidx.core.widget.NestedScrollView
@@ -302,7 +313,7 @@
                         android:id="@+id/btnCheckKnowledge"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
-                        android:layout_height="40dp"
+                        android:layout_height="@dimen/touch_min"
                         android:layout_marginTop="10dp"
                         android:fontFamily="@font/inter_semibold"
                         android:insetTop="0dp"
@@ -310,7 +321,7 @@
                         android:text="@string/knowledge_title"
                         android:textAllCaps="false"
                         android:textColor="@color/color_primary"
-                        android:textSize="13sp"
+                        android:textSize="@dimen/text_body"
                         android:visibility="gone"
                         app:cornerRadius="10dp"
                         app:strokeColor="@color/color_primary" />
@@ -334,7 +345,7 @@
             android:id="@+id/btnPrev"
             style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="0dp"
-            android:layout_height="46dp"
+            android:layout_height="@dimen/touch_min"
             android:layout_weight="1"
             android:fontFamily="@font/inter_semibold"
             android:text="‹ Câu trước"
@@ -346,7 +357,7 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnNext"
             android:layout_width="0dp"
-            android:layout_height="46dp"
+            android:layout_height="@dimen/touch_min"
             android:layout_marginStart="10dp"
             android:layout_weight="1"
             android:fontFamily="@font/inter_semibold"

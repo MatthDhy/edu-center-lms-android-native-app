@@ -159,7 +159,9 @@ public class CreateMaterialFragment extends Fragment {
         }
         TopicPickerBottomSheet sheet = TopicPickerBottomSheet.newInstance(
                 curriculumRootId, selectedTopicId, true, true, TOPIC_REQUEST_KEY);
-        sheet.show(getParentFragmentManager(), "topic_picker_material");
+        if (!getParentFragmentManager().isStateSaved()) {
+            sheet.show(getParentFragmentManager(), "topic_picker_material");
+        }
     }
 
     private void refreshTopicLabel(View view) {

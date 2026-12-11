@@ -1,7 +1,10 @@
 package com.celehub.backend.payroll;
 
 import java.math.BigDecimal;
+import java.sql.Date;
+import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
@@ -48,13 +51,15 @@ public class PayrollService {
 
     @Transactional(readOnly = true)
     public List<RateDto> rates() {
+        Date today = Date.valueOf(LocalDate.now());
         return jdbc.query("""
                 SELECT u.id, u.full_name, u.email,
-                  (SELECT r.hourly_rate FROM teacher_rates r WHERE r.teacher_id = u.id AND r.effective_from <= CURRENT_DATE
+                  (SELECT r.hourly_rate FROM teacher_rates r WHERE r.teacher_id = u.id AND r.effective_from <= ?
                    ORDER BY r.effective_from DESC LIMIT 1) AS rate
                 FROM users u WHERE u.role = 'TEACHER' AND u.status = 'ACTIVE' ORDER BY u.full_name""",
                 (rs, i) -> new RateDto(rs.getLong(1), rs.getString(2), rs.getString(3),
-                        rs.getBigDecimal(4) == null ? null : rs.getBigDecimal(4).longValue()));
+                        rs.getBigDecimal(4) == null ? null : rs.getBigDecimal(4).longValue()),
+                today);
     }
 
     @Transactional
@@ -73,18 +78,20 @@ public class PayrollService {
     @Transactional
     public GenerateResult generate(String monthParam) {
         String month = month(monthParam);
-        Map<String, Object> period = findPeriod(month);
-        Long periodId;
-        if (period == null) {
-            periodId = jdbc.queryForObject("INSERT INTO payroll_periods(month) VALUES (?) RETURNING id", Long.class, month);
-        } else {
-            if ("APPROVED".equals(period.get("status"))) throw new AppException(HttpStatus.CONFLICT, "Bảng lương tháng này đã duyệt, không thể tính lại");
-            periodId = ((Number) period.get("id")).longValue();
-            jdbc.update("DELETE FROM payroll_items WHERE period_id = ?", periodId);
+        // Khóa dòng kỳ lương (tạo trước nếu chưa có) để tránh double-click nhân đôi payroll_items
+        jdbc.update("INSERT INTO payroll_periods(month) VALUES (?) ON CONFLICT (month) DO NOTHING", month);
+        Map<String, Object> period = jdbc.queryForMap(
+                "SELECT id, status FROM payroll_periods WHERE month = ? FOR UPDATE", month);
+        if ("APPROVED".equals(period.get("status"))) {
+            throw new AppException(HttpStatus.CONFLICT, "Bảng lương tháng này đã duyệt, không thể tính lại");
         }
+        Long periodId = ((Number) period.get("id")).longValue();
+        jdbc.update("DELETE FROM payroll_items WHERE period_id = ?", periodId);
+
+        Timestamp nowTs = Timestamp.valueOf(LocalDateTime.now());
         String base = """
                 FROM lessons l JOIN courses c ON c.id = l.course_id
-                WHERE l.status <> 'CANCELED' AND l.end_time < NOW() AND to_char(l.start_time,'YYYY-MM') = ?
+                WHERE l.status <> 'CANCELED' AND l.end_time < ? AND to_char(l.start_time,'YYYY-MM') = ?
                   AND EXISTS (SELECT 1 FROM attendance_sessions s WHERE s.lesson_id = l.id
                               OR (s.course_id = l.course_id AND s.start_time >= l.start_time - interval '1 hour' AND s.start_time < l.end_time))""";
         int items = jdbc.update("""
@@ -98,11 +105,11 @@ public class PayrollService {
                 JOIN LATERAL (SELECT tr.hourly_rate AS rate FROM teacher_rates tr
                               WHERE tr.teacher_id = c.teacher_id AND tr.effective_from <= CAST(l.start_time AS date)
                               ORDER BY tr.effective_from DESC LIMIT 1) r ON TRUE
-                WHERE l.status <> 'CANCELED' AND l.end_time < NOW() AND to_char(l.start_time,'YYYY-MM') = ?
+                WHERE l.status <> 'CANCELED' AND l.end_time < ? AND to_char(l.start_time,'YYYY-MM') = ?
                   AND EXISTS (SELECT 1 FROM attendance_sessions s WHERE s.lesson_id = l.id
                               OR (s.course_id = l.course_id AND s.start_time >= l.start_time - interval '1 hour' AND s.start_time < l.end_time))""",
-                periodId, month);
-        Integer all = jdbc.queryForObject("SELECT COUNT(*) " + base, Integer.class, month);
+                periodId, nowTs, month);
+        Integer all = jdbc.queryForObject("SELECT COUNT(*) " + base, Integer.class, nowTs, month);
         return new GenerateResult(periodId, month, items, Math.max(0, (all == null ? 0 : all) - items));
     }
 
@@ -136,7 +143,8 @@ public class PayrollService {
             throw new AppException(HttpStatus.NOT_FOUND, "Không tìm thấy bảng lương");
         }
         if ("APPROVED".equals(p.get("status"))) return;
-        jdbc.update("UPDATE payroll_periods SET status = 'APPROVED', approved_at = NOW() WHERE id = ?", periodId);
+        jdbc.update("UPDATE payroll_periods SET status = 'APPROVED', approved_at = ? WHERE id = ?",
+                Timestamp.valueOf(LocalDateTime.now()), periodId);
         String month = (String) p.get("month");
         List<Long> teachers = jdbc.queryForList("SELECT DISTINCT teacher_id FROM payroll_items WHERE period_id = ?", Long.class, periodId);
         for (Long t : teachers) {

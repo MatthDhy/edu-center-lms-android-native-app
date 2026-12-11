@@ -53,6 +53,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -122,6 +123,7 @@ public class QuizPlayerFragment extends Fragment {
     private LinearLayout llMcqOptions, llTrueFalseStatements, llShortAnswer;
     private MaterialCardView cardCheckResult;
     private EditText etShortAnswer;
+    private LinearProgressIndicator pbQuizProgress;
     private MaterialButton btnPrev, btnNext, btnCheckQuestion, btnCheckKnowledge;
 
     public static QuizPlayerFragment newInstance(long quizId) {
@@ -160,6 +162,7 @@ public class QuizPlayerFragment extends Fragment {
         btnNext = root.findViewById(R.id.btnNext);
         btnCheckQuestion = root.findViewById(R.id.btnCheckQuestion);
         btnCheckKnowledge = root.findViewById(R.id.btnCheckKnowledge);
+        pbQuizProgress = root.findViewById(R.id.pbQuizProgress);
         cardCheckResult = root.findViewById(R.id.cardCheckResult);
         tvCheckStatus = root.findViewById(R.id.tvCheckStatus);
         tvCheckCorrectAnswer = root.findViewById(R.id.tvCheckCorrectAnswer);
@@ -213,6 +216,8 @@ public class QuizPlayerFragment extends Fragment {
                 }
                 LocalAnswer ans = getOrCreateAnswer(q.getId());
                 ans.answerText = filtered;
+                syncRuntimeStateToVm();
+                updateProgressIndicator();
                 if (shortAnswerDebounce != null) handler.removeCallbacks(shortAnswerDebounce);
                 final long qId = q.getId();
                 final String finalVal = filtered;
@@ -313,6 +318,7 @@ public class QuizPlayerFragment extends Fragment {
         tvQuestionIndex = null;
         tvSaveStatus = null;
         btnFlag = null;
+        pbQuizProgress = null;
         llMcqOptions = null;
         llTrueFalseStatements = null;
         llShortAnswer = null;
@@ -388,22 +394,40 @@ public class QuizPlayerFragment extends Fragment {
         questions.clear();
         if (s.getQuestions() != null) questions.addAll(s.getQuestions());
 
+        QuizFlowViewModel.PlayerRuntimeState runtime = s.getAttemptId() != null
+                ? flowVm.getOrCreatePlayerState(s.getAttemptId()) : null;
+
         answers.clear();
-        if (s.getAnswers() != null) {
-            for (Map.Entry<Long, SavedAnswerDto> e : s.getAnswers().entrySet()) {
+        checkedQuestions.clear();
+        flaggedIds.clear();
+
+        if (runtime != null && runtime.initialized) {
+            for (Map.Entry<Long, QuizFlowViewModel.PlayerAnswerSnapshot> e : runtime.answers.entrySet()) {
                 LocalAnswer la = new LocalAnswer();
-                if (e.getValue() != null) {
-                    la.selectedOptionId = e.getValue().getSelectedOptionId();
-                    if (e.getValue().getTfChoices() != null) la.tfChoices.putAll(e.getValue().getTfChoices());
-                    la.answerText = e.getValue().getAnswerText();
-                }
+                la.selectedOptionId = e.getValue().selectedOptionId;
+                la.tfChoices.putAll(e.getValue().tfChoices);
+                la.answerText = e.getValue().answerText;
                 answers.put(e.getKey(), la);
             }
-        }
-
-        checkedQuestions.clear();
-        if (s.getCheckedQuestions() != null) {
-            checkedQuestions.putAll(s.getCheckedQuestions());
+            checkedQuestions.putAll(runtime.checkedQuestions);
+            flaggedIds.addAll(runtime.flaggedIds);
+            currentIndex = Math.max(0, Math.min(runtime.currentIndex, Math.max(0, questions.size() - 1)));
+        } else {
+            if (s.getAnswers() != null) {
+                for (Map.Entry<Long, SavedAnswerDto> e : s.getAnswers().entrySet()) {
+                    LocalAnswer la = new LocalAnswer();
+                    if (e.getValue() != null) {
+                        la.selectedOptionId = e.getValue().getSelectedOptionId();
+                        if (e.getValue().getTfChoices() != null) la.tfChoices.putAll(e.getValue().getTfChoices());
+                        la.answerText = e.getValue().getAnswerText();
+                    }
+                    answers.put(e.getKey(), la);
+                }
+            }
+            if (s.getCheckedQuestions() != null) {
+                checkedQuestions.putAll(s.getCheckedQuestions());
+            }
+            currentIndex = 0;
         }
 
         boolean hasTimer = !isPracticeMode || s.getDurationMinutes() != null || s.getEndsAt() != null;
@@ -411,17 +435,55 @@ public class QuizPlayerFragment extends Fragment {
             tvTimer.setVisibility(View.GONE);
         } else {
             tvTimer.setVisibility(View.VISIBLE);
-            long rem = s.getRemainingSeconds();
+            long rem;
+            if (runtime != null && runtime.initialized && runtime.deadlineElapsedMs > 0L) {
+                rem = (runtime.deadlineElapsedMs - SystemClock.elapsedRealtime() + 999L) / 1000L;
+            } else {
+                rem = s.getRemainingSeconds();
+            }
             if (rem <= 0L) {
                 performSubmit(true);
                 return;
             }
             startCountdown(rem);
         }
+        if (runtime != null) {
+            runtime.initialized = true;
+            syncRuntimeStateToVm();
+        }
         if (!questions.isEmpty()) {
-            currentIndex = 0;
             renderCurrentQuestion();
         }
+    }
+
+    private void syncRuntimeStateToVm() {
+        if (session == null || session.getAttemptId() == null) return;
+        QuizFlowViewModel.PlayerRuntimeState st = flowVm.getOrCreatePlayerState(session.getAttemptId());
+        st.initialized = true;
+        st.currentIndex = currentIndex;
+        st.deadlineElapsedMs = deadlineElapsedMs;
+        st.answers.clear();
+        for (Map.Entry<Long, LocalAnswer> e : answers.entrySet()) {
+            QuizFlowViewModel.PlayerAnswerSnapshot snap = new QuizFlowViewModel.PlayerAnswerSnapshot();
+            snap.selectedOptionId = e.getValue().selectedOptionId;
+            snap.tfChoices.putAll(e.getValue().tfChoices);
+            snap.answerText = e.getValue().answerText;
+            st.answers.put(e.getKey(), snap);
+        }
+        st.checkedQuestions.clear();
+        st.checkedQuestions.putAll(checkedQuestions);
+        st.flaggedIds.clear();
+        st.flaggedIds.addAll(flaggedIds);
+    }
+
+    private void updateProgressIndicator() {
+        if (pbQuizProgress == null || questions.isEmpty()) return;
+        int done = 0;
+        for (QuizQuestionDto q : questions) {
+            if (isAnswered(q)) done++;
+        }
+        int pct = Math.round(done * 100f / questions.size());
+        pbQuizProgress.setProgress(pct);
     }
 
     private void syncSessionStateOnResume(QuizSessionDto s) {
@@ -557,6 +619,8 @@ public class QuizPlayerFragment extends Fragment {
             etShortAnswer.setEnabled(!locked);
         }
         bindCheckSection(q, checked);
+        updateProgressIndicator();
+        syncRuntimeStateToVm();
         bindingQuestion = false;
     }
 
@@ -660,6 +724,8 @@ public class QuizPlayerFragment extends Fragment {
                 LocalAnswer la = getOrCreateAnswer(q.getId());
                 la.selectedOptionId = opt.getId().equals(la.selectedOptionId) ? null : opt.getId();
                 enqueueSave(new AnswerRequest(q.getId(), la.selectedOptionId, null, null));
+                syncRuntimeStateToVm();
+                updateProgressIndicator();
                 for (Map.Entry<Long, McqRowHolder> entry : currentMcqHolders.entrySet()) {
                     styleMcqCard(entry.getValue(), entry.getKey().equals(la.selectedOptionId), density);
                 }
@@ -743,8 +809,8 @@ public class QuizPlayerFragment extends Fragment {
             MaterialButton btnFalse = createTfButton("Sai", Boolean.FALSE.equals(chosen), density);
             btnTrue.setEnabled(!locked);
             btnFalse.setEnabled(!locked);
-            LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(0, Math.round(44 * density), 1f);
-            LinearLayout.LayoutParams b2Lp = new LinearLayout.LayoutParams(0, Math.round(44 * density), 1f);
+            LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(0, Math.round(48 * density), 1f);
+            LinearLayout.LayoutParams b2Lp = new LinearLayout.LayoutParams(0, Math.round(48 * density), 1f);
             b2Lp.setMarginStart(Math.round(8 * density));
             btnRow.addView(btnTrue, b1Lp);
             btnRow.addView(btnFalse, b2Lp);
@@ -793,6 +859,8 @@ public class QuizPlayerFragment extends Fragment {
         if (next == null) la.tfChoices.remove(optId);
         else la.tfChoices.put(optId, next);
         enqueueSave(new AnswerRequest(q.getId(), optId, next, null));
+        syncRuntimeStateToVm();
+        updateProgressIndicator();
 
         TfRowHolder holder = currentTfHolders.get(optId);
         if (holder != null) {
@@ -1093,6 +1161,7 @@ public class QuizPlayerFragment extends Fragment {
                 if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
                     QuestionCheckDto dto = res.body().getData();
                     checkedQuestions.put(qId, dto);
+                    syncRuntimeStateToVm();
                     if (!questions.isEmpty() && currentIndex < questions.size()
                             && Long.valueOf(qId).equals(questions.get(currentIndex).getId())) {
                         renderCurrentQuestion();
@@ -1136,6 +1205,7 @@ public class QuizPlayerFragment extends Fragment {
         if (flaggedIds.contains(qId)) flaggedIds.remove(qId);
         else flaggedIds.add(qId);
         styleFlagButton(flaggedIds.contains(qId));
+        syncRuntimeStateToVm();
     }
 
     private void styleFlagButton(boolean flagged) {
@@ -1300,7 +1370,6 @@ public class QuizPlayerFragment extends Fragment {
             public void onFailure(@NonNull Call<ApiResponse<QuizResultDto>> call, @NonNull Throwable t) {
                 activeCalls.remove(call);
                 if (call.isCanceled() || !isAdded()) return;
-                submittedOrLeaving = false;
                 if (autoDueToTimer && submitAutoRetries < MAX_AUTO_SUBMIT_RETRIES) {
                     scheduleAutoSubmitRetry();
                     return;

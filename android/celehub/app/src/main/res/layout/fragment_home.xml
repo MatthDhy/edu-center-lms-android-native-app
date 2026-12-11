@@ -1,8 +1,13 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.swiperefreshlayout.widget.SwipeRefreshLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/swipeRefreshHome"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+<ScrollView
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FFFFFF"
+    android:background="@color/white"
     android:fillViewport="true"
     android:scrollbars="none">
 
@@ -36,12 +41,12 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:background="@drawable/bg_circle"
-                    android:backgroundTint="#EDE7FB"
+                    android:backgroundTint="@color/color_primary_container"
                     android:fontFamily="@font/inter_bold"
                     android:gravity="center"
                     android:text="GH"
-                    android:textColor="#3B2A78"
-                    android:textSize="15sp" />
+                    android:textColor="@color/color_on_surface"
+                    android:textSize="@dimen/text_title" />
 
                 <ImageView
                     android:id="@+id/ivHomeAvatar"
@@ -65,8 +70,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Xin chào,"
-                    android:textColor="#F3EEFF"
-                    android:textSize="12sp" />
+                    android:textColor="@color/color_primary_container"
+                    android:textSize="@dimen/text_meta" />
 
                 <TextView
                     android:id="@+id/tvUserName"
@@ -74,8 +79,8 @@
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/inter_bold"
                     android:text="Gia Huy"
-                    android:textColor="#FFFFFF"
-                    android:textSize="22sp" />
+                    android:textColor="@color/white"
+                    android:textSize="@dimen/text_header" />
 
             </LinearLayout>
 
@@ -95,7 +100,7 @@
                     android:contentDescription="Thông báo"
                     android:padding="10dp"
                     android:src="@drawable/ic_nav_notifications"
-                    app:tint="#3B2A78" />
+                    app:tint="@color/color_on_surface" />
 
                 <TextView
                     android:id="@+id/tvBadge"
@@ -103,11 +108,11 @@
                     android:layout_height="16dp"
                     android:layout_gravity="top|end"
                     android:background="@drawable/bg_circle"
-                    android:backgroundTint="#EF4444"
+                    android:backgroundTint="@color/color_danger"
                     android:gravity="center"
                     android:text="3"
-                    android:textColor="#FFFFFF"
-                    android:textSize="10sp" />
+                    android:textColor="@color/white"
+                    android:textSize="@dimen/text_meta" />
 
             </FrameLayout>
 
@@ -122,7 +127,7 @@
             android:layout_marginTop="-52dp"
             android:layout_marginEnd="16dp"
             android:background="@drawable/bg_round_20"
-            android:backgroundTint="#3B2A78"
+            android:backgroundTint="@color/color_on_surface"
             android:elevation="4dp"
             android:orientation="vertical"
             android:padding="16dp">
@@ -133,8 +138,8 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/inter_semibold"
                 android:text="Ca học tiếp theo"
-                android:textColor="#E5DEFF"
-                android:textSize="12sp" />
+                android:textColor="@color/color_primary_container"
+                android:textSize="@dimen/text_meta" />
 
             <TextView
                 android:id="@+id/tvLessonName"
@@ -143,8 +148,8 @@
                 android:layout_marginTop="4dp"
                 android:fontFamily="@font/inter_bold"
                 android:text="Toán 11"
-                android:textColor="#FFFFFF"
-                android:textSize="22sp" />
+                android:textColor="@color/white"
+                android:textSize="@dimen/text_header" />
 
             <TextView
                 android:id="@+id/tvLessonTime"
@@ -152,8 +157,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:text="Thứ 5, 15/10 • 18:00–19:30 • P.302"
-                android:textColor="#E5DEFF"
-                android:textSize="12sp" />
+                android:textColor="@color/color_primary_container"
+                android:textSize="@dimen/text_meta" />
 
             <TextView
                 android:id="@+id/tvLessonSub"
@@ -161,8 +166,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text="Nguyễn Thu Hà • Bắt đầu sau 20 phút"
-                android:textColor="#E5DEFF"
-                android:textSize="12sp" />
+                android:textColor="@color/color_primary_container"
+                android:textSize="@dimen/text_meta" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnViewClass"
@@ -202,14 +207,14 @@
                 <LinearLayout
                     android:id="@+id/tileAttendance"
                     style="@style/Widget.App.Tile"
-                    android:backgroundTint="#D4F1E1">
+                    android:backgroundTint="@color/color_success_container">
 
                     <ImageView
                         android:layout_width="28dp"
                         android:layout_height="28dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_home_attendance"
-                        app:tint="#15803D" />
+                        app:tint="@color/color_success" />
 
                     <TextView
                         style="@style/Widget.App.TileLabel"
@@ -220,14 +225,14 @@
                 <LinearLayout
                     android:id="@+id/tileTuition"
                     style="@style/Widget.App.Tile"
-                    android:backgroundTint="#FFE9A8">
+                    android:backgroundTint="@color/color_warning_container">
 
                     <ImageView
                         android:layout_width="28dp"
                         android:layout_height="28dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_home_tuition"
-                        app:tint="#B45309" />
+                        app:tint="@color/color_warning" />
 
                     <TextView
                         android:id="@+id/tvTileTuition"
@@ -239,14 +244,14 @@
                 <LinearLayout
                     android:id="@+id/tileQuiz"
                     style="@style/Widget.App.Tile"
-                    android:backgroundTint="#D6E6FF">
+                    android:backgroundTint="@color/color_primary_container">
 
                     <ImageView
                         android:layout_width="28dp"
                         android:layout_height="28dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_home_quiz"
-                        app:tint="#2563EB" />
+                        app:tint="@color/color_info" />
 
                     <TextView
                         style="@style/Widget.App.TileLabel"
@@ -265,14 +270,14 @@
                 <LinearLayout
                     android:id="@+id/tileGrades"
                     style="@style/Widget.App.Tile"
-                    android:backgroundTint="#E6DEFB">
+                    android:backgroundTint="@color/color_primary_container">
 
                     <ImageView
                         android:layout_width="28dp"
                         android:layout_height="28dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_home_grades"
-                        app:tint="#5B3FD0" />
+                        app:tint="@color/color_primary" />
 
                     <TextView
                         android:id="@+id/tvTileGrades"
@@ -284,14 +289,14 @@
                 <LinearLayout
                     android:id="@+id/tileSchedule"
                     style="@style/Widget.App.Tile"
-                    android:backgroundTint="#D6E6FF">
+                    android:backgroundTint="@color/color_primary_container">
 
                     <ImageView
                         android:layout_width="28dp"
                         android:layout_height="28dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_home_schedule"
-                        app:tint="#2563EB" />
+                        app:tint="@color/color_info" />
 
                     <TextView
                         android:id="@+id/tvTileSchedule"
@@ -303,14 +308,14 @@
                 <LinearLayout
                     android:id="@+id/tileDocs"
                     style="@style/Widget.App.Tile"
-                    android:backgroundTint="#E6DEFB">
+                    android:backgroundTint="@color/color_primary_container">
 
                     <ImageView
                         android:layout_width="28dp"
                         android:layout_height="28dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_home_docs"
-                        app:tint="#5B3FD0" />
+                        app:tint="@color/color_primary" />
 
                     <TextView
                         android:id="@+id/tvTileDocs"
@@ -473,3 +478,4 @@
     </LinearLayout>
 
 </ScrollView>
+</androidx.swiperefreshlayout.widget.SwipeRefreshLayout>

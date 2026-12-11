@@ -1,5 +1,6 @@
 package com.celehub.backend.course;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -14,6 +15,9 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
 
     /** Sĩ số một lớp. */
     long countByCourseIdAndStatus(Long courseId, String status);
+
+    @Query("SELECT e.course.id, COUNT(e) FROM Enrollment e WHERE e.course.id IN :ids AND e.status = :status GROUP BY e.course.id")
+    List<Object[]> countByCourseIdsAndStatus(@Param("ids") Collection<Long> ids, @Param("status") String status);
 
     long countByCourseId(Long courseId);
 

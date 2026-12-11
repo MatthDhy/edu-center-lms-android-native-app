@@ -2,6 +2,7 @@ package com.example.celehub.Data;
 
 import androidx.lifecycle.ViewModel;
 
+import com.example.celehub.Model.QuestionCheckDto;
 import com.example.celehub.Model.QuizDto;
 import com.example.celehub.Model.QuizImportResponse;
 import com.example.celehub.Model.QuizQuestionInput;
@@ -9,7 +10,11 @@ import com.example.celehub.Model.QuizResultDto;
 import com.example.celehub.Model.QuizSessionDto;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /** Chia sẻ trạng thái soạn đề & làm bài quiz giữa các màn hình. */
 public class QuizFlowViewModel extends ViewModel {
@@ -25,6 +30,7 @@ public class QuizFlowViewModel extends ViewModel {
     private QuizSessionDto activeSession;
     private String activeQuizEndTime;
     private QuizResultDto lastResult;
+    private PlayerRuntimeState playerState;
 
     public Long getActiveQuizId() { return activeQuizId; }
     public void setActiveQuizId(Long activeQuizId) { this.activeQuizId = activeQuizId; }
@@ -59,7 +65,42 @@ public class QuizFlowViewModel extends ViewModel {
     public void markRefreshQuizList() { this.needRefreshQuizList = true; }
 
     public QuizSessionDto getActiveSession() { return activeSession; }
-    public void setActiveSession(QuizSessionDto activeSession) { this.activeSession = activeSession; }
+    public void setActiveSession(QuizSessionDto activeSession) {
+        this.activeSession = activeSession;
+        if (activeSession == null) {
+            this.playerState = null;
+        }
+    }
+
+    public PlayerRuntimeState getOrCreatePlayerState(long attemptId) {
+        if (playerState == null || playerState.attemptId != attemptId) {
+            playerState = new PlayerRuntimeState(attemptId);
+        }
+        return playerState;
+    }
+
+    public PlayerRuntimeState getPlayerState() { return playerState; }
+    public void clearPlayerState() { this.playerState = null; }
+
+    public static class PlayerAnswerSnapshot {
+        public Long selectedOptionId;
+        public final Map<Long, Boolean> tfChoices = new HashMap<>();
+        public String answerText;
+    }
+
+    public static class PlayerRuntimeState {
+        public final long attemptId;
+        public boolean initialized;
+        public int currentIndex;
+        public long deadlineElapsedMs;
+        public final Map<Long, PlayerAnswerSnapshot> answers = new HashMap<>();
+        public final Map<Long, QuestionCheckDto> checkedQuestions = new HashMap<>();
+        public final Set<Long> flaggedIds = new HashSet<>();
+
+        public PlayerRuntimeState(long attemptId) {
+            this.attemptId = attemptId;
+        }
+    }
 
     public String getActiveQuizEndTime() { return activeQuizEndTime; }
     public void setActiveQuizEndTime(String activeQuizEndTime) { this.activeQuizEndTime = activeQuizEndTime; }

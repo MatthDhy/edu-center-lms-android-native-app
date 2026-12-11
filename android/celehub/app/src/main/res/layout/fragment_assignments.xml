@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FFFFFF"
+    android:background="@color/white"
     android:orientation="vertical">
 
     <LinearLayout
@@ -13,9 +14,9 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="20dp"
-        android:paddingTop="20dp"
+        android:paddingTop="18dp"
         android:paddingEnd="20dp"
-        android:paddingBottom="24dp">
+        android:paddingBottom="20dp">
 
         <TextView
             android:layout_width="0dp"
@@ -23,24 +24,25 @@
             android:layout_weight="1"
             android:fontFamily="@font/inter_bold"
             android:text="Bài tập"
-            android:textColor="#1F1840"
-            android:textSize="24sp" />
+            android:textColor="@color/color_on_surface"
+            android:textSize="@dimen/text_header" />
 
         <FrameLayout
             android:id="@+id/btnNotification"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="@dimen/touch_min"
+            android:layout_height="@dimen/touch_min"
             android:clickable="true"
             android:focusable="true">
 
             <ImageView
                 android:layout_width="44dp"
                 android:layout_height="44dp"
+                android:layout_gravity="center"
                 android:background="@drawable/bg_circle"
                 android:contentDescription="@string/notif_title"
                 android:padding="11dp"
                 android:src="@drawable/ic_nav_notifications"
-                android:tint="@color/color_primary" />
+                app:tint="@color/color_primary" />
 
             <TextView
                 android:id="@+id/tvBadge"
@@ -48,217 +50,281 @@
                 android:layout_height="16dp"
                 android:layout_gravity="top|end"
                 android:background="@drawable/bg_circle"
-                android:backgroundTint="#EF4444"
+                android:backgroundTint="@color/color_danger"
                 android:gravity="center"
-                android:textColor="#FFFFFF"
-                android:textSize="10sp"
+                android:textColor="@color/white"
+                android:textSize="@dimen/text_meta"
                 android:visibility="gone" />
         </FrameLayout>
     </LinearLayout>
 
-    <androidx.core.widget.NestedScrollView
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/swipeRefreshAssignments"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:scrollbars="none">
+        android:layout_weight="1">
 
-        <LinearLayout
+        <androidx.core.widget.NestedScrollView
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingBottom="24dp">
+            android:layout_height="match_parent"
+            android:scrollbars="none">
 
-            <!-- Banner -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="20dp"
-                android:layout_marginTop="16dp"
-                android:layout_marginEnd="20dp"
-                android:background="@drawable/bg_round_16"
-                android:backgroundTint="@color/color_primary_container"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:paddingBottom="24dp">
 
-                <TextView
+                <!-- Tóm tắt gọn -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:fontFamily="@font/inter_bold"
-                    android:text="Mỗi bài tập, một bước tiến!"
-                    android:textColor="@color/color_on_surface"
-                    android:textSize="16sp" />
-
-                <TextView
-                    android:id="@+id/tvBanner"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:textColor="@color/color_text_secondary"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <!-- Chọn Bài tập | Quiz -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="20dp"
-                android:layout_marginTop="14dp"
-                android:layout_marginEnd="20dp"
-                android:background="@drawable/bg_round_16"
-                android:backgroundTint="#F4F4F6"
-                android:orientation="horizontal"
-                android:padding="4dp">
-
-                <TextView
-                    android:id="@+id/modeEssay"
-                    android:layout_width="0dp"
-                    android:layout_height="36dp"
-                    android:layout_weight="1"
-                    android:fontFamily="@font/inter_semibold"
-                    android:gravity="center"
-                    android:text="Bài tập tự luận"
-                    android:textSize="13sp" />
-
-                <TextView
-                    android:id="@+id/modeQuiz"
-                    android:layout_width="0dp"
-                    android:layout_height="36dp"
-                    android:layout_weight="1"
-                    android:fontFamily="@font/inter_semibold"
-                    android:gravity="center"
-                    android:text="Bài kiểm tra Quiz"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <!-- Tab lọc: 4 nút chia đều chiều ngang -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="20dp"
-                android:layout_marginTop="14dp"
-                android:layout_marginEnd="20dp"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/tabAll"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:paddingTop="9dp"
-                    android:paddingBottom="9dp"
-                    android:text="Tất cả"
-                    android:textSize="13sp" />
-
-                <TextView
-                    android:id="@+id/tabPending"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:paddingTop="9dp"
-                    android:paddingBottom="9dp"
-                    android:text="Chưa nộp"
-                    android:textSize="13sp" />
-
-                <TextView
-                    android:id="@+id/tabSubmitted"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:paddingTop="9dp"
-                    android:paddingBottom="9dp"
-                    android:text="Đã nộp"
-                    android:textSize="13sp" />
-
-                <TextView
-                    android:id="@+id/tabOverdue"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:gravity="center"
-                    android:maxLines="1"
-                    android:paddingTop="9dp"
-                    android:paddingBottom="9dp"
-                    android:text="Quá hạn / Khóa"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="20dp"
-                android:layout_marginTop="16dp"
-                android:layout_marginEnd="20dp"
-                android:layout_marginBottom="8dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/tvCount"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="@font/inter_bold"
-                    android:textColor="@color/color_on_surface"
-                    android:textSize="15sp" />
-
-                <TextView
-                    android:id="@+id/btnSort"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_round_12"
+                    android:layout_marginStart="20dp"
+                    android:layout_marginTop="14dp"
+                    android:layout_marginEnd="20dp"
+                    android:background="@drawable/bg_round_16"
                     android:backgroundTint="@color/color_primary_container"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:fontFamily="@font/inter_semibold"
-                    android:paddingStart="10dp"
-                    android:paddingTop="6dp"
-                    android:paddingEnd="10dp"
-                    android:paddingBottom="6dp"
-                    android:text="Hạn nộp gần nhất ▾"
-                    android:textColor="@color/color_primary"
-                    android:textSize="12sp" />
+                    android:orientation="vertical"
+                    android:padding="14dp">
 
-                <TextView
-                    android:id="@+id/tvToday"
-                    android:layout_width="wrap_content"
+                    <TextView
+                        style="@style/TextAppearance.Celehub.Title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Mỗi bài tập, một bước tiến!" />
+
+                    <TextView
+                        android:id="@+id/tvBanner"
+                        style="@style/TextAppearance.Celehub.Body"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp" />
+                </LinearLayout>
+
+                <!-- Tìm kiếm cục bộ (A13 tiện ích) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/touch_min"
+                    android:layout_marginStart="20dp"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginEnd="20dp"
+                    android:background="@drawable/bg_search_box"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp">
+
+                    <EditText
+                        android:id="@+id/etSearch"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@null"
+                        android:hint="@string/assign_search_hint"
+                        android:imeOptions="actionSearch"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:textColor="@color/color_on_surface"
+                        android:textColorHint="@color/color_text_muted"
+                        android:textSize="@dimen/text_body" />
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_search"
+                        app:tint="@color/color_text_muted" />
+                </LinearLayout>
+
+                <!-- Chọn Bài tập | Quiz -->
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:textColor="@color/color_text_muted"
-                    android:textSize="12sp"
-                    android:visibility="gone" />
+                    android:layout_marginStart="20dp"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginEnd="20dp"
+                    android:background="@drawable/bg_round_16"
+                    android:backgroundTint="@color/color_primary_container"
+                    android:orientation="horizontal"
+                    android:padding="4dp">
+
+                    <TextView
+                        android:id="@+id/modeEssay"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/inter_semibold"
+                        android:gravity="center"
+                        android:text="Bài tập tự luận"
+                        android:textSize="@dimen/text_body" />
+
+                    <TextView
+                        android:id="@+id/modeQuiz"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/inter_semibold"
+                        android:gravity="center"
+                        android:text="Bài kiểm tra Quiz"
+                        android:textSize="@dimen/text_body" />
+                </LinearLayout>
+
+                <!-- Tab lọc trạng thái (cuộn ngang thoáng trên 360dp) -->
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:clipToPadding="false"
+                    android:paddingStart="20dp"
+                    android:paddingEnd="20dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tabAll"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/inter_semibold"
+                            android:gravity="center"
+                            android:minHeight="40dp"
+                            android:paddingStart="14dp"
+                            android:paddingTop="8dp"
+                            android:paddingEnd="14dp"
+                            android:paddingBottom="8dp"
+                            android:text="Tất cả"
+                            android:textSize="@dimen/text_meta" />
+
+                        <TextView
+                            android:id="@+id/tabPending"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:fontFamily="@font/inter_semibold"
+                            android:gravity="center"
+                            android:minHeight="40dp"
+                            android:paddingStart="14dp"
+                            android:paddingTop="8dp"
+                            android:paddingEnd="14dp"
+                            android:paddingBottom="8dp"
+                            android:text="Chưa nộp"
+                            android:textSize="@dimen/text_meta" />
+
+                        <TextView
+                            android:id="@+id/tabSubmitted"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:fontFamily="@font/inter_semibold"
+                            android:gravity="center"
+                            android:minHeight="40dp"
+                            android:paddingStart="14dp"
+                            android:paddingTop="8dp"
+                            android:paddingEnd="14dp"
+                            android:paddingBottom="8dp"
+                            android:text="Đã nộp"
+                            android:textSize="@dimen/text_meta" />
+
+                        <TextView
+                            android:id="@+id/tabOverdue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:fontFamily="@font/inter_semibold"
+                            android:gravity="center"
+                            android:minHeight="40dp"
+                            android:paddingStart="14dp"
+                            android:paddingTop="8dp"
+                            android:paddingEnd="14dp"
+                            android:paddingBottom="8dp"
+                            android:text="Quá hạn / Khóa"
+                            android:textSize="@dimen/text_meta" />
+                    </LinearLayout>
+                </HorizontalScrollView>
+
+                <!-- Chip lọc nhanh theo lớp học (A13 tiện ích) -->
+                <HorizontalScrollView
+                    android:id="@+id/hsCourseFilter"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:clipToPadding="false"
+                    android:paddingStart="20dp"
+                    android:paddingEnd="20dp"
+                    android:scrollbars="none"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:id="@+id/llCourseFilter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="20dp"
+                    android:layout_marginTop="14dp"
+                    android:layout_marginEnd="20dp"
+                    android:layout_marginBottom="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvCount"
+                        style="@style/TextAppearance.Celehub.Title"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:id="@+id/btnSort"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_round_12"
+                        android:backgroundTint="@color/color_primary_container"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="@font/inter_semibold"
+                        android:minHeight="38dp"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="Hạn nộp gần nhất ▾"
+                        android:textColor="@color/color_primary"
+                        android:textSize="@dimen/text_meta" />
+
+                    <TextView
+                        android:id="@+id/tvToday"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvAssignments"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false" />
+
+                <include
+                    android:id="@+id/viewSkeleton"
+                    layout="@layout/view_skeleton_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp" />
+
+                <include
+                    android:id="@+id/viewEmptyState"
+                    layout="@layout/view_empty_state"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
             </LinearLayout>
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rvAssignments"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:nestedScrollingEnabled="false" />
-
-            <ProgressBar
-                android:id="@+id/progressLoading"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="24dp" />
-
-            <TextView
-                android:id="@+id/tvEmpty"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="20dp"
-                android:layout_marginTop="16dp"
-                android:layout_marginEnd="20dp"
-                android:gravity="center"
-                android:textColor="@color/color_text_muted"
-                android:textSize="13sp"
-                android:visibility="gone" />
-        </LinearLayout>
-    </androidx.core.widget.NestedScrollView>
+        </androidx.core.widget.NestedScrollView>
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 </LinearLayout>

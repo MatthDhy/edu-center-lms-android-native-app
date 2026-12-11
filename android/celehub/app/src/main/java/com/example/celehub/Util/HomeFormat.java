@@ -21,6 +21,8 @@ public final class HomeFormat {
 
     private HomeFormat() { }
 
+    public static TimeZone vnTimeZone() { return VN_TZ; }
+
     /** "2026-10-15T18:00:00" (có thể kèm phần giây lẻ) -> Date. Sai định dạng thì trả null. */
     public static Date parse(String iso) {
         if (iso == null || iso.length() < 19) return null;

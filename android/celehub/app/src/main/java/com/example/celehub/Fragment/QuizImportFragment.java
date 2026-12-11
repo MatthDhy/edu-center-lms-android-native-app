@@ -234,6 +234,7 @@ public class QuizImportFragment extends Fragment {
             defaultTopicLabel = label;
             refreshDefaultTopicUi();
         });
+        if (!isAdded() || getParentFragmentManager().isStateSaved()) return;
         sheet.show(getParentFragmentManager(), "topic_picker_c0");
     }
 

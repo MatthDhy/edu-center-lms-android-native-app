@@ -188,11 +188,13 @@ class AssignmentLockAndSortTest {
 
         when(assignmentRepository.findForTeacher(2L, 0L)).thenReturn(List.of(aFew, aMany));
         when(quizRepository.findForTeacher(2L, 0L)).thenReturn(List.of());
-        when(enrollmentRepository.countByCourseIdAndStatus(3L, Enrollment.ACTIVE)).thenReturn(10L);
-        when(submissionRepository.countByAssignmentId(11L)).thenReturn(2L);
-        when(submissionRepository.countGraded(11L)).thenReturn(1L); // pending = 1
-        when(submissionRepository.countByAssignmentId(12L)).thenReturn(6L);
-        when(submissionRepository.countGraded(12L)).thenReturn(1L); // pending = 5
+        when(enrollmentRepository.countByCourseIdsAndStatus(any(), eq(Enrollment.ACTIVE)))
+                .thenReturn(List.<Object[]>of(new Object[]{3L, 10L}));
+        when(submissionRepository.countStatsByAssignmentIds(any()))
+                .thenReturn(List.<Object[]>of(
+                        new Object[]{11L, 2L, 1L},  // pending = 1
+                        new Object[]{12L, 6L, 1L}   // pending = 5
+                ));
 
         List<TeacherTaskDto> sorted = teacherTaskService.list(teacher, null, "pending_desc");
         assertEquals(12L, sorted.get(0).id());

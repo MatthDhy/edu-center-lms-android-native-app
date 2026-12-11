@@ -60,6 +60,7 @@ public class HomeFragment extends Fragment {
     private final List<TaskItem> latestTasks = new ArrayList<>();
     private long loadedAtElapsedMs = 0L;
     private boolean isTeacher;
+    private androidx.swiperefreshlayout.widget.SwipeRefreshLayout swipeRefresh;
 
     private final Runnable countdownRunnable = new Runnable() {
         @Override
@@ -93,6 +94,11 @@ public class HomeFragment extends Fragment {
 
         applyRoleLabels(view);
         applyStatusBarInset(view.findViewById(R.id.headerContainer));
+        swipeRefresh = view.findViewById(R.id.swipeRefreshHome);
+        if (swipeRefresh != null) {
+            swipeRefresh.setColorSchemeResources(R.color.color_primary);
+            swipeRefresh.setOnRefreshListener(this::loadHome);
+        }
         setupClicks(view);
         loadHome();
 
@@ -106,6 +112,7 @@ public class HomeFragment extends Fragment {
             c.cancel();
         }
         activeCalls.clear();
+        swipeRefresh = null;
         super.onDestroyView();
     }
 
@@ -133,6 +140,7 @@ public class HomeFragment extends Fragment {
                 public void onResponse(Call<ApiResponse<HomeTeacherResponse>> c,
                                        Response<ApiResponse<HomeTeacherResponse>> res) {
                     activeCalls.remove(c);
+                    if (swipeRefresh != null) swipeRefresh.setRefreshing(false);
                     if (c.isCanceled() || !usable(res)) return;
                     HomeTeacherResponse d = res.body().getData();
                     bind(d.getUser(), d.getUnreadNotifications(),
@@ -142,6 +150,7 @@ public class HomeFragment extends Fragment {
                 @Override
                 public void onFailure(Call<ApiResponse<HomeTeacherResponse>> c, Throwable t) {
                     activeCalls.remove(c);
+                    if (swipeRefresh != null) swipeRefresh.setRefreshing(false);
                     if (!c.isCanceled()) networkError();
                 }
             });
@@ -153,6 +162,7 @@ public class HomeFragment extends Fragment {
                 public void onResponse(Call<ApiResponse<HomeStudentResponse>> c,
                                        Response<ApiResponse<HomeStudentResponse>> res) {
                     activeCalls.remove(c);
+                    if (swipeRefresh != null) swipeRefresh.setRefreshing(false);
                     if (c.isCanceled() || !usable(res)) return;
                     HomeStudentResponse d = res.body().getData();
                     bind(d.getUser(), d.getUnreadNotifications(),
@@ -162,6 +172,7 @@ public class HomeFragment extends Fragment {
                 @Override
                 public void onFailure(Call<ApiResponse<HomeStudentResponse>> c, Throwable t) {
                     activeCalls.remove(c);
+                    if (swipeRefresh != null) swipeRefresh.setRefreshing(false);
                     if (!c.isCanceled()) networkError();
                 }
             });

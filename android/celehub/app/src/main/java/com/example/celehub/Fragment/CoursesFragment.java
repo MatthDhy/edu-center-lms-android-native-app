@@ -51,7 +51,11 @@ public class CoursesFragment extends Fragment {
 
     private CourseAdapter adapter;
     private TextView[] tabViews;
+    private androidx.swiperefreshlayout.widget.SwipeRefreshLayout swipeRefresh;
+    private View viewSkeleton, viewEmptyState;
     private Call<ApiResponse<UnreadCountResponse>> badgeCall;
+    private Call<ApiResponse<List<CourseItem>>> coursesCall;
+    private Call<ApiResponse<HomeTeacherResponse>> teacherHomeCall;
 
     @Nullable
     @Override
@@ -74,7 +78,7 @@ public class CoursesFragment extends Fragment {
 
         // Danh sách
         adapter = new CourseAdapter(course -> {
-            if (course.getId() == null) return;
+            if (course.getId() == null || !isAdded() || getParentFragmentManager().isStateSaved()) return;
             getParentFragmentManager()
                     .beginTransaction()
                     .replace(R.id.fragmentContainer,
@@ -85,6 +89,17 @@ public class CoursesFragment extends Fragment {
         RecyclerView rv = view.findViewById(R.id.rvCourses);
         rv.setLayoutManager(new LinearLayoutManager(requireContext()));
         rv.setAdapter(adapter);
+
+        swipeRefresh = view.findViewById(R.id.swipeRefreshCourses);
+        viewSkeleton = view.findViewById(R.id.viewSkeleton);
+        viewEmptyState = view.findViewById(R.id.viewEmptyState);
+        if (swipeRefresh != null) {
+            swipeRefresh.setColorSchemeResources(R.color.color_primary);
+            swipeRefresh.setOnRefreshListener(() -> {
+                loadCourses();
+                if (isTeacher) loadPendingGrading();
+            });
+        }
 
         // Tab lọc
         tabViews = new TextView[]{
@@ -114,14 +129,20 @@ public class CoursesFragment extends Fragment {
     // ===================== Gọi API =====================
 
     private void loadCourses() {
-        ApiClient.get(requireContext()).getMyCourses()
-                .enqueue(new Callback<ApiResponse<List<CourseItem>>>() {
+        if (all.isEmpty()) {
+            com.example.celehub.Util.UiStateHelper.showSkeleton(viewSkeleton, true);
+        }
+        com.example.celehub.Util.UiStateHelper.hideEmpty(viewEmptyState);
+        if (coursesCall != null) coursesCall.cancel();
+        coursesCall = ApiClient.get(requireContext()).getMyCourses();
+        coursesCall.enqueue(new Callback<ApiResponse<List<CourseItem>>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<List<CourseItem>>> call,
                                            Response<ApiResponse<List<CourseItem>>> res) {
                         View v = getView();
-                        if (!isAdded() || v == null) return;
-                        v.findViewById(R.id.progressLoading).setVisibility(View.GONE);
+                        if (call.isCanceled() || !isAdded() || v == null) return;
+                        com.example.celehub.Util.UiStateHelper.showSkeleton(viewSkeleton, false);
+                        if (swipeRefresh != null) swipeRefresh.setRefreshing(false);
 
                         if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
                             all.clear();
@@ -129,33 +150,34 @@ public class CoursesFragment extends Fragment {
                             updateStats();
                             applyFilter();
                         } else {
-                            Toast.makeText(requireContext(),
-                                    ApiErrors.messageOf(res, "Không tải được danh sách khóa học"),
-                                    Toast.LENGTH_SHORT).show();
-                            showEmpty("Không tải được danh sách khóa học");
+                            String msg = ApiErrors.messageOf(res, "Không tải được danh sách khóa học");
+                            Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show();
+                            showEmpty(msg, true);
                         }
                     }
 
                     @Override
                     public void onFailure(Call<ApiResponse<List<CourseItem>>> call, Throwable t) {
                         View v = getView();
-                        if (!isAdded() || v == null) return;
-                        v.findViewById(R.id.progressLoading).setVisibility(View.GONE);
+                        if (call.isCanceled() || !isAdded() || v == null) return;
+                        com.example.celehub.Util.UiStateHelper.showSkeleton(viewSkeleton, false);
+                        if (swipeRefresh != null) swipeRefresh.setRefreshing(false);
                         Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
-                        showEmpty(ApiErrors.NETWORK_ERROR);
+                        showEmpty(ApiErrors.NETWORK_ERROR, true);
                     }
                 });
     }
 
     /** Ô "Chờ chấm": lấy từ API Trang chủ giảng viên (tổng bài nộp chưa chấm ở mọi lớp). */
     private void loadPendingGrading() {
-        ApiClient.get(requireContext()).getHomeTeacher()
-                .enqueue(new Callback<ApiResponse<HomeTeacherResponse>>() {
+        if (teacherHomeCall != null) teacherHomeCall.cancel();
+        teacherHomeCall = ApiClient.get(requireContext()).getHomeTeacher();
+        teacherHomeCall.enqueue(new Callback<ApiResponse<HomeTeacherResponse>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<HomeTeacherResponse>> call,
                                            Response<ApiResponse<HomeTeacherResponse>> res) {
                         View v = getView();
-                        if (!isAdded() || v == null) return;
+                        if (call.isCanceled() || !isAdded() || v == null) return;
                         if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
                             text(v, R.id.tvStatPending).setText(
                                     String.valueOf(res.body().getData().getPendingGradingCount()));
@@ -200,9 +222,9 @@ public class CoursesFragment extends Fragment {
         text(view, R.id.tvCount).setText(shown.size() + " khóa học");
 
         if (shown.isEmpty()) {
-            showEmpty(all.isEmpty() ? "Chưa có khóa học nào" : "Không tìm thấy khóa học phù hợp");
+            showEmpty(all.isEmpty() ? "Chưa có khóa học nào" : "Không tìm thấy khóa học phù hợp", false);
         } else {
-            view.findViewById(R.id.tvEmpty).setVisibility(View.GONE);
+            com.example.celehub.Util.UiStateHelper.hideEmpty(viewEmptyState);
         }
     }
 
@@ -227,15 +249,27 @@ public class CoursesFragment extends Fragment {
             badgeCall.cancel();
             badgeCall = null;
         }
+        if (coursesCall != null) {
+            coursesCall.cancel();
+            coursesCall = null;
+        }
+        if (teacherHomeCall != null) {
+            teacherHomeCall.cancel();
+            teacherHomeCall = null;
+        }
+        tabViews = null;
+        adapter = null;
+        swipeRefresh = null;
+        viewSkeleton = null;
+        viewEmptyState = null;
         super.onDestroyView();
     }
 
-    private void showEmpty(String message) {
-        View view = getView();
-        if (view == null) return;
-        TextView empty = text(view, R.id.tvEmpty);
-        empty.setText(message);
-        empty.setVisibility(View.VISIBLE);
+    private void showEmpty(String message, boolean withRetry) {
+        if (viewEmptyState == null) return;
+        com.example.celehub.Util.UiStateHelper.showEmpty(
+                viewEmptyState, message, null, R.drawable.ic_nav_courses,
+                withRetry ? this::loadCourses : null);
     }
 
     /** Bỏ dấu và chữ hoa để "toan" tìm được "Toán", "pho" tìm được "Phú". */

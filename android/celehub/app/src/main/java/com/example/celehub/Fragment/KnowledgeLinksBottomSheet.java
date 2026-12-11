@@ -1,8 +1,6 @@
 package com.example.celehub.Fragment;
 
-import android.content.Intent;
 import android.content.res.ColorStateList;
-import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -18,14 +16,17 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.fragment.app.FragmentManager;
 
 import com.example.celehub.API.ApiClient;
 import com.example.celehub.API.ApiErrors;
 import com.example.celehub.Model.ApiResponse;
 import com.example.celehub.Model.KnowledgeResolveDto;
 import com.example.celehub.R;
+import com.example.celehub.Util.FileUtils;
 import com.example.celehub.Util.KatexViewHelper;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 
 import retrofit2.Call;
@@ -40,6 +41,8 @@ public class KnowledgeLinksBottomSheet extends BottomSheetDialogFragment {
 
     private long questionId;
     private Long courseId;
+    @Nullable private Long resolvedCourseId;
+    @Nullable private Long resolvedTopicId;
     private Call<ApiResponse<KnowledgeResolveDto>> resolveCall;
 
     private ProgressBar progressLoading;
@@ -47,6 +50,7 @@ public class KnowledgeLinksBottomSheet extends BottomSheetDialogFragment {
     private View scrollKnowledge, llNoteBox, llMaterialsBox;
     private WebView wvKnowledgeNote;
     private LinearLayout llMaterialsList;
+    private MaterialButton btnOpenInCourse;
 
     public static KnowledgeLinksBottomSheet newInstance(long questionId, @Nullable Long courseId) {
         KnowledgeLinksBottomSheet f = new KnowledgeLinksBottomSheet();
@@ -86,6 +90,8 @@ public class KnowledgeLinksBottomSheet extends BottomSheetDialogFragment {
         llMaterialsBox = view.findViewById(R.id.llMaterialsBox);
         wvKnowledgeNote = view.findViewById(R.id.wvKnowledgeNote);
         llMaterialsList = view.findViewById(R.id.llMaterialsList);
+        btnOpenInCourse = view.findViewById(R.id.btnOpenInCourse);
+        btnOpenInCourse.setOnClickListener(v -> openInCourse());
 
         load();
     }
@@ -94,10 +100,7 @@ public class KnowledgeLinksBottomSheet extends BottomSheetDialogFragment {
     public void onDestroyView() {
         if (resolveCall != null) resolveCall.cancel();
         resolveCall = null;
-        if (wvKnowledgeNote != null) {
-            wvKnowledgeNote.stopLoading();
-            wvKnowledgeNote.destroy();
-        }
+        KatexViewHelper.destroy(wvKnowledgeNote);
         wvKnowledgeNote = null;
         progressLoading = null;
         tvTopicPath = null;
@@ -107,6 +110,7 @@ public class KnowledgeLinksBottomSheet extends BottomSheetDialogFragment {
         llNoteBox = null;
         llMaterialsBox = null;
         llMaterialsList = null;
+        btnOpenInCourse = null;
         super.onDestroyView();
     }
 
@@ -145,6 +149,12 @@ public class KnowledgeLinksBottomSheet extends BottomSheetDialogFragment {
     private void bindData(KnowledgeResolveDto data) {
         if (!isAdded() || getView() == null) return;
 
+        resolvedCourseId = data.getCourseId() != null && data.getCourseId() > 0L ? data.getCourseId() : courseId;
+        resolvedTopicId = data.getTopicId() != null && data.getTopicId() > 0L ? data.getTopicId() : null;
+        if (btnOpenInCourse != null) {
+            btnOpenInCourse.setVisibility(resolvedCourseId != null && resolvedCourseId > 0L ? View.VISIBLE : View.GONE);
+        }
+
         if (data.getTopicPath() != null && !data.getTopicPath().trim().isEmpty()) {
             tvTopicPath.setVisibility(View.VISIBLE);
             tvTopicPath.setText(data.getTopicPath().trim());
@@ -169,7 +179,7 @@ public class KnowledgeLinksBottomSheet extends BottomSheetDialogFragment {
 
         if (hasNote) {
             llNoteBox.setVisibility(View.VISIBLE);
-            KatexViewHelper.bindCompact(wvKnowledgeNote, data.getKnowledgeNote(), null, null, null);
+            KatexViewHelper.bindCompact(wvKnowledgeNote, data.getKnowledgeNote(), null, null, this::openZoomImage);
         } else {
             llNoteBox.setVisibility(View.GONE);
         }
@@ -201,6 +211,10 @@ public class KnowledgeLinksBottomSheet extends BottomSheetDialogFragment {
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(pad, pad, pad, pad);
 
+                String resolvedUrl = FileUtils.resolveUrl(item.getFileUrl());
+                boolean isPdf = FileUtils.isPdfUrl(resolvedUrl);
+                boolean isImg = !isPdf && FileUtils.isImageUrl(resolvedUrl);
+
                 ImageView icon = new ImageView(requireContext());
                 int iconSize = Math.round(36 * density);
                 LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(iconSize, iconSize);
@@ -210,7 +224,7 @@ public class KnowledgeLinksBottomSheet extends BottomSheetDialogFragment {
                         ContextCompat.getColor(requireContext(), R.color.color_primary_container)));
                 int iconPad = Math.round(8 * density);
                 icon.setPadding(iconPad, iconPad, iconPad, iconPad);
-                icon.setImageResource(R.drawable.ic_description);
+                icon.setImageResource(isImg ? R.drawable.ic_image : R.drawable.ic_description);
                 icon.setImageTintList(ColorStateList.valueOf(
                         ContextCompat.getColor(requireContext(), R.color.color_primary)));
                 row.addView(icon);
@@ -250,6 +264,14 @@ public class KnowledgeLinksBottomSheet extends BottomSheetDialogFragment {
                     col.addView(tvDesc);
                 }
 
+                if (!isPdf && !isImg) {
+                    TextView tvExtHint = new TextView(requireContext());
+                    tvExtHint.setText(R.string.pdf_external_hint);
+                    tvExtHint.setTextSize(12f);
+                    tvExtHint.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_text_muted));
+                    col.addView(tvExtHint);
+                }
+
                 row.addView(col);
 
                 ImageView arrow = new ImageView(requireContext());
@@ -261,7 +283,7 @@ public class KnowledgeLinksBottomSheet extends BottomSheetDialogFragment {
                 row.addView(arrow);
 
                 card.addView(row);
-                card.setOnClickListener(v -> openMaterialUrl(item.getFileUrl()));
+                card.setOnClickListener(v -> openMaterialItem(item));
                 llMaterialsList.addView(card);
             }
         } else {
@@ -273,24 +295,47 @@ public class KnowledgeLinksBottomSheet extends BottomSheetDialogFragment {
         }
     }
 
-    private void openMaterialUrl(@Nullable String rawUrl) {
-        if (!isAdded() || rawUrl == null || rawUrl.trim().isEmpty()) return;
-        String url = rawUrl.trim();
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            String base = ApiClient.BASE_URL;
-            if (base.endsWith("/") && url.startsWith("/")) {
-                url = base.substring(0, base.length() - 1) + url;
-            } else if (!base.endsWith("/") && !url.startsWith("/")) {
-                url = base + "/" + url;
-            } else {
-                url = base + url;
-            }
+    private void openMaterialItem(KnowledgeResolveDto.KnowledgeMaterialItem item) {
+        if (!isAdded()) return;
+        String url = FileUtils.resolveUrl(item.getFileUrl());
+        if (url.isEmpty()) {
+            Toast.makeText(requireContext(), R.string.pdf_error_load, Toast.LENGTH_SHORT).show();
+            return;
         }
-        try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            startActivity(intent);
-        } catch (Exception e) {
-            Toast.makeText(requireContext(), "Không có ứng dụng hỗ trợ mở tệp này", Toast.LENGTH_SHORT).show();
+        FragmentManager fm = getParentFragmentManager();
+        if (FileUtils.isPdfUrl(url)) {
+            if (!fm.isStateSaved()) {
+                PdfViewerDialogFragment.newInstance(url, item.getTitle(), item.getPageHint())
+                        .show(fm, "pdf_viewer");
+            }
+            return;
+        }
+        if (FileUtils.isImageUrl(url)) {
+            openZoomImage(url);
+            return;
+        }
+        FileUtils.open(requireContext(), url);
+    }
+
+    private void openZoomImage(@Nullable String rawUrl) {
+        if (!isAdded() || rawUrl == null || rawUrl.trim().isEmpty()) return;
+        FragmentManager fm = getParentFragmentManager();
+        if (!fm.isStateSaved()) {
+            ImageViewerDialogFragment.newInstance(FileUtils.resolveUrl(rawUrl))
+                    .show(fm, "knowledge_zoom_image");
+        }
+    }
+
+    private void openInCourse() {
+        Long cid = resolvedCourseId != null ? resolvedCourseId : courseId;
+        if (!isAdded() || cid == null || cid <= 0L) return;
+        FragmentManager fm = requireActivity().getSupportFragmentManager();
+        dismissAllowingStateLoss();
+        if (!fm.isStateSaved()) {
+            fm.beginTransaction()
+                    .replace(R.id.fragmentContainer, CourseDetailFragment.newInstance(cid, "", resolvedTopicId))
+                    .addToBackStack(null)
+                    .commit();
         }
     }
 }

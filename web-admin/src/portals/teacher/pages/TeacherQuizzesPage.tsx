@@ -123,6 +123,7 @@ export function TeacherQuizzesPage() {
       setCreateOpen(false);
       setNewTitle('');
       void qc.invalidateQueries({ queryKey: ['teacher', 'quizzes'] });
+      void qc.invalidateQueries({ queryKey: queryKeys.courseQuizzes(Number(newCourseId)) });
       navigate(`/teacher/quizzes/${res.data.id}/edit`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Không thể tạo Quiz');
@@ -140,6 +141,9 @@ export function TeacherQuizzesPage() {
       setDeleteTarget(null);
       void qc.invalidateQueries({ queryKey: ['teacher', 'quizzes'] });
       void qc.invalidateQueries({ queryKey: queryKeys.teacherTasks });
+      if (deleteTarget.courseId) {
+        void qc.invalidateQueries({ queryKey: queryKeys.courseQuizzes(deleteTarget.courseId) });
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Không thể xóa quiz');
     } finally {
@@ -414,7 +418,10 @@ export function TeacherQuizzesPage() {
           open={importOpen}
           onOpenChange={setImportOpen}
           courses={courses}
-          onImported={() => void qc.invalidateQueries({ queryKey: ['teacher', 'quizzes'] })}
+          onImported={() => {
+            void qc.invalidateQueries({ queryKey: ['teacher', 'quizzes'] });
+            void qc.invalidateQueries({ queryKey: ['courses'] });
+          }}
         />
 
         <QuizResultsDialog

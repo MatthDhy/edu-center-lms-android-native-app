@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.example.celehub.API.ApiClient;
 import com.example.celehub.API.ApiErrors;
@@ -28,6 +29,7 @@ import com.example.celehub.Model.NotificationPage;
 import com.example.celehub.Model.UnreadCountResponse;
 import com.example.celehub.R;
 import com.example.celehub.Util.ChildHeader;
+import com.example.celehub.Util.UiStateHelper;
 import com.google.android.material.button.MaterialButton;
 
 import java.util.ArrayList;
@@ -59,7 +61,9 @@ public class NotificationFragment extends Fragment {
     private boolean generalLoading = false, classLoading = false;
     private boolean markingAll = false;
 
-    private TextView tabGeneral, tabClass, tvSummary, btnReadAll, tvEmpty;
+    private TextView tabGeneral, tabClass, tvSummary, btnReadAll;
+    private View viewEmptyState;
+    private SwipeRefreshLayout swipeRefresh;
     private ProgressBar progressLoading;
     private MaterialButton btnLoadMore;
     private RecyclerView rvNotifications;
@@ -80,10 +84,16 @@ public class NotificationFragment extends Fragment {
         tabClass = view.findViewById(R.id.tabClass);
         tvSummary = view.findViewById(R.id.tvSummary);
         btnReadAll = view.findViewById(R.id.btnReadAll);
-        tvEmpty = view.findViewById(R.id.tvEmpty);
+        viewEmptyState = view.findViewById(R.id.viewEmptyState);
+        swipeRefresh = view.findViewById(R.id.swipeRefresh);
         progressLoading = view.findViewById(R.id.progressLoading);
         btnLoadMore = view.findViewById(R.id.btnLoadMore);
         rvNotifications = view.findViewById(R.id.rvNotifications);
+
+        if (swipeRefresh != null) {
+            swipeRefresh.setColorSchemeResources(R.color.color_primary);
+            swipeRefresh.setOnRefreshListener(this::refreshActiveTab);
+        }
 
         generalAdapter = new GeneralNewsAdapter(this::onItemClick);
         classAdapter = new ClassNotificationAdapter(this::onItemClick);
@@ -144,15 +154,34 @@ public class NotificationFragment extends Fragment {
             swipeHelper.attachToRecyclerView(null);
             swipeHelper = null;
         }
+        generalAdapter = null;
+        classAdapter = null;
         rvNotifications = null;
         tabGeneral = null;
         tabClass = null;
         tvSummary = null;
         btnReadAll = null;
-        tvEmpty = null;
+        viewEmptyState = null;
+        swipeRefresh = null;
         progressLoading = null;
         btnLoadMore = null;
         super.onDestroyView();
+    }
+
+    private void refreshActiveTab() {
+        if (TYPE_GENERAL.equals(activeType)) {
+            generalItems.clear();
+            generalNextPage = 0;
+            generalTotalPages = 1;
+            generalLoadedOnce = false;
+        } else {
+            classItems.clear();
+            classNextPage = 0;
+            classTotalPages = 1;
+            classLoadedOnce = false;
+        }
+        loadUnreadCount();
+        loadPage(activeType);
     }
 
     private boolean isCurrentLoaded() {
@@ -262,6 +291,7 @@ public class NotificationFragment extends Fragment {
                 activeCalls.remove(c);
                 setLoading(type, false);
                 if (c.isCanceled() || !isAdded() || getView() == null) return;
+                if (swipeRefresh != null) swipeRefresh.setRefreshing(false);
 
                 if (res.isSuccessful() && res.body() != null && res.body().getData() != null) {
                     NotificationPage p = res.body().getData();
@@ -291,6 +321,7 @@ public class NotificationFragment extends Fragment {
                 activeCalls.remove(c);
                 setLoading(type, false);
                 if (c.isCanceled() || !isAdded() || getView() == null) return;
+                if (swipeRefresh != null) swipeRefresh.setRefreshing(false);
                 Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_LONG).show();
                 if (type.equals(activeType)) {
                     render();
@@ -316,12 +347,13 @@ public class NotificationFragment extends Fragment {
         boolean activeLoading = isLoading(activeType);
         progressLoading.setVisibility(activeLoading && current.isEmpty() ? View.VISIBLE : View.GONE);
         if (current.isEmpty() && !activeLoading) {
-            tvEmpty.setText(TYPE_GENERAL.equals(activeType)
+            String emptyMsg = TYPE_GENERAL.equals(activeType)
                     ? getString(R.string.notif_empty_general)
-                    : getString(R.string.notif_empty_class));
-            tvEmpty.setVisibility(View.VISIBLE);
+                    : getString(R.string.notif_empty_class);
+            UiStateHelper.showEmpty(viewEmptyState, emptyMsg, null,
+                    R.drawable.ic_nav_notifications, this::refreshActiveTab);
         } else {
-            tvEmpty.setVisibility(View.GONE);
+            UiStateHelper.hideEmpty(viewEmptyState);
         }
 
         btnLoadMore.setVisibility(!activeLoading && nextPage < totalPages ? View.VISIBLE : View.GONE);

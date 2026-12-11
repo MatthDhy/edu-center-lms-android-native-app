@@ -17,6 +17,7 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.button.MaterialButton;
@@ -53,6 +54,7 @@ import com.example.celehub.R;
 import com.example.celehub.Util.HomeFormat;
 import com.example.celehub.Util.NotificationBadge;
 import com.example.celehub.Util.StatusChip;
+import com.example.celehub.Util.UiStateHelper;
 
 /** Tab Bài tập của giảng viên: Chờ chấm, Đã chấm và Quản lý (Bài tập & Quiz), theo từng lớp. */
 public class TeacherAssignmentsFragment extends Fragment {
@@ -87,6 +89,8 @@ public class TeacherAssignmentsFragment extends Fragment {
     private SubmissionAdapter submissionAdapter;
     private TextView[] tabViews;
     private TextView chipManageEssay, chipManageQuiz, btnSort;
+    private SwipeRefreshLayout swipeRefresh;
+    private View viewEmptyState;
     private Call<ApiResponse<UnreadCountResponse>> badgeCall;
 
     public static TeacherAssignmentsFragment newInstance(boolean openQuizManage) {
@@ -141,6 +145,15 @@ public class TeacherAssignmentsFragment extends Fragment {
 
         chipManageEssay = text(view, R.id.chipManageEssay);
         chipManageQuiz = text(view, R.id.chipManageQuiz);
+        swipeRefresh = view.findViewById(R.id.swipeRefresh);
+        viewEmptyState = view.findViewById(R.id.viewEmptyState);
+        if (swipeRefresh != null) {
+            swipeRefresh.setColorSchemeResources(R.color.color_primary);
+            swipeRefresh.setOnRefreshListener(() -> {
+                if (courses.isEmpty()) loadCourses();
+                else loadClassData();
+            });
+        }
         chipManageEssay.setOnClickListener(v -> { manageQuizMode = false; styleManageChips(); applyTab(); });
         chipManageQuiz.setOnClickListener(v -> { manageQuizMode = true; styleManageChips(); applyTab(); });
         btnSort = text(view, R.id.btnSort);
@@ -421,11 +434,13 @@ public class TeacherAssignmentsFragment extends Fragment {
         btnCreate.setVisibility(manage && hasCourses ? View.VISIBLE : View.GONE);
         btnCreate.setText(showQuiz ? "Tạo Quiz" : "Tạo bài tập");
         v.findViewById(R.id.progressLoading).setVisibility(ready ? View.GONE : View.VISIBLE);
+        if (ready && swipeRefresh != null) {
+            swipeRefresh.setRefreshing(false);
+        }
 
         TextView title = text(v, R.id.tvListTitle);
         TextView count = text(v, R.id.tvCount);
-        TextView empty = text(v, R.id.tvEmpty);
-        empty.setVisibility(View.GONE);
+        UiStateHelper.hideEmpty(viewEmptyState);
 
         if (manage) {
             if (showQuiz) {
@@ -572,6 +587,9 @@ public class TeacherAssignmentsFragment extends Fragment {
         tabViews = null;
         chipManageEssay = null;
         chipManageQuiz = null;
+        btnSort = null;
+        swipeRefresh = null;
+        viewEmptyState = null;
         assignmentAdapter = null;
         quizAdapter = null;
         submissionAdapter = null;
@@ -908,11 +926,10 @@ public class TeacherAssignmentsFragment extends Fragment {
     }
 
     private void showEmpty(String message) {
-        View view = getView();
-        if (view == null) return;
-        TextView empty = text(view, R.id.tvEmpty);
-        empty.setText(message);
-        empty.setVisibility(View.VISIBLE);
+        if (viewEmptyState == null) return;
+        UiStateHelper.showEmpty(viewEmptyState, message, null,
+                R.drawable.ic_nav_assignments,
+                courses.isEmpty() ? this::loadCourses : this::loadClassData);
     }
 
     private TextView text(View root, int id) {

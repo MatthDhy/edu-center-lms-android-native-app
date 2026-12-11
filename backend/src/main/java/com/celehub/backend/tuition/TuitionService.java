@@ -110,10 +110,14 @@ public class TuitionService {
 
     @Transactional
     public BillDto confirmCash(AuthUser admin, Long billId) {
-        TuitionBill b = billRepository.findDetail(billId)
+        TuitionBill b = billRepository.findByIdForUpdate(billId)
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "Không tìm thấy khoản học phí"));
         if (b.getStatus() == TuitionStatus.PAID) throw new AppException(HttpStatus.CONFLICT, "Khoản này đã thanh toán");
         BigDecimal remaining = b.getAmount().subtract(paymentRepository.sumByBill(billId));
+        if (remaining.signum() <= 0) {
+            b.markPaid();
+            throw new AppException(HttpStatus.CONFLICT, "Khoản này đã thanh toán đủ");
+        }
         TuitionPayment p = pay(b, remaining, PaymentMethod.CASH, null, userRepository.getReferenceById(admin.id()));
         return toDto(b, b.getAmount().longValue(), p);
     }
@@ -187,7 +191,7 @@ public class TuitionService {
 
     @Transactional
     public UnmatchedTxnDto resolveUnmatched(AuthUser admin, Long id, ResolveUnmatchedRequest req) {
-        BankUnmatchedTransaction txn = unmatchedRepository.findById(id)
+        BankUnmatchedTransaction txn = unmatchedRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "Không tìm thấy giao dịch cần đối soát"));
         if (txn.getStatus() != UnmatchedStatus.PENDING) {
             throw new AppException(HttpStatus.CONFLICT, "Giao dịch này đã được xử lý trước đó");
@@ -283,7 +287,7 @@ public class TuitionService {
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "Không tìm thấy khoản học phí"));
         if (!b.getStudent().getId().equals(me.id())) throw new AppException(HttpStatus.FORBIDDEN, "Đây không phải khoản học phí của bạn");
         if (b.getStatus() == TuitionStatus.PAID) throw new AppException(HttpStatus.CONFLICT, "Khoản này đã thanh toán");
-        long remaining = b.getAmount().subtract(paymentRepository.sumByBill(billId)).longValue();
+        long remaining = Math.max(0L, b.getAmount().subtract(paymentRepository.sumByBill(billId)).longValue());
         String url = "https://img.vietqr.io/image/" + bankId + "-" + accountNumber + "-compact2.png"
                 + "?amount=" + remaining
                 + "&addInfo=" + URLEncoder.encode(b.getTransferContent(), StandardCharsets.UTF_8)

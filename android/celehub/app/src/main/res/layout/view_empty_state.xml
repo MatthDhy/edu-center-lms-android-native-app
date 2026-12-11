@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/emptyStateRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="24dp"
+    android:visibility="gone">
+
+    <ImageView
+        android:id="@+id/ivEmptyIcon"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="@drawable/bg_circle"
+        android:backgroundTint="@color/color_primary_container"
+        android:importantForAccessibility="no"
+        android:padding="12dp"
+        android:src="@drawable/ic_description"
+        app:tint="@color/color_primary" />
+
+    <TextView
+        android:id="@+id/tvEmptyTitle"
+        style="@style/TextAppearance.Celehub.Title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:gravity="center" />
+
+    <TextView
+        android:id="@+id/tvEmptySub"
+        style="@style/TextAppearance.Celehub.Body"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:textColor="@color/color_text_muted" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnEmptyRetry"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/touch_min"
+        android:layout_marginTop="12dp"
+        android:fontFamily="@font/inter_semibold"
+        android:text="@string/common_retry"
+        android:textAllCaps="false"
+        android:textColor="@color/color_primary"
+        android:textSize="@dimen/text_body"
+        android:visibility="gone"
+        app:backgroundTint="@color/color_primary_container"
+        app:cornerRadius="12dp" />
+</LinearLayout>

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -18,6 +17,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.RowMapper;
 
 import com.celehub.backend.course.Course;
@@ -54,18 +54,20 @@ class GradesServiceQuizModeTest {
         AuthUser teacher = new AuthUser(2L, "gv@celehub.vn", Role.TEACHER);
         when(courseService.requireAccess(teacher, 3L)).thenReturn(c);
         when(jdbc.query(anyString(), any(RowMapper.class), eq(3L)))
-                .thenReturn(List.<Object[]>of(new Object[]{10L, "An"}));
-        when(jdbc.query(anyString(), any(RowMapper.class), eq(10L), eq(3L)))
-                .thenReturn(List.of(new GradesService.Entry(1L, "Đề EXAM", 8.0, 10.0, now, "QUIZ", "GRADED", null)))
+                .thenReturn(List.<Object[]>of(new Object[]{10L, "An"}))
                 .thenReturn(List.of());
 
         ClassGrades cg = service.classGrades(teacher, 3L);
-        assertEquals(8.0, cg.classAvg());
+        assertEquals(1, cg.students().size());
 
-        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        verify(jdbc, org.mockito.Mockito.atLeast(2)).query(sqlCaptor.capture(), any(RowMapper.class), eq(10L), eq(3L));
-        boolean hasExamFilter = sqlCaptor.getAllValues().stream()
+        ArgumentCaptor<String> mapperSql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc, org.mockito.Mockito.atLeast(2)).query(mapperSql.capture(), any(RowMapper.class), eq(10L), eq(3L));
+        boolean hasExamFilterMine = mapperSql.getAllValues().stream()
                 .anyMatch(sql -> sql.contains("quiz_attempts") && sql.contains("q.mode = 'EXAM'"));
-        assertEquals(true, hasExamFilter);
+        assertEquals(true, hasExamFilterMine);
+
+        ArgumentCaptor<String> batchSql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).query(batchSql.capture(), any(RowCallbackHandler.class), eq(3L));
+        assertEquals(true, batchSql.getValue().contains("q.mode = 'EXAM'"));
     }
 }

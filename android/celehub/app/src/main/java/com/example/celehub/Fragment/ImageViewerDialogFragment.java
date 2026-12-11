@@ -134,6 +134,7 @@ public class ImageViewerDialogFragment extends DialogFragment {
     }
 
     private void showError() {
+        if (!isAdded() || getView() == null || tvError == null) return;
         progressBar.setVisibility(View.GONE);
         subsamplingImageView.setVisibility(View.GONE);
         tvError.setVisibility(View.VISIBLE);
@@ -161,6 +162,12 @@ public class ImageViewerDialogFragment extends DialogFragment {
             Glide.with(this).clear(downloadTarget);
             downloadTarget = null;
         }
+        if (subsamplingImageView != null) {
+            subsamplingImageView.recycle();
+            subsamplingImageView = null;
+        }
+        progressBar = null;
+        tvError = null;
         super.onDestroyView();
     }
 }

@@ -41,7 +41,7 @@ public class ReminderService {
         this.notificationService = notificationService;
     }
 
-    @Scheduled(cron = "0 */15 * * * *")
+    @Scheduled(cron = "0 */15 * * * *", zone = "Asia/Ho_Chi_Minh")
     public void remindDueSoon() {
         remindDueSoon(LocalDateTime.now());
     }
@@ -164,7 +164,7 @@ public class ReminderService {
         return sent;
     }
 
-    @Scheduled(cron = "0 30 7 * * *")
+    @Scheduled(cron = "0 30 7 * * *", zone = "Asia/Ho_Chi_Minh")
     public void remindGrading() {
         long today = LocalDate.now().toEpochDay();
         List<Map<String, Object>> rows = jdbc.queryForList("""

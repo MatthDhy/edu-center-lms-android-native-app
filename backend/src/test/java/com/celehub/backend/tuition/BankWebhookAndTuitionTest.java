@@ -1,6 +1,7 @@
 package com.celehub.backend.tuition;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -23,11 +24,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 
+import com.celehub.backend.common.AppException;
 import com.celehub.backend.course.Course;
 import com.celehub.backend.course.CourseService;
 import com.celehub.backend.course.EnrollmentRepository;
 import com.celehub.backend.notification.NotificationService;
+import com.celehub.backend.security.AuthUser;
 import com.celehub.backend.user.Role;
 import com.celehub.backend.user.User;
 import com.celehub.backend.user.UserRepository;
@@ -159,6 +163,42 @@ class BankWebhookAndTuitionTest {
                 any(),
                 eq("TUITION"),
                 eq(50L));
+    }
+
+    @Test
+    void confirmCash_usesPessimisticLockAndRejectsWhenRemainingNonPositive() {
+        TuitionBill bill = mock(TuitionBill.class);
+        when(bill.getStatus()).thenReturn(TuitionStatus.UNPAID);
+        when(bill.getAmount()).thenReturn(BigDecimal.valueOf(1_000_000));
+        when(billRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(bill));
+        when(paymentRepository.sumByBill(50L)).thenReturn(BigDecimal.valueOf(1_000_000));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> tuitionService.confirmCash(new AuthUser(1L, "admin@celehub.vn", Role.ADMIN), 50L));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        verify(billRepository).findByIdForUpdate(50L);
+        verify(bill).markPaid();
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    void webhookController_catchesUnexpectedRuntimeException_logsAndReturns200ErrorLogged() {
+        TuitionService mockService = mock(TuitionService.class);
+        UnmatchedLogService mockLog = mock(UnmatchedLogService.class);
+        when(mockService.processBank(eq("SEPAY_777"), eq("HP1C2TXYZ"), eq(new BigDecimal("300000"))))
+                .thenThrow(new RuntimeException("transient error"));
+
+        BankWebhookController controller = new BankWebhookController(mockService, mockLog, "secret-key");
+        Map<String, Object> body = new HashMap<>();
+        body.put("id", 777);
+        body.put("transferType", "in");
+        body.put("content", "HP1C2TXYZ");
+        body.put("transferAmount", 300000);
+
+        Map<String, Object> res = controller.bank("Apikey secret-key", null, body);
+        assertEquals(true, res.get("success"));
+        assertEquals("ERROR_LOGGED", res.get("result"));
+        verify(mockLog).logUnmatched("SEPAY_777", new BigDecimal("300000"), "HP1C2TXYZ", "WEBHOOK_ERROR");
     }
 
     @FunctionalInterface

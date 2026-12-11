@@ -86,6 +86,8 @@ export function QuizResultsModal({ open, onOpenChange, quizId }: QuizResultsModa
       toast.success('Đã công bố đáp án cho học viên');
       setReleaseOpen(false);
       await qc.invalidateQueries({ queryKey: queryKeys.quizResults(quizId) });
+      void qc.invalidateQueries({ queryKey: queryKeys.quizPreview(quizId) });
+      void qc.invalidateQueries({ queryKey: ['courses'] });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Không thể công bố đáp án');
     } finally {

@@ -5,6 +5,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -24,12 +28,25 @@ import com.celehub.backend.common.AppException;
 @RestController
 @RequestMapping("/api/webhooks")
 public class BankWebhookController {
+    private static final Logger log = LoggerFactory.getLogger(BankWebhookController.class);
     private final TuitionService tuitionService;
+    private final UnmatchedLogService unmatchedLogService;
     private final String secret;
 
-    public BankWebhookController(TuitionService tuitionService, @Value("${app.bank.webhook-secret:}") String secret) {
+    public BankWebhookController(TuitionService tuitionService, String secret) {
+        this(tuitionService, (UnmatchedLogService) null, secret);
+    }
+
+    public BankWebhookController(TuitionService tuitionService, UnmatchedLogService unmatchedLogService, String secret) {
         this.tuitionService = tuitionService;
+        this.unmatchedLogService = unmatchedLogService;
         this.secret = secret;
+    }
+
+    @Autowired
+    public BankWebhookController(TuitionService tuitionService, ObjectProvider<UnmatchedLogService> unmatchedLogServiceProvider,
+                                 @Value("${app.bank.webhook-secret:}") String secret) {
+        this(tuitionService, unmatchedLogServiceProvider.getIfAvailable(), secret);
     }
 
     @PostMapping("/bank")
@@ -56,6 +73,16 @@ public class BankWebhookController {
             return Map.of("success", true, "result", result);
         } catch (DataIntegrityViolationException ex) {
             return Map.of("success", true, "result", "DUPLICATE");
+        } catch (Exception ex) {
+            log.error("SePay webhook processing failed for txnId={}: {}", txn, ex.getMessage(), ex);
+            if (unmatchedLogService != null) {
+                try {
+                    unmatchedLogService.logUnmatched(txn, amount, content, "WEBHOOK_ERROR");
+                } catch (Exception logEx) {
+                    log.warn("Could not record WEBHOOK_ERROR for txnId={}: {}", txn, logEx.getMessage());
+                }
+            }
+            return Map.of("success", true, "result", "ERROR_LOGGED");
         }
     }
 

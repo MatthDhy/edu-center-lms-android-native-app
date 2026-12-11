@@ -41,6 +41,12 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, Long> 
     @Query("SELECT a FROM QuizAttempt a JOIN FETCH a.student WHERE a.quiz.id = :quizId ORDER BY a.attemptNo DESC, a.id DESC")
     List<QuizAttempt> findByQuiz(@Param("quizId") Long quizId);
 
+    @Query("""
+            SELECT a.quiz.id, a.student.id, a.attemptNo, a.score
+            FROM QuizAttempt a
+            WHERE a.quiz.id IN :ids AND a.submittedAt IS NOT NULL""")
+    List<Object[]> findSubmittedSummaryByQuizIds(@Param("ids") Collection<Long> ids);
+
     long countByQuizId(Long quizId);
 
     @Query("SELECT COUNT(a) FROM QuizAttempt a WHERE a.quiz.id = :quizId AND a.submittedAt IS NOT NULL")

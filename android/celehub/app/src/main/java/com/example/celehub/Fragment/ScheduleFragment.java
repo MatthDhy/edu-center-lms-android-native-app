@@ -75,7 +75,7 @@ public class ScheduleFragment extends Fragment {
         isTeacher = "TEACHER".equals(SessionManager.get(requireContext()).getRole());
         ChildHeader.bind(this, view, isTeacher ? "Lịch dạy" : "Lịch học");
 
-        Calendar today = Calendar.getInstance();
+        Calendar today = Calendar.getInstance(VN);
         weekStart = mondayOf(today);
         selectedKey = key(today);
 
@@ -101,7 +101,7 @@ public class ScheduleFragment extends Fragment {
 
     private void shiftWeek(int delta) {
         weekStart.add(Calendar.DAY_OF_MONTH, 7 * delta);
-        String todayKey = key(Calendar.getInstance());
+        String todayKey = key(Calendar.getInstance(VN));
         Calendar end = (Calendar) weekStart.clone();
         end.add(Calendar.DAY_OF_MONTH, 6);
         boolean containsToday = todayKey.compareTo(key(weekStart)) >= 0 && todayKey.compareTo(key(end)) <= 0;
@@ -122,14 +122,16 @@ public class ScheduleFragment extends Fragment {
         picker.addOnPositiveButtonClickListener(selection -> {
             Calendar u = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
             u.setTimeInMillis(selection);
-            Calendar picked = Calendar.getInstance();
+            Calendar picked = Calendar.getInstance(VN);
             picked.clear();
             picked.set(u.get(Calendar.YEAR), u.get(Calendar.MONTH), u.get(Calendar.DAY_OF_MONTH));
             weekStart = mondayOf(picked);
             selectedKey = key(picked);
             loadWeek();
         });
-        picker.show(getParentFragmentManager(), "schedule_date");
+        if (isAdded() && !getParentFragmentManager().isStateSaved()) {
+            picker.show(getParentFragmentManager(), "schedule_date");
+        }
     }
 
     // ===================== Gọi API =====================
@@ -206,7 +208,7 @@ public class ScheduleFragment extends Fragment {
         LinearLayout row = v.findViewById(R.id.llDays);
         row.removeAllViews();
         LayoutInflater inflater = LayoutInflater.from(requireContext());
-        String todayKey = key(Calendar.getInstance());
+        String todayKey = key(Calendar.getInstance(VN));
         int primary = requireContext().getColor(R.color.color_primary);
 
         for (int i = 0; i < 7; i++) {
@@ -376,7 +378,7 @@ public class ScheduleFragment extends Fragment {
 
     private static Calendar parseKey(String key) {
         String[] p = key.split("-");
-        Calendar c = Calendar.getInstance();
+        Calendar c = Calendar.getInstance(VN);
         c.clear();
         c.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2]));
         return c;

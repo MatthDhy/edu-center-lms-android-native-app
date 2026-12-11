@@ -163,6 +163,8 @@ export function TeacherCourseDetailPage() {
       toast.success('Đã tạo phiên điểm danh');
       setCreateSessionOpen(false);
       void qc.invalidateQueries({ queryKey: queryKeys.attendanceSessions(courseId) });
+      void qc.invalidateQueries({ queryKey: ['attendance', 'stats', courseId] });
+      void qc.invalidateQueries({ queryKey: queryKeys.teacherHome });
       setProjectorSessionId(res.data.id);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Không thể tạo phiên điểm danh');
@@ -242,6 +244,7 @@ export function TeacherCourseDetailPage() {
       setCreateQuizOpen(false);
       setQuizTitle('');
       void qc.invalidateQueries({ queryKey: queryKeys.courseQuizzes(courseId) });
+      void qc.invalidateQueries({ queryKey: ['teacher', 'quizzes'] });
       navigate(`/teacher/quizzes/${res.data.id}/edit`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Không thể tạo Quiz');
@@ -905,7 +908,10 @@ export function TeacherCourseDetailPage() {
           onOpenChange={setImportOpen}
           courses={[course]}
           defaultCourseId={courseId}
-          onImported={() => void qc.invalidateQueries({ queryKey: queryKeys.courseQuizzes(courseId) })}
+          onImported={() => {
+            void qc.invalidateQueries({ queryKey: queryKeys.courseQuizzes(courseId) });
+            void qc.invalidateQueries({ queryKey: ['teacher', 'quizzes'] });
+          }}
         />
 
         <QuizResultsDialog

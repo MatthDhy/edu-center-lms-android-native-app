@@ -125,4 +125,29 @@
     <string name="quiz_import_c0_hint">Chọn Bài mặc định cho câu chưa gắn chủ đề…</string>
     <string name="quiz_import_c0_inherit">Tự kế thừa chủ đề từ câu liền trước</string>
     <string name="quiz_diff_stats_title">Thống kê theo độ khó</string>
+
+    <!-- A13: UX Redesign & Xem PDF trong app -->
+    <string name="assign_search_hint">Tìm bài tập, môn học...</string>
+    <string name="assign_filter_all_courses">Tất cả lớp</string>
+    <string name="assign_type_essay">Bài tập</string>
+    <string name="assign_type_practice">Ôn tập</string>
+    <string name="assign_type_exam">Kiểm tra</string>
+    <string name="assign_section_urgent">Cần xử lý / Quá hạn</string>
+    <string name="assign_section_today">Hôm nay</string>
+    <string name="assign_section_week">Tuần này</string>
+    <string name="assign_section_later">Muộn hơn</string>
+    <string name="common_open_external">Mở bằng ứng dụng ngoài</string>
+    <string name="course_search_materials_hint">Tìm tài liệu theo tên...</string>
+    <string name="knowledge_open_in_course">Mở trong khóa học</string>
+    <string name="pdf_viewer_title">Tài liệu PDF</string>
+    <string name="pdf_page_indicator">Trang %1$d / %2$d</string>
+    <string name="pdf_prev_page">Trang trước</string>
+    <string name="pdf_next_page">Trang sau</string>
+    <string name="pdf_jump_title">Chuyển tới trang</string>
+    <string name="pdf_jump_hint">Nhập số trang (1–%1$d)</string>
+    <string name="pdf_loading">Đang tải tài liệu PDF...</string>
+    <string name="pdf_error_load">Không thể tải hoặc hiển thị tệp PDF này.</string>
+    <string name="pdf_error_too_large">Tệp PDF vượt quá 20 MB. Vui lòng mở bằng ứng dụng ngoài.</string>
+    <string name="pdf_error_protected">Tệp PDF bị khóa mật khẩu hoặc hỏng định dạng.</string>
+    <string name="pdf_external_hint">Mở bằng ứng dụng ngoài</string>
 </resources>

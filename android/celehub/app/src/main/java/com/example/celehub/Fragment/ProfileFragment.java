@@ -14,7 +14,6 @@ import android.widget.Toast;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
@@ -152,23 +151,28 @@ public class ProfileFragment extends Fragment {
     }
 
     private void buildAppGroup(LinearLayout group) {
-        addSwitchRow(group, R.drawable.ic_dark_mode, "Giao diện tối", false);
         addRow(group, R.drawable.ic_language, "Ngôn ngữ", "Tiếng Việt", true,
-                () -> toast("Ngôn ngữ"));
+                () -> showInfoDialog("Ngôn ngữ hiển thị", "Ứng dụng hiện sử dụng hoàn toàn Tiếng Việt chuẩn xác."));
         addRow(group, R.drawable.ic_nav_notifications, "Thông báo", null, true,
                 () -> openChild(new NotificationFragment()));
-        addSwitchRow(group, R.drawable.ic_security, "Xác thực sinh trắc học", true);
     }
 
     private void buildSupportGroup(LinearLayout group) {
-        addRow(group, R.drawable.ic_call, "Hotline", "1800 xxxx", false,
-                () -> toast("Hotline"));
-        addRow(group, R.drawable.ic_chat, "Zalo", null, true,
-                () -> toast("Zalo"));
-        addRow(group, R.drawable.ic_home_quiz, "FAQ", null, true,
-                () -> toast("FAQ"));
-        addRow(group, R.drawable.ic_description, "Điều khoản & Chính sách", null, true,
-                () -> toast("Điều khoản & Chính sách"));
+        addRow(group, R.drawable.ic_call, "Hỗ trợ trung tâm", "Liên hệ văn phòng", true,
+                () -> showInfoDialog("Thông tin hỗ trợ", "Vui lòng liên hệ văn phòng trung tâm CeLeHub hoặc giảng viên phụ trách lớp khi cần hỗ trợ học vụ và học phí."));
+        addRow(group, R.drawable.ic_home_quiz, "Câu hỏi thường gặp (FAQ)", null, true,
+                () -> showInfoDialog("Câu hỏi thường gặp", "• Điểm danh QR: Mở Trang chủ → Điểm danh để quét mã hoặc nhập PIN 6 số.\n• Nộp bài & Quiz: Kiểm tra mục Cần làm gấp trên Trang chủ hoặc tab Bài tập.\n• Học phí: Thanh toán qua VietQR và đối soát tự động sau vài giây."));
+        addRow(group, R.drawable.ic_description, "Điều khoản & Quy chế lớp", null, true,
+                () -> showInfoDialog("Điều khoản & Quy chế", "Bài kiểm tra (EXAM) giới hạn số lần thoát ứng dụng theo quy định của giảng viên. Đáp án được công bố theo chính sách từng đề."));
+    }
+
+    private void showInfoDialog(String title, String message) {
+        if (!isAdded()) return;
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton("Đóng", null)
+                .show();
     }
 
     private void addRow(LinearLayout group, @DrawableRes int icon, String title,
@@ -184,17 +188,6 @@ public class ProfileFragment extends Fragment {
         row.setOnClickListener(v -> onClick.run());
     }
 
-    private void addSwitchRow(LinearLayout group, @DrawableRes int icon, String title,
-                              boolean checked) {
-        View row = inflateRow(group, icon, title);
-
-        row.findViewById(R.id.ivChevron).setVisibility(View.GONE);
-        SwitchCompat switchView = row.findViewById(R.id.switchView);
-        switchView.setVisibility(View.VISIBLE);
-        switchView.setChecked(checked);
-        row.setOnClickListener(v -> switchView.toggle());
-    }
-
     private View inflateRow(LinearLayout group, @DrawableRes int icon, String title) {
         View row = getLayoutInflater().inflate(R.layout.item_setting_row, group, false);
         ((ImageView) row.findViewById(R.id.ivIcon)).setImageResource(icon);
@@ -202,10 +195,6 @@ public class ProfileFragment extends Fragment {
         group.addView(row);
         return row;
     }
-
-    // ------------------------------------------------------------------
-    // Mở màn con và đăng xuất
-    // ------------------------------------------------------------------
 
     /** Mở màn con trong vùng nội dung của MainActivity (thanh dưới vẫn còn). */
     private void openChild(Fragment fragment) {

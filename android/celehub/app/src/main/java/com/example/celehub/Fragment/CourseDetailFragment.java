@@ -1,12 +1,13 @@
 package com.example.celehub.Fragment;
 
-import android.content.ActivityNotFoundException;
-import android.content.Intent;
-import android.net.Uri;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -15,11 +16,16 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.widget.NestedScrollView;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -39,9 +45,11 @@ import com.example.celehub.Model.UpdateCourseCurriculumRequest;
 import com.example.celehub.Model.UpdateMaterialRequest;
 import com.example.celehub.R;
 import com.example.celehub.Util.ChildHeader;
+import com.example.celehub.Util.FileUtils;
 import com.example.celehub.Util.HomeFormat;
 import com.example.celehub.Util.NotificationRouter;
 import com.example.celehub.Util.StatusChip;
+import com.example.celehub.Util.UiStateHelper;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -51,24 +59,44 @@ public class CourseDetailFragment extends Fragment {
 
     private static final String ARG_ID = "course_id";
     private static final String ARG_NAME = "course_name";
+    private static final String ARG_TARGET_TOPIC_ID = "target_topic_id";
     private static final String CLASSIFY_TOPIC_KEY = "course_classify_material_topic";
 
     private final List<Call<?>> activeCalls = new ArrayList<>();
+    private final Set<Long> expandedChapters = new HashSet<>();
     private long courseId;
     private String courseName = "";
+    @Nullable private Long targetTopicId;
     private Long curriculumRootId;
     private boolean isTeacher;
     private boolean showAllLessons = false;
     private boolean notFoundHandled = false;
     private boolean showLessonsTab = false;
+    private boolean hasInitializedExpanded = false;
+    private String materialSearchQuery = "";
+    @Nullable private CourseMaterialTreeDto lastMaterialTree;
     @Nullable private Long pendingClassifyMaterialId;
     @Nullable private String pendingClassifyPageHint;
 
+    private SwipeRefreshLayout swipeRefresh;
+    private NestedScrollView nsvCourseDetail;
+    private View viewSkeletonMaterials, viewEmptyMaterials;
+    private EditText etSearchMaterials;
+
     public static CourseDetailFragment newInstance(long courseId, String courseName) {
+        return newInstance(courseId, courseName, null);
+    }
+
+    public static CourseDetailFragment newInstance(long courseId,
+                                                   String courseName,
+                                                   @Nullable Long targetTopicId) {
         CourseDetailFragment f = new CourseDetailFragment();
         Bundle args = new Bundle();
         args.putLong(ARG_ID, courseId);
         args.putString(ARG_NAME, courseName);
+        if (targetTopicId != null && targetTopicId > 0L) {
+            args.putLong(ARG_TARGET_TOPIC_ID, targetTopicId);
+        }
         f.setArguments(args);
         return f;
     }
@@ -82,12 +110,37 @@ public class CourseDetailFragment extends Fragment {
 
         courseId = getArguments() != null ? getArguments().getLong(ARG_ID, 0L) : 0L;
         String name = getArguments() != null ? getArguments().getString(ARG_NAME, "") : "";
+        long tidArg = getArguments() != null ? getArguments().getLong(ARG_TARGET_TOPIC_ID, -1L) : -1L;
+        targetTopicId = tidArg > 0L ? tidArg : null;
         courseName = name;
         if (courseId <= 0) {
             if (!getParentFragmentManager().isStateSaved()) getParentFragmentManager().popBackStack();
             return view;
         }
         isTeacher = "TEACHER".equals(SessionManager.get(requireContext()).getRole());
+
+        swipeRefresh = view.findViewById(R.id.swipeRefresh);
+        nsvCourseDetail = view.findViewById(R.id.nsvCourseDetail);
+        viewSkeletonMaterials = view.findViewById(R.id.viewSkeletonMaterials);
+        viewEmptyMaterials = view.findViewById(R.id.viewEmptyMaterials);
+        etSearchMaterials = view.findViewById(R.id.etSearchMaterials);
+
+        if (swipeRefresh != null) {
+            swipeRefresh.setColorSchemeResources(R.color.color_primary);
+            swipeRefresh.setOnRefreshListener(this::reloadAll);
+        }
+        if (etSearchMaterials != null) {
+            etSearchMaterials.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+                @Override public void afterTextChanged(Editable s) {
+                    materialSearchQuery = s != null ? s.toString() : "";
+                    if (lastMaterialTree != null) {
+                        bindMaterialTree(lastMaterialTree);
+                    }
+                }
+            });
+        }
 
         ChildHeader.bind(this, view, isTeacher && !name.isEmpty() ? name : "Chi tiết môn học");
         text(view, R.id.tvDetailName).setText(name);
@@ -151,11 +204,15 @@ public class CourseDetailFragment extends Fragment {
         view.findViewById(R.id.tabLessons).setOnClickListener(v -> { showLessonsTab = true; applySectionTabs(view); });
         applySectionTabs(view);
 
+        reloadAll();
+        return view;
+    }
+
+    private void reloadAll() {
         loadCourse();
         loadMaterials();
         loadLessons();
         if (isTeacher) loadStudents();
-        return view;
     }
 
     @Override
@@ -164,6 +221,12 @@ public class CourseDetailFragment extends Fragment {
             c.cancel();
         }
         activeCalls.clear();
+        UiStateHelper.showSkeleton(viewSkeletonMaterials, false);
+        swipeRefresh = null;
+        nsvCourseDetail = null;
+        viewSkeletonMaterials = null;
+        viewEmptyMaterials = null;
+        etSearchMaterials = null;
         super.onDestroyView();
     }
 
@@ -181,11 +244,12 @@ public class CourseDetailFragment extends Fragment {
     private void styleTabPill(TextView tab, boolean active) {
         if (active) {
             tab.setBackgroundResource(R.drawable.bg_round_12);
-            tab.setBackgroundTintList(android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE));
-            tab.setTextColor(0xFF18181B);
+            tab.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(requireContext(), R.color.white)));
+            tab.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_on_surface));
         } else {
             tab.setBackground(null);
-            tab.setTextColor(0xFF6B7280);
+            tab.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_text_muted));
         }
     }
 
@@ -229,8 +293,8 @@ public class CourseDetailFragment extends Fragment {
             card.setRadius(16 * density);
             card.setCardElevation(0f);
             card.setStrokeWidth(Math.round(1 * density));
-            card.setStrokeColor(0xFFE5E7EB);
-            card.setCardBackgroundColor(android.graphics.Color.WHITE);
+            card.setStrokeColor(ContextCompat.getColor(requireContext(), R.color.color_outline));
+            card.setCardBackgroundColor(ContextCompat.getColor(requireContext(), R.color.white));
 
             LinearLayout row = new LinearLayout(requireContext());
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -245,14 +309,14 @@ public class CourseDetailFragment extends Fragment {
             String topic = l.getTopic() != null && !l.getTopic().trim().isEmpty() ? l.getTopic() : "Buổi " + (i + 1);
             tvTitle.setText(topic);
             tvTitle.setTextSize(14f);
-            tvTitle.setTextColor(0xFF18181B);
+            tvTitle.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_on_surface));
             col.addView(tvTitle);
 
             String room = l.getRoom() != null && !l.getRoom().trim().isEmpty() ? " · Phòng " + l.getRoom() : "";
             TextView tvMeta = new TextView(requireContext());
             tvMeta.setText(HomeFormat.dateTime(l.getStartTime()) + room);
             tvMeta.setTextSize(12f);
-            tvMeta.setTextColor(0xFF6B7280);
+            tvMeta.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_text_muted));
             col.addView(tvMeta);
             row.addView(col);
 
@@ -294,6 +358,10 @@ public class CourseDetailFragment extends Fragment {
     }
 
     private void loadMaterials() {
+        if (lastMaterialTree == null) {
+            UiStateHelper.showSkeleton(viewSkeletonMaterials, true);
+            UiStateHelper.hideEmpty(viewEmptyMaterials);
+        }
         boolean hideEmpty = !isTeacher && !showAllLessons;
         Call<ApiResponse<CourseMaterialTreeDto>> call = ApiClient.get(requireContext())
                 .getMaterialTree(courseId, hideEmpty);
@@ -304,15 +372,35 @@ public class CourseDetailFragment extends Fragment {
                                            Response<ApiResponse<CourseMaterialTreeDto>> res) {
                         activeCalls.remove(call);
                         if (call.isCanceled() || !isAdded() || getView() == null) return;
+                        if (swipeRefresh != null) swipeRefresh.setRefreshing(false);
+                        UiStateHelper.showSkeleton(viewSkeletonMaterials, false);
                         CourseMaterialTreeDto tree = dataOrToast(res, "Không tải được tài liệu");
-                        if (tree != null) bindMaterialTree(tree);
+                        if (tree != null) {
+                            bindMaterialTree(tree);
+                        } else if (lastMaterialTree == null) {
+                            UiStateHelper.showEmpty(viewEmptyMaterials,
+                                    "Không tải được tài liệu",
+                                    "Vui lòng thử lại sau.",
+                                    R.drawable.ic_description,
+                                    CourseDetailFragment.this::loadMaterials);
+                        }
                     }
 
                     @Override
                     public void onFailure(Call<ApiResponse<CourseMaterialTreeDto>> call, Throwable t) {
                         activeCalls.remove(call);
                         if (call.isCanceled() || !isAdded() || getView() == null) return;
-                        networkError();
+                        if (swipeRefresh != null) swipeRefresh.setRefreshing(false);
+                        UiStateHelper.showSkeleton(viewSkeletonMaterials, false);
+                        if (lastMaterialTree == null) {
+                            UiStateHelper.showEmpty(viewEmptyMaterials,
+                                    "Chưa kết nối được máy chủ",
+                                    ApiErrors.NETWORK_ERROR,
+                                    R.drawable.ic_description,
+                                    CourseDetailFragment.this::loadMaterials);
+                        } else {
+                            networkError();
+                        }
                     }
                 });
     }
@@ -399,6 +487,7 @@ public class CourseDetailFragment extends Fragment {
     private void bindMaterialTree(CourseMaterialTreeDto tree) {
         View view = getView();
         if (view == null) return;
+        this.lastMaterialTree = tree;
         curriculumRootId = tree.getCurriculumRootId();
 
         TextView tvCurr = view.findViewById(R.id.tvCurriculumLabel);
@@ -414,38 +503,111 @@ public class CourseDetailFragment extends Fragment {
             swAll.setVisibility(View.GONE);
         }
 
+        List<CourseMaterialTreeDto.ChapterNode> chapters = tree.getChapters();
+        if (!hasInitializedExpanded && !chapters.isEmpty()) {
+            Long matchedChapterKey = null;
+            if (targetTopicId != null) {
+                for (int i = 0; i < chapters.size(); i++) {
+                    CourseMaterialTreeDto.ChapterNode ch = chapters.get(i);
+                    long key = ch.getChapterId() != null ? ch.getChapterId() : -(i + 1L);
+                    if (targetTopicId.equals(ch.getChapterId())) {
+                        matchedChapterKey = key;
+                        break;
+                    }
+                    for (CourseMaterialTreeDto.LessonNode ln : ch.getLessons()) {
+                        if (targetTopicId.equals(ln.getLessonId())) {
+                            matchedChapterKey = key;
+                            break;
+                        }
+                    }
+                    if (matchedChapterKey != null) break;
+                }
+            }
+            expandedChapters.clear();
+            if (matchedChapterKey != null) {
+                expandedChapters.add(matchedChapterKey);
+            } else {
+                for (int i = 0; i < chapters.size(); i++) {
+                    CourseMaterialTreeDto.ChapterNode ch = chapters.get(i);
+                    expandedChapters.add(ch.getChapterId() != null ? ch.getChapterId() : -(i + 1L));
+                }
+            }
+            hasInitializedExpanded = true;
+        }
+
         LinearLayout container = view.findViewById(R.id.llMaterials);
         container.removeAllViews();
 
+        String q = materialSearchQuery.trim().toLowerCase(Locale.ROOT);
+        boolean filtering = !q.isEmpty();
         LayoutInflater inflater = LayoutInflater.from(requireContext());
         int totalRendered = 0;
+        View targetScrollView = null;
 
-        for (CourseMaterialTreeDto.ChapterNode ch : tree.getChapters()) {
+        for (int i = 0; i < chapters.size(); i++) {
+            CourseMaterialTreeDto.ChapterNode ch = chapters.get(i);
+            long chapKey = ch.getChapterId() != null ? ch.getChapterId() : -(i + 1L);
+
+            List<MaterialItem> filteredChapMats = filterMaterials(ch.getMaterials(), q);
+            List<CourseMaterialTreeDto.LessonNode> lessons = ch.getLessons();
+            int filteredCount = filteredChapMats.size();
+            for (CourseMaterialTreeDto.LessonNode ln : lessons) {
+                filteredCount += filterMaterials(ln.getMaterials(), q).size();
+            }
+            if (filtering && filteredCount == 0) {
+                continue;
+            }
+
             View chView = inflater.inflate(R.layout.item_material_chapter_header, container, false);
             text(chView, R.id.tvChapterName).setText(ch.getChapterName() != null ? ch.getChapterName() : "");
-            int chTotal = ch.getMaterials().size();
-            for (CourseMaterialTreeDto.LessonNode ln : ch.getLessons()) {
-                chTotal += ln.getMaterials().size();
+            text(chView, R.id.tvChapterCount).setText(filteredCount + " tài liệu");
+            ImageView ivExpand = chView.findViewById(R.id.ivChapterExpand);
+
+            LinearLayout chContent = new LinearLayout(requireContext());
+            chContent.setOrientation(LinearLayout.VERTICAL);
+            chContent.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            boolean expanded = filtering || expandedChapters.contains(chapKey);
+            chContent.setVisibility(expanded ? View.VISIBLE : View.GONE);
+            if (ivExpand != null) {
+                ivExpand.setRotation(expanded ? 180f : 0f);
             }
-            text(chView, R.id.tvChapterCount).setText(chTotal + " tài liệu");
+            chView.setOnClickListener(v -> {
+                boolean nowOpen = chContent.getVisibility() != View.VISIBLE;
+                chContent.setVisibility(nowOpen ? View.VISIBLE : View.GONE);
+                if (nowOpen) expandedChapters.add(chapKey);
+                else expandedChapters.remove(chapKey);
+                if (ivExpand != null) {
+                    ivExpand.setRotation(nowOpen ? 180f : 0f);
+                }
+            });
+
             container.addView(chView);
+            if (targetTopicId != null && targetTopicId.equals(ch.getChapterId())) {
+                targetScrollView = chView;
+            }
             totalRendered++;
 
-            if (!ch.getMaterials().isEmpty()) {
+            if (!filteredChapMats.isEmpty()) {
                 TextView tvChapMat = new TextView(requireContext());
                 tvChapMat.setText(R.string.mat_chapter_materials);
                 tvChapMat.setTextSize(12f);
                 tvChapMat.setTextColor(ContextCompat.getColor(requireContext(), R.color.color_text_muted));
                 float d = getResources().getDisplayMetrics().density;
                 tvChapMat.setPadding(Math.round(6 * d), Math.round(6 * d), 0, Math.round(2 * d));
-                container.addView(tvChapMat);
-                for (MaterialItem m : ch.getMaterials()) {
-                    container.addView(inflateMaterialRow(inflater, container, m, tree.isHasCurriculum()));
+                chContent.addView(tvChapMat);
+                for (MaterialItem m : filteredChapMats) {
+                    chContent.addView(inflateMaterialRow(inflater, chContent, m, tree.isHasCurriculum()));
                 }
             }
 
-            for (CourseMaterialTreeDto.LessonNode ln : ch.getLessons()) {
-                View lnView = inflater.inflate(R.layout.item_material_lesson_group, container, false);
+            for (CourseMaterialTreeDto.LessonNode ln : lessons) {
+                List<MaterialItem> filteredLnMats = filterMaterials(ln.getMaterials(), q);
+                if (filtering && filteredLnMats.isEmpty()) {
+                    continue;
+                }
+                View lnView = inflater.inflate(R.layout.item_material_lesson_group, chContent, false);
                 text(lnView, R.id.tvLessonName).setText(ln.getLessonName() != null ? ln.getLessonName() : "");
 
                 TextView tvPending = lnView.findViewById(R.id.tvLessonPending);
@@ -472,19 +634,25 @@ public class CourseDetailFragment extends Fragment {
                 }
 
                 LinearLayout llLnMats = lnView.findViewById(R.id.llLessonMaterials);
-                for (MaterialItem m : ln.getMaterials()) {
+                for (MaterialItem m : filteredLnMats) {
                     llLnMats.addView(inflateMaterialRow(inflater, llLnMats, m, tree.isHasCurriculum()));
                 }
-                container.addView(lnView);
+                chContent.addView(lnView);
+                if (targetTopicId != null && targetTopicId.equals(ln.getLessonId())) {
+                    targetScrollView = lnView;
+                }
             }
+            container.addView(chContent);
         }
 
-        List<MaterialItem> uncat = tree.getUncategorized();
+        List<MaterialItem> uncat = filterMaterials(tree.getUncategorized(), q);
         if (!uncat.isEmpty()) {
             if (tree.isHasCurriculum()) {
                 View uncatHdr = inflater.inflate(R.layout.item_material_chapter_header, container, false);
                 text(uncatHdr, R.id.tvChapterName).setText(R.string.topic_uncategorized);
                 text(uncatHdr, R.id.tvChapterCount).setText(uncat.size() + " tài liệu");
+                View ivExp = uncatHdr.findViewById(R.id.ivChapterExpand);
+                if (ivExp != null) ivExp.setVisibility(View.GONE);
                 container.addView(uncatHdr);
             }
             for (MaterialItem m : uncat) {
@@ -493,22 +661,71 @@ public class CourseDetailFragment extends Fragment {
             }
         }
 
-        TextView tvEmpty = view.findViewById(R.id.tvMaterialsEmpty);
-        tvEmpty.setText(tree.isHasCurriculum() && !isTeacher && !showAllLessons
-                ? getString(R.string.mat_empty_in_curriculum)
-                : "Chưa có tài liệu nào");
-        tvEmpty.setVisibility(totalRendered == 0 ? View.VISIBLE : View.GONE);
+        if (totalRendered == 0) {
+            String emptyMsg = filtering
+                    ? "Không tìm thấy tài liệu khớp từ khóa"
+                    : (tree.isHasCurriculum() && !isTeacher && !showAllLessons
+                            ? getString(R.string.mat_empty_in_curriculum)
+                            : "Chưa có tài liệu nào");
+            UiStateHelper.showEmpty(viewEmptyMaterials, emptyMsg, null,
+                    R.drawable.ic_description, filtering ? null : this::loadMaterials);
+        } else {
+            UiStateHelper.hideEmpty(viewEmptyMaterials);
+        }
+
+        if (targetScrollView != null && nsvCourseDetail != null) {
+            final View scrollAnchor = targetScrollView;
+            targetTopicId = null;
+            nsvCourseDetail.post(() -> {
+                if (!isAdded() || nsvCourseDetail == null) return;
+                int y = computeTopInScroll(scrollAnchor, nsvCourseDetail);
+                nsvCourseDetail.smoothScrollTo(0, Math.max(0, y - 24));
+            });
+        }
+    }
+
+    private static List<MaterialItem> filterMaterials(List<MaterialItem> source, String q) {
+        if (q.isEmpty()) return source;
+        List<MaterialItem> out = new ArrayList<>();
+        for (MaterialItem m : source) {
+            String title = m.getTitle() != null ? m.getTitle().toLowerCase(Locale.ROOT) : "";
+            String desc = m.getDescription() != null ? m.getDescription().toLowerCase(Locale.ROOT) : "";
+            String hint = m.getPageHint() != null ? m.getPageHint().toLowerCase(Locale.ROOT) : "";
+            if (title.contains(q) || desc.contains(q) || hint.contains(q)) {
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    private static int computeTopInScroll(View target, ViewGroup scrollRoot) {
+        int top = 0;
+        View current = target;
+        while (current != null && current != scrollRoot) {
+            top += current.getTop();
+            if (current.getParent() instanceof View) {
+                current = (View) current.getParent();
+            } else {
+                break;
+            }
+        }
+        return top;
     }
 
     private View inflateMaterialRow(LayoutInflater inflater, ViewGroup parent, MaterialItem m, boolean hasCurriculum) {
         View row = inflater.inflate(R.layout.item_material, parent, false);
+        String resolvedUrl = FileUtils.resolveUrl(m.getFileUrl());
+        ImageView ivIcon = row.findViewById(R.id.ivMaterialIcon);
+        if (ivIcon != null) {
+            ivIcon.setImageResource(FileUtils.isImageUrl(resolvedUrl) ? R.drawable.ic_image : R.drawable.ic_description);
+        }
         text(row, R.id.tvMaterialTitle).setText(m.getTitle());
 
         TextView desc = text(row, R.id.tvMaterialDesc);
         if (m.getDescription() == null || m.getDescription().trim().isEmpty()) {
             desc.setVisibility(View.GONE);
         } else {
-            desc.setText(m.getDescription());
+            desc.setText(m.getDescription().trim());
         }
 
         TextView tvHint = text(row, R.id.tvMaterialPageHint);
@@ -548,7 +765,7 @@ public class CourseDetailFragment extends Fragment {
             }
         }
 
-        row.setOnClickListener(v -> openFile(m.getFileUrl()));
+        row.setOnClickListener(v -> openMaterial(m));
         return row;
     }
 
@@ -773,18 +990,29 @@ public class CourseDetailFragment extends Fragment {
         }
     }
 
-    /** Mở tệp tài liệu bằng trình duyệt hoặc ứng dụng phù hợp. */
-    private void openFile(String url) {
-        if (url == null || url.isEmpty()) {
+    /** Mở PDF hoặc ảnh ngay trong app; các định dạng khác mở bằng ứng dụng ngoài. */
+    private void openMaterial(MaterialItem m) {
+        if (!isAdded()) return;
+        String url = FileUtils.resolveUrl(m.getFileUrl());
+        if (url.isEmpty()) {
             Toast.makeText(requireContext(), "Tài liệu này chưa có tệp", Toast.LENGTH_SHORT).show();
             return;
         }
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        } catch (ActivityNotFoundException e) {
-            Toast.makeText(requireContext(), "Không có ứng dụng nào mở được tệp này",
-                    Toast.LENGTH_SHORT).show();
+        FragmentManager fm = getParentFragmentManager();
+        if (FileUtils.isPdfUrl(url)) {
+            if (!fm.isStateSaved()) {
+                PdfViewerDialogFragment.newInstance(url, m.getTitle(), m.getPageHint())
+                        .show(fm, "pdf_viewer");
+            }
+            return;
         }
+        if (FileUtils.isImageUrl(url)) {
+            if (!fm.isStateSaved()) {
+                ImageViewerDialogFragment.newInstance(url).show(fm, "material_image_viewer");
+            }
+            return;
+        }
+        FileUtils.open(requireContext(), url);
     }
 
     /** "Gia Huy" -> "GH" (chữ cái đầu của từ đầu và từ cuối). */

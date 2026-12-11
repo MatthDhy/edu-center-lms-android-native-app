@@ -204,7 +204,8 @@ class QuizServiceContractTest {
         Quiz quiz = new Quiz(course, "Đề ảnh lẻ", null, 30, null, null);
         setId(quiz, 91L);
 
-        MockMultipartFile file = new MockMultipartFile("file", "formula.png", "image/png", new byte[]{1, 2, 3});
+        MockMultipartFile file = new MockMultipartFile("file", "formula.png", "image/png",
+                new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00});
         when(quizRepository.findDetail(91L)).thenReturn(Optional.of(quiz));
         when(imageProcessor.process(file, ImageProcessor.ImageProfile.QUIZ))
                 .thenReturn(new ImageProcessor.ProcessedImage(new byte[]{9, 9}, "image/png", "png", 320, 96));

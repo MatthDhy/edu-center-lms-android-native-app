@@ -51,6 +51,56 @@ public final class KatexViewHelper {
                                   @NonNull String textColorHex,
                                   int fontSizePx,
                                   @Nullable OnImageClickListener imageClickListener) {
+        String html = buildHtml(rawText, imageUrl, imageWidth, textColorHex, fontSizePx);
+        loadHtmlIntoWebView(webView, html, imageClickListener);
+    }
+
+    /** Hiển thị đoạn HTML tổng hợp (câu hỏi + đáp án + lời giải trong 1 WebView duy nhất) với KaTeX offline. */
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    public static void bindCompositeHtml(@NonNull WebView webView,
+                                         @NonNull String bodyHtml,
+                                         @Nullable String extraCss,
+                                         int fontSizePx,
+                                         @Nullable OnImageClickListener imageClickListener) {
+        String html = "<!DOCTYPE html><html><head>"
+                + "<meta charset=\"utf-8\"/>"
+                + ImageDisplay.KATEX_VIEWPORT_META
+                + "<link rel=\"stylesheet\" href=\"katex.min.css\"/>"
+                + "<style>\n"
+                + ImageDisplay.KATEX_WEBVIEW_CSS + "\n"
+                + "html, body { background: transparent; color: #1F2A5C; font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: "
+                + fontSizePx + "px; line-height: " + (fontSizePx >= 18 ? "1.6" : "1.55") + "; }\n"
+                + ".content { width: 100%; }\n"
+                + ".img-wrap { margin-top: 8px; text-align: center; }\n"
+                + (extraCss != null ? extraCss : "")
+                + "</style>"
+                + "<script src=\"katex.min.js\"></script>"
+                + "<script src=\"contrib/auto-render.min.js\"></script>"
+                + "</head><body>"
+                + "<div id=\"math-root\" class=\"content\">" + bodyHtml + "</div>"
+                + "<script>"
+                + "document.addEventListener('DOMContentLoaded', function() {"
+                + "  if (typeof renderMathInElement === 'function') {"
+                + "    renderMathInElement(document.getElementById('math-root'), {"
+                + "      delimiters: ["
+                + "        {left: '$$', right: '$$', display: true},"
+                + "        {left: '$', right: '$', display: false},"
+                + "        {left: '\\\\[', right: '\\\\]', display: true},"
+                + "        {left: '\\\\(', right: '\\\\)', display: false}"
+                + "      ],"
+                + "      throwOnError: false"
+                + "    });"
+                + "  }"
+                + "});"
+                + "</script>"
+                + "</body></html>";
+        loadHtmlIntoWebView(webView, html, imageClickListener);
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    private static void loadHtmlIntoWebView(@NonNull WebView webView,
+                                            @NonNull String html,
+                                            @Nullable OnImageClickListener imageClickListener) {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setAllowFileAccess(true);
@@ -75,8 +125,23 @@ public final class KatexViewHelper {
             }
         });
 
-        String html = buildHtml(rawText, imageUrl, imageWidth, textColorHex, fontSizePx);
         webView.loadDataWithBaseURL("file:///android_asset/katex/", html, "text/html", "UTF-8", null);
+    }
+
+    public static String escapeHtml(@Nullable String s) {
+        return escapeHtmlPreserveLatex(s == null ? "" : s).replace("\n", "<br/>");
+    }
+
+    public static String clickableImgHtml(@Nullable String imageUrl, @Nullable Integer imageWidth) {
+        if (imageUrl == null || imageUrl.trim().isEmpty()) return "";
+        String escapedJsUrl = imageUrl.trim()
+                .replace("\\", "\\\\")
+                .replace("'", "\\'")
+                .replace("\"", "&quot;");
+        String rawTag = ImageDisplay.katexImgTag(imageUrl.trim(), imageWidth);
+        String clickableTag = rawTag.replace("<img ", "<img onclick=\"if(window.AndroidImageBridge){AndroidImageBridge.onImageClick('"
+                + escapedJsUrl + "');}\" ");
+        return "<div class=\"img-wrap\">" + clickableTag + "</div>";
     }
 
     public static void destroy(@Nullable WebView webView) {

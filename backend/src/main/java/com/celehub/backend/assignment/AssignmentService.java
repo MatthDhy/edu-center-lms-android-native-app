@@ -262,7 +262,6 @@ public class AssignmentService {
         if (!enrollmentRepository.existsByCourseIdAndStudentIdAndStatus(courseId, me.id(), Enrollment.ACTIVE)) {
             throw new AppException(HttpStatus.FORBIDDEN, "Bạn không thuộc lớp học này");
         }
-        UploadValidator.require(file, UploadValidator.SUBMISSIONS, MAX_FILE, "bài làm");
 
         LocalDateTime now = LocalDateTime.now();
         Submission existing = submissionRepository.findByAssignmentIdAndStudentId(assignmentId, me.id()).orElse(null);
@@ -272,6 +271,7 @@ public class AssignmentService {
         if (isSubmissionClosed(a, now)) {
             throw new AppException(HttpStatus.CONFLICT, closedReason(a, now));
         }
+        UploadValidator.require(file, UploadValidator.SUBMISSIONS, MAX_FILE, "bài làm");
         boolean late = a.getDeadline() != null && now.isAfter(a.getDeadline());
 
         String url = storageService.upload(file, "submissions");

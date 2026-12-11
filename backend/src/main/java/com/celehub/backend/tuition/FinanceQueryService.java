@@ -31,16 +31,17 @@ public class FinanceQueryService {
         YearMonth ym = parse(monthParam);
         String month = ym.toString();                         // yyyy-MM
         Date first = Date.valueOf(ym.atDay(1));
+        Date today = Date.valueOf(LocalDate.now());
 
         long revenue = lng("SELECT COALESCE(SUM(amount),0) FROM tuition_payments WHERE to_char(paid_at,'YYYY-MM') = ?", month);
         long viet = lng("SELECT COALESCE(SUM(amount),0) FROM tuition_payments WHERE method='VIETQR' AND to_char(paid_at,'YYYY-MM') = ?", month);
         long cash = lng("SELECT COALESCE(SUM(amount),0) FROM tuition_payments WHERE method='CASH' AND to_char(paid_at,'YYYY-MM') = ?", month);
 
-        String debtSql = "SELECT COALESCE(SUM(b.amount - COALESCE(p.paid,0)),0), COUNT(*) FROM tuition_bills b LEFT JOIN "
+        String debtSql = "SELECT COALESCE(SUM(GREATEST(0, b.amount - COALESCE(p.paid,0))),0), COUNT(*) FROM tuition_bills b LEFT JOIN "
                 + PAID_SUB + " p ON p.bill_id = b.id WHERE b.status <> 'PAID'";
         long[] out = jdbc.queryForObject(debtSql, (rs, i) -> new long[]{rs.getLong(1), rs.getLong(2)});
-        long[] over = jdbc.queryForObject(debtSql + " AND b.due_date IS NOT NULL AND b.due_date < CURRENT_DATE",
-                (rs, i) -> new long[]{rs.getLong(1), rs.getLong(2)});
+        long[] over = jdbc.queryForObject(debtSql + " AND b.due_date IS NOT NULL AND b.due_date < ?",
+                (rs, i) -> new long[]{rs.getLong(1), rs.getLong(2)}, today);
 
         List<MonthRevenue> monthly = jdbc.query("""
                 SELECT to_char(m,'YYYY-MM') AS mon, COALESCE(SUM(p.amount),0) AS amt
@@ -53,12 +54,16 @@ public class FinanceQueryService {
 
     public CourseFinanceDetail courseDetail(Long courseId, String monthParam) {
         String month = parse(monthParam).toString();
+        Date today = Date.valueOf(LocalDate.now());
         List<CourseFinance> one = courses(month, courseId);
         if (one.isEmpty()) throw new AppException(HttpStatus.NOT_FOUND, "Không tìm thấy lớp học");
         List<StudentFinance> students = jdbc.query("""
                 SELECT u.id, u.full_name, u.email, u.phone,
-                       COALESCE(SUM(b.amount),0), COALESCE(SUM(p.paid),0), COUNT(b.id),
-                       COALESCE(SUM(CASE WHEN b.status <> 'PAID' AND b.due_date IS NOT NULL AND b.due_date < CURRENT_DATE THEN 1 ELSE 0 END),0)
+                       COALESCE(SUM(b.amount),0),
+                       COALESCE(SUM(LEAST(COALESCE(p.paid,0), b.amount)),0),
+                       COUNT(b.id),
+                       COALESCE(SUM(CASE WHEN b.status <> 'PAID' AND b.due_date IS NOT NULL AND b.due_date < ? THEN 1 ELSE 0 END),0),
+                       COALESCE(SUM(CASE WHEN b.status <> 'PAID' THEN 1 ELSE 0 END),0)
                 FROM enrollments e JOIN users u ON u.id = e.student_id
                 LEFT JOIN tuition_bills b ON b.student_id = u.id AND b.course_id = e.course_id
                 LEFT JOIN """ + PAID_SUB + """
@@ -67,18 +72,20 @@ public class FinanceQueryService {
                 GROUP BY u.id, u.full_name, u.email, u.phone
                 ORDER BY u.full_name""", (rs, i) -> {
             long billed = rs.getLong(5);
-            long paid = rs.getLong(6);
+            long paidApplied = rs.getLong(6);
             int bills = rs.getInt(7);
             int overdue = rs.getInt(8);
-            String st = bills == 0 ? "NO_BILL" : paid >= billed ? "PAID" : overdue > 0 ? "OVERDUE" : "DEBT";
+            int unpaidBills = rs.getInt(9);
+            String st = bills == 0 ? "NO_BILL" : unpaidBills == 0 ? "PAID" : overdue > 0 ? "OVERDUE" : "DEBT";
             return new StudentFinance(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                    billed, paid, Math.max(0, billed - paid), bills, overdue, st);
-        }, courseId);
+                    billed, paidApplied, Math.max(0, billed - paidApplied), bills, overdue, st);
+        }, today, courseId);
         return new CourseFinanceDetail(one.get(0), students);
     }
 
     /** Danh sách khoản phải thu (tối đa 500 dòng). status: UNPAID | OVERDUE | PAID | '' ; courseId 0 = mọi lớp. */
     public List<BillDto> bills(String status, long courseId, String search) {
+        Date today = Date.valueOf(LocalDate.now());
         String q = search == null ? "" : search.trim().toLowerCase();
         String like = "%" + q + "%";
         String st = status == null ? "" : status.trim().toUpperCase();
@@ -87,7 +94,7 @@ public class FinanceQueryService {
                   SELECT b.id, b.student_id, u.full_name, u.email, b.course_id, c.course_name, b.title, b.amount,
                          COALESCE(p.paid,0) AS paid, b.due_date,
                          CASE WHEN b.status = 'PAID' THEN 'PAID'
-                              WHEN b.due_date IS NOT NULL AND b.due_date < CURRENT_DATE THEN 'OVERDUE'
+                              WHEN b.due_date IS NOT NULL AND b.due_date < ? THEN 'OVERDUE'
                               ELSE 'UNPAID' END AS eff,
                          b.transfer_content, b.created_at, p.last_paid, p.last_id
                   FROM tuition_bills b JOIN users u ON u.id = b.student_id JOIN courses c ON c.id = b.course_id
@@ -105,19 +112,20 @@ public class FinanceQueryService {
                     rs.getDate("due_date") == null ? null : rs.getDate("due_date").toLocalDate(), rs.getString("eff"),
                     rs.getString("transfer_content"), rs.getTimestamp("created_at").toLocalDateTime(),
                     lp == null ? null : lp.toLocalDateTime(), lp == null ? null : lastId);
-        }, st, st, courseId, courseId, q, like, like, like);
+        }, today, st, st, courseId, courseId, q, like, like, like);
     }
 
     // ---------- helpers ----------
 
     private List<CourseFinance> courses(String month, Long onlyCourse) {
+        Date today = Date.valueOf(LocalDate.now());
         return jdbc.query("""
                 SELECT c.id, c.course_name, t.full_name,
                   (SELECT COUNT(*) FROM enrollments e WHERE e.course_id = c.id AND e.status = 'ACTIVE') AS students,
                   COALESCE(SUM(b.amount),0) AS billed,
-                  COALESCE(SUM(p.paid),0) AS paid,
-                  COALESCE(SUM(CASE WHEN b.status <> 'PAID' AND b.due_date IS NOT NULL AND b.due_date < CURRENT_DATE
-                                    THEN b.amount - COALESCE(p.paid,0) ELSE 0 END),0) AS overdue,
+                  COALESCE(SUM(LEAST(COALESCE(p.paid,0), b.amount)),0) AS paid,
+                  COALESCE(SUM(CASE WHEN b.status <> 'PAID' AND b.due_date IS NOT NULL AND b.due_date < ?
+                                    THEN GREATEST(0, b.amount - COALESCE(p.paid,0)) ELSE 0 END),0) AS overdue,
                   COUNT(DISTINCT CASE WHEN b.status = 'PAID' THEN b.student_id END) AS paid_students,
                   COUNT(DISTINCT CASE WHEN b.status <> 'PAID' THEN b.student_id END) AS debt_students,
                   COALESCE((SELECT SUM(p2.amount) FROM tuition_payments p2 JOIN tuition_bills b2 ON b2.id = p2.bill_id
@@ -136,7 +144,7 @@ public class FinanceQueryService {
                     rs.getBigDecimal("overdue").longValue(), rs.getLong("paid_students"), rs.getLong("debt_students"),
                     rs.getBigDecimal("revenue_month").longValue(),
                     billed == 0 ? 0 : Math.round(paid * 1000.0 / billed) / 10.0);
-        }, month, onlyCourse == null ? 0L : onlyCourse, onlyCourse == null ? 0L : onlyCourse);
+        }, today, month, onlyCourse == null ? 0L : onlyCourse, onlyCourse == null ? 0L : onlyCourse);
     }
 
     private long lng(String sql, Object... args) {

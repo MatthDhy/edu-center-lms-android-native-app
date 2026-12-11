@@ -123,6 +123,7 @@ export function CourseDetailPage() {
     void qc.invalidateQueries({ queryKey: queryKeys.course(courseId) });
     void qc.invalidateQueries({ queryKey: ['admin', 'courses'] });
     void qc.invalidateQueries({ queryKey: queryKeys.courseLessons(courseId) });
+    void qc.invalidateQueries({ queryKey: ['admin', 'lessons'] });
     void qc.invalidateQueries({ queryKey: queryKeys.courseRoster(courseId) });
     void qc.invalidateQueries({ queryKey: ['courses', courseId, 'materials'] });
   };

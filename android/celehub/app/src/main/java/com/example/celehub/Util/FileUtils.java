@@ -125,6 +125,31 @@ public final class FileUtils {
         return last == null ? "" : last;
     }
 
+    /** Chuẩn hóa URL tương đối từ backend thành URL đầy đủ. */
+    public static String resolveUrl(String rawUrl) {
+        if (rawUrl == null) return "";
+        String url = rawUrl.trim();
+        if (url.isEmpty() || url.startsWith("http://") || url.startsWith("https://")) {
+            return url;
+        }
+        String base = com.example.celehub.API.ApiClient.BASE_URL;
+        if (base.endsWith("/") && url.startsWith("/")) {
+            return base.substring(0, base.length() - 1) + url;
+        } else if (!base.endsWith("/") && !url.startsWith("/")) {
+            return base + "/" + url;
+        }
+        return base + url;
+    }
+
+    public static boolean isPdfUrl(String url) {
+        return "pdf".equals(extension(nameFromUrl(url)));
+    }
+
+    public static boolean isImageUrl(String url) {
+        String ext = extension(nameFromUrl(url));
+        return "png".equals(ext) || "jpg".equals(ext) || "jpeg".equals(ext) || "webp".equals(ext);
+    }
+
     /** Mở tệp bằng trình duyệt hoặc ứng dụng phù hợp. */
     public static void open(Context ctx, String url) {
         if (url == null || url.isEmpty()) {

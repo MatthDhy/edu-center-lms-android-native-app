@@ -19,11 +19,12 @@ public final class ApiClient {
     public static final String BASE_URL = BuildConfig.API_BASE_URL;
 
     private static ApiService service;
+    private static OkHttpClient httpClient;
 
     private ApiClient() { }
 
-    public static synchronized ApiService get(Context context) {
-        if (service == null) {
+    public static synchronized OkHttpClient getHttpClient(Context context) {
+        if (httpClient == null) {
             Context appContext = context.getApplicationContext();
 
             OkHttpClient.Builder clientBuilder = new OkHttpClient.Builder()
@@ -39,10 +40,16 @@ public final class ApiClient {
                 logging.setLevel(HttpLoggingInterceptor.Level.BASIC);
                 clientBuilder.addInterceptor(logging);
             }
+            httpClient = clientBuilder.build();
+        }
+        return httpClient;
+    }
 
+    public static synchronized ApiService get(Context context) {
+        if (service == null) {
             Retrofit retrofit = new Retrofit.Builder()
                     .baseUrl(BASE_URL)
-                    .client(clientBuilder.build())
+                    .client(getHttpClient(context))
                     .addConverterFactory(GsonConverterFactory.create())
                     .build();
 

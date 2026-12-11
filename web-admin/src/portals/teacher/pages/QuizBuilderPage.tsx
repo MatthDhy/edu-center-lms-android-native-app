@@ -363,6 +363,10 @@ export function QuizBuilderPage() {
       await assessmentsApi.replaceQuizQuestions(quizId, questions);
       await qc.invalidateQueries({ queryKey: queryKeys.quizPreview(quizId) });
       void qc.invalidateQueries({ queryKey: ['teacher', 'quizzes'] });
+      if (detailQuery.data?.quiz.courseId) {
+        void qc.invalidateQueries({ queryKey: queryKeys.courseQuizzes(detailQuery.data.quiz.courseId) });
+      }
+      void qc.invalidateQueries({ queryKey: queryKeys.teacherHome });
       if (!silent) toast.success('Đã lưu nháp bài Quiz');
       return true;
     } catch (err) {
@@ -389,6 +393,10 @@ export function QuizBuilderPage() {
       await qc.invalidateQueries({ queryKey: queryKeys.quizPreview(quizId) });
       void qc.invalidateQueries({ queryKey: ['teacher', 'quizzes'] });
       void qc.invalidateQueries({ queryKey: queryKeys.teacherTasks });
+      if (detailQuery.data?.quiz.courseId) {
+        void qc.invalidateQueries({ queryKey: queryKeys.courseQuizzes(detailQuery.data.quiz.courseId) });
+      }
+      void qc.invalidateQueries({ queryKey: queryKeys.teacherHome });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Không thể xuất bản Quiz';
       setPublishError(msg);

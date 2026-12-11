@@ -282,6 +282,9 @@ export function TimetablePage() {
         lesson={editLesson}
         onSaved={() => {
           void qc.invalidateQueries({ queryKey: ['admin', 'lessons'] });
+          if (editLesson?.courseId) {
+            void qc.invalidateQueries({ queryKey: queryKeys.courseLessons(editLesson.courseId) });
+          }
         }}
       />
     </div>

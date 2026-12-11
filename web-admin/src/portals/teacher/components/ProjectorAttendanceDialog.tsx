@@ -57,21 +57,10 @@ export function ProjectorAttendanceDialog({
     queryKey: queryKeys.attendanceLive(sessionId ?? 0),
     queryFn: () => attendanceApi.live(sessionId!).then((r) => r.data),
     enabled: open && Boolean(sessionId),
+    refetchInterval: (query) => (open && query.state.data?.session.open ? 3000 : false),
   });
 
   const live = liveQuery.data;
-  const isOpenSession = Boolean(live?.session.open);
-
-  // Poll mỗi 3 giây khi Projector Mode đang mở & phiên đang mở
-  React.useEffect(() => {
-    if (!open || !sessionId || !isOpenSession) return;
-    const pollTimer = window.setInterval(() => {
-      void liveQuery.refetch();
-    }, 3000);
-    return () => {
-      window.clearInterval(pollTimer);
-    };
-  }, [open, sessionId, isOpenSession, liveQuery]);
 
   // Đồng hồ đếm ngược 1 giây
   React.useEffect(() => {
@@ -138,7 +127,7 @@ export function ProjectorAttendanceDialog({
           ) : live ? (
             <div className="mt-4 grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto lg:grid-cols-12 lg:overflow-hidden">
               {/* Cột trái: QR + PIN cỡ cực đại để chiếu máy chiếu */}
-              <div className="lg:col-span-5 flex flex-col items-center justify-between rounded-xl border border-border bg-background p-6 text-center space-y-5">
+              <div className="lg:col-span-5 lg:overflow-y-auto flex flex-col items-center justify-between rounded-xl border border-border bg-background p-5 text-center space-y-4">
                 <div className="flex items-center gap-2">
                   <StatusBadge
                     status={live.session.open ? 'ACTIVE' : 'CLOSED'}
@@ -152,10 +141,10 @@ export function ProjectorAttendanceDialog({
                   )}
                 </div>
 
-                <div className="rounded-xl border-2 border-border bg-white p-4 shadow-xs">
+                <div className="rounded-xl border-2 border-border bg-white p-3 shadow-xs">
                   <QRCodeSVG
                     value={live.session.qrPayload || live.session.pinCode}
-                    size={240}
+                    size={208}
                     level="M"
                   />
                 </div>

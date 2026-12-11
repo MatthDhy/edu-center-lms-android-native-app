@@ -29,6 +29,13 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
     @Query("SELECT COUNT(s) FROM Submission s WHERE s.assignment.id = :assignmentId AND s.score IS NOT NULL")
     long countGraded(@Param("assignmentId") Long assignmentId);
 
+    @Query("""
+            SELECT s.assignment.id, COUNT(s), COALESCE(SUM(CASE WHEN s.score IS NOT NULL THEN 1L ELSE 0L END), 0L)
+            FROM Submission s
+            WHERE s.assignment.id IN :ids
+            GROUP BY s.assignment.id""")
+    List<Object[]> countStatsByAssignmentIds(@Param("ids") Collection<Long> ids);
+
     @Query("SELECT MAX(s.score) FROM Submission s WHERE s.assignment.id = :assignmentId")
     BigDecimal maxScoreGiven(@Param("assignmentId") Long assignmentId);
 

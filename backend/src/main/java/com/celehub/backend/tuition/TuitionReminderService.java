@@ -26,7 +26,7 @@ public class TuitionReminderService {
         this.notificationService = notificationService;
     }
 
-    @Scheduled(cron = "0 0 8 1 * *")
+    @Scheduled(cron = "0 0 8 1 * *", zone = "Asia/Ho_Chi_Minh")
     public void monthlyJob() {
         log.info("Đã gửi thông báo học phí tháng cho {} học viên", sendMonthly());
     }

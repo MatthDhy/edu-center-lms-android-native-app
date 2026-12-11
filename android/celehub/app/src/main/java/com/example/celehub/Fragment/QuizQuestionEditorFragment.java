@@ -501,6 +501,7 @@ public class QuizQuestionEditorFragment extends Fragment {
             toast(getString(R.string.topic_no_curriculum));
             return;
         }
+        if (!isAdded() || getParentFragmentManager().isStateSaved()) return;
         TopicPickerBottomSheet.newInstance(rootId, selectedTopicId, true, true, TOPIC_PICKER_KEY)
                 .show(getParentFragmentManager(), "quiz_question_topic");
     }

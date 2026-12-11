@@ -2,6 +2,7 @@ import * as React from 'react';
 import { authApi } from '@/api/endpoints/auth';
 import { TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from '@/api/http';
 import type { AuthResponse, Role, UserDto } from '@/api/types';
+import { queryClient } from '@/app/query-client';
 
 interface AuthContextValue {
   user: UserDto | null;
@@ -53,6 +54,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (res.data.role === 'STUDENT') {
         localStorage.removeItem(TOKEN_STORAGE_KEY);
         localStorage.removeItem(USER_STORAGE_KEY);
+        queryClient.clear();
         setToken(null);
         setUserState(null);
         return null;
@@ -74,6 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (email: string, password: string): Promise<AuthResponse> => {
       setLoading(true);
       try {
+        queryClient.clear();
         const res = await authApi.login(email, password);
         const data = res.data;
         if (data.role === 'STUDENT') {
@@ -104,6 +107,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       localStorage.removeItem(TOKEN_STORAGE_KEY);
       localStorage.removeItem(USER_STORAGE_KEY);
+      queryClient.clear();
       setToken(null);
       setUser(null);
     }
