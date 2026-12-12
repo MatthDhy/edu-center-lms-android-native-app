@@ -23,18 +23,18 @@
             android:id="@+id/headerContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_home_header"
+            android:background="@drawable/bg_home_header_starry"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="20dp"
-            android:paddingTop="20dp"
+            android:paddingTop="32dp"
             android:paddingEnd="20dp"
-            android:paddingBottom="72dp">
+            android:paddingBottom="124dp">
 
             <!-- Avatar chữ cái đầu hoặc ảnh đại diện -->
             <FrameLayout
-                android:layout_width="44dp"
-                android:layout_height="44dp">
+                android:layout_width="46dp"
+                android:layout_height="46dp">
 
                 <TextView
                     android:id="@+id/tvAvatar"
@@ -61,7 +61,7 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="14dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -77,6 +77,7 @@
                     android:id="@+id/tvUserName"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
                     android:fontFamily="@font/inter_bold"
                     android:text="Gia Huy"
                     android:textColor="@color/white"
@@ -87,14 +88,14 @@
             <!-- Chuông thông báo + chấm đỏ -->
             <FrameLayout
                 android:id="@+id/btnNotification"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
                 android:clickable="true"
                 android:focusable="true">
 
                 <ImageView
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
+                    android:layout_width="42dp"
+                    android:layout_height="42dp"
                     android:layout_gravity="center"
                     android:background="@drawable/bg_circle"
                     android:contentDescription="Thông báo"
@@ -104,8 +105,8 @@
 
                 <TextView
                     android:id="@+id/tvBadge"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
                     android:layout_gravity="top|end"
                     android:background="@drawable/bg_circle"
                     android:backgroundTint="@color/color_danger"
@@ -124,19 +125,20 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
-            android:layout_marginTop="-52dp"
+            android:layout_marginTop="-92dp"
             android:layout_marginEnd="16dp"
             android:background="@drawable/bg_round_20"
             android:backgroundTint="@color/color_on_surface"
             android:elevation="4dp"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:padding="20dp">
 
             <TextView
                 android:id="@+id/tvLessonLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/inter_semibold"
+                android:layout_marginTop="6dp"
                 android:text="Ca học tiếp theo"
                 android:textColor="@color/color_primary_container"
                 android:textSize="@dimen/text_meta" />
@@ -218,7 +220,8 @@
 
                     <TextView
                         style="@style/Widget.App.TileLabel"
-                        android:text="Điểm danh" />
+                        android:text="Điểm danh"
+                        android:textColor="@color/color_success" />
 
                 </LinearLayout>
 
@@ -237,14 +240,15 @@
                     <TextView
                         android:id="@+id/tvTileTuition"
                         style="@style/Widget.App.TileLabel"
-                        android:text="Học phí" />
+                        android:text="Học phí"
+                        android:textColor="@color/color_warning" />
 
                 </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/tileQuiz"
                     style="@style/Widget.App.Tile"
-                    android:backgroundTint="@color/color_primary_container">
+                    android:backgroundTint="@color/color_info_container">
 
                     <ImageView
                         android:layout_width="28dp"
@@ -255,7 +259,8 @@
 
                     <TextView
                         style="@style/Widget.App.TileLabel"
-                        android:text="Quiz" />
+                        android:text="Quiz"
+                        android:textColor="@color/color_info" />
 
                 </LinearLayout>
 
@@ -282,14 +287,15 @@
                     <TextView
                         android:id="@+id/tvTileGrades"
                         style="@style/Widget.App.TileLabel"
-                        android:text="Kết quả học tập" />
+                        android:text="Kết quả học tập"
+                        android:textColor="@color/color_primary" />
 
                 </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/tileSchedule"
                     style="@style/Widget.App.Tile"
-                    android:backgroundTint="@color/color_primary_container">
+                    android:backgroundTint="@color/color_info_container">
 
                     <ImageView
                         android:layout_width="28dp"
@@ -301,7 +307,8 @@
                     <TextView
                         android:id="@+id/tvTileSchedule"
                         style="@style/Widget.App.TileLabel"
-                        android:text="Lịch học" />
+                        android:text="Lịch học"
+                        android:textColor="@color/color_info" />
 
                 </LinearLayout>
 
@@ -320,7 +327,8 @@
                     <TextView
                         android:id="@+id/tvTileDocs"
                         style="@style/Widget.App.TileLabel"
-                        android:text="Đơn xin nghỉ" />
+                        android:text="Đơn xin nghỉ"
+                        android:textColor="@color/color_primary" />
 
                 </LinearLayout>
 
