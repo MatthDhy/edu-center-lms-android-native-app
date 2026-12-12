@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nền header bầu trời tím pastel chuyển đậm bo góc dưới, phủ lớp sao lấp lánh cho Trang chủ -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:centerColor="#966FD6"
+                android:endColor="#6944B5"
+                android:startColor="#C7A3EF" />
+            <corners
+                android:bottomLeftRadius="28dp"
+                android:bottomRightRadius="28dp" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/bg_home_header_stars_overlay" />
+</layer-list>
