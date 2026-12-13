@@ -14,10 +14,12 @@ const PopoverContext = React.createContext<PopoverContextValue | null>(null);
 export function Popover({
   open: controlledOpen,
   onOpenChange,
+  className,
   children,
 }: {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  className?: string;
   children: React.ReactNode;
 }) {
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false);
@@ -71,7 +73,7 @@ export function Popover({
 
   return (
     <PopoverContext.Provider value={{ open, setOpen, triggerRef, contentRef }}>
-      <div ref={rootRef} className="relative inline-block">
+      <div ref={rootRef} className={cn('relative inline-block', className)}>
         {children}
       </div>
     </PopoverContext.Provider>

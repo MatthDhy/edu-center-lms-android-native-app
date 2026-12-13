@@ -75,7 +75,7 @@ public class QuizBankService {
         tpl.setTemplate(true);
         tpl.setPublished(false);
         tpl.setSourceQuizId(src.getId());
-        tpl.setScoringConfig(src.getScoringConfig());
+        tpl.setScoringConfig(copyScoringConfig(src.getScoringConfig()));
         tpl.setGradeLevel(req != null && blankToNull(req.gradeLevel()) != null
                 ? blankToNull(req.gradeLevel()) : src.getGradeLevel());
         tpl.setSubject(req != null && blankToNull(req.subject()) != null
@@ -84,7 +84,7 @@ public class QuizBankService {
         tpl.setRevealPolicy(src.getMode() == QuizMode.PRACTICE ? RevealPolicy.AFTER_SUBMIT : src.getRevealPolicy());
         tpl.setRevealAt(src.getRevealAt());
         tpl.setShowDifficultyToStudents(src.isShowDifficultyToStudents());
-        tpl.setBlueprint(src.getBlueprint());
+        tpl.setBlueprint(copyBlueprint(src.getBlueprint()));
         tpl.setShuffleEnabled(src.isShuffleEnabled());
         tpl = quizRepository.save(tpl);
 
@@ -117,14 +117,14 @@ public class QuizBankService {
         copy.setTemplate(false);
         copy.setPublished(false);
         copy.setSourceQuizId(src.getId());
-        copy.setScoringConfig(src.getScoringConfig());
+        copy.setScoringConfig(copyScoringConfig(src.getScoringConfig()));
         copy.setGradeLevel(src.getGradeLevel());
         copy.setSubject(src.getSubject());
         copy.setMode(src.getMode());
         copy.setRevealPolicy(src.getMode() == QuizMode.PRACTICE ? RevealPolicy.AFTER_SUBMIT : src.getRevealPolicy());
         copy.setRevealAt(src.getRevealAt());
         copy.setShowDifficultyToStudents(src.isShowDifficultyToStudents());
-        copy.setBlueprint(src.getBlueprint());
+        copy.setBlueprint(copyBlueprint(src.getBlueprint()));
         copy.setShuffleEnabled(src.isShuffleEnabled());
         copy = quizRepository.save(copy);
 
@@ -237,6 +237,28 @@ public class QuizBankService {
                     q.getCreatedAt()));
         }
         return out;
+    }
+
+    private static ScoringConfig copyScoringConfig(ScoringConfig src) {
+        if (src == null) return ScoringConfig.defaults();
+        ScoringConfig eff = src.withDefaults();
+        return new ScoringConfig(
+                eff.mcqPoints(),
+                eff.trueFalsePoints(),
+                eff.shortAnswerPoints(),
+                eff.tfPartial() != null ? new ArrayList<>(eff.tfPartial()) : null,
+                eff.normalizeToTen());
+    }
+
+    private static QuizBlueprint copyBlueprint(QuizBlueprint src) {
+        if (src == null) return null;
+        Map<QuestionDifficulty, Integer> counts = src.counts() == null
+                ? null : new LinkedHashMap<>(src.counts());
+        List<QuizBlueprint.TopicBlueprintItem> byTopic = src.byTopic() == null
+                ? null : src.byTopic().stream()
+                        .map(item -> new QuizBlueprint.TopicBlueprintItem(item.topicId(), item.count()))
+                        .toList();
+        return new QuizBlueprint(counts, byTopic);
     }
 
     private static boolean isOwner(AuthUser me, Quiz q) {

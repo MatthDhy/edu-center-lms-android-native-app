@@ -316,7 +316,11 @@ public class QuizService {
         if (req.gradeLevel() != null) q.setGradeLevel(blankToNull(req.gradeLevel()));
         if (req.subject() != null) q.setSubject(blankToNull(req.subject()));
         if (req.showDifficultyToStudents() != null) q.setShowDifficultyToStudents(req.showDifficultyToStudents());
-        if (req.blueprint() != null) q.setBlueprint(req.blueprint());
+        if (req.blueprint() != null) {
+            boolean emptyCounts = req.blueprint().counts() == null || req.blueprint().counts().isEmpty();
+            boolean emptyTopics = req.blueprint().byTopic() == null || req.blueprint().byTopic().isEmpty();
+            q.setBlueprint(emptyCounts && emptyTopics ? null : req.blueprint());
+        }
         if (req.shuffleEnabled() != null) q.setShuffleEnabled(req.shuffleEnabled());
 
         if (q.getMode() == QuizMode.PRACTICE) {
