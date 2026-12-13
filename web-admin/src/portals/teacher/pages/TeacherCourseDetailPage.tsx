@@ -54,6 +54,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import {
   Table,
   TableBody,
@@ -104,6 +105,7 @@ export function TeacherCourseDetailPage() {
   const [createQuizOpen, setCreateQuizOpen] = React.useState(false);
   const [quizTitle, setQuizTitle] = React.useState('');
   const [quizDuration, setQuizDuration] = React.useState('45');
+  const [quizShuffleEnabled, setQuizShuffleEnabled] = React.useState(false);
   const [creatingQuiz, setCreatingQuiz] = React.useState(false);
   const [importOpen, setImportOpen] = React.useState(false);
   const [resultsQuizId, setResultsQuizId] = React.useState<number | null>(null);
@@ -238,11 +240,13 @@ export function TeacherCourseDetailPage() {
       const res = await assessmentsApi.createQuiz(courseId, {
         title: quizTitle.trim(),
         durationMinutes: Number(quizDuration || 45),
+        shuffleEnabled: quizShuffleEnabled,
         questions: [],
       });
       toast.success('Đã tạo đề Quiz nháp');
       setCreateQuizOpen(false);
       setQuizTitle('');
+      setQuizShuffleEnabled(false);
       void qc.invalidateQueries({ queryKey: queryKeys.courseQuizzes(courseId) });
       void qc.invalidateQueries({ queryKey: ['teacher', 'quizzes'] });
       navigate(`/teacher/quizzes/${res.data.id}/edit`);
@@ -738,6 +742,11 @@ export function TeacherCourseDetailPage() {
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-semibold">{q.title}</span>
                               <StatusBadge status={q.mode === 'PRACTICE' ? 'PRACTICE' : 'EXAM'} />
+                              {q.shuffleEnabled && (
+                                <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                                  Xáo đề
+                                </span>
+                              )}
                             </div>
                           </TableCell>
                           <TableCell className="text-center tabular-nums">
@@ -860,6 +869,20 @@ export function TeacherCourseDetailPage() {
                   value={quizDuration}
                   onChange={(e) => setQuizDuration(e.target.value)}
                   required
+                />
+              </div>
+              <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2.5">
+                <div className="space-y-0.5">
+                  <div className="text-sm font-medium text-foreground">
+                    Xáo đề cho học viên
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    Đảo câu hỏi trong từng phần và đáp án A/B/C/D; đề gốc giữ nguyên.
+                  </div>
+                </div>
+                <Switch
+                  checked={quizShuffleEnabled}
+                  onCheckedChange={setQuizShuffleEnabled}
                 />
               </div>
               <DialogFooter>
