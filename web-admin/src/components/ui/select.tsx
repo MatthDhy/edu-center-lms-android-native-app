@@ -258,12 +258,14 @@ export function SelectContent({
 export function SelectItem({
   value,
   textValue,
+  title,
   children,
   className,
   disabled,
 }: {
   value: string;
   textValue?: string;
+  title?: string;
   children: React.ReactNode;
   className?: string;
   disabled?: boolean;
@@ -285,6 +287,7 @@ export function SelectItem({
       role="option"
       aria-selected={selected}
       disabled={disabled}
+      title={title ?? textLabel}
       onClick={() => ctx.onValueChange(value)}
       className={cn(
         'flex w-full items-center justify-between gap-2 rounded-sm px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:bg-accent disabled:pointer-events-none disabled:opacity-50 cursor-pointer',

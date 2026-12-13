@@ -154,6 +154,10 @@ public class QuizWordParser implements QuizFileParser {
         if (el instanceof XWPFParagraph p) {
             processParagraph(p, state);
         } else if (el instanceof XWPFTable table) {
+            if (state.current != null && !isOptionLayoutTable(table)) {
+                processDataTable(table, state);
+                return;
+            }
             for (XWPFTableRow row : table.getRows()) {
                 for (XWPFTableCell cell : row.getTableCells()) {
                     for (IBodyElement cellEl : cell.getBodyElements()) {
@@ -161,6 +165,72 @@ public class QuizWordParser implements QuizFileParser {
                     }
                 }
             }
+        }
+    }
+
+    private boolean isOptionLayoutTable(XWPFTable table) {
+        int optionCells = 0;
+        for (XWPFTableRow row : table.getRows()) {
+            for (XWPFTableCell cell : row.getTableCells()) {
+                String t = cell.getText();
+                if (t == null) continue;
+                String trimmed = t.trim();
+                if (trimmed.isEmpty()) continue;
+                if (QUESTION_START.matcher(trimmed).find()) {
+                    return true;
+                }
+                if (OPTION_MCQ.matcher(trimmed).matches()
+                        || OPTION_TF.matcher(trimmed).matches()
+                        || ANSWER_LINE.matcher(trimmed).matches()) {
+                    optionCells++;
+                }
+            }
+        }
+        return optionCells >= 2;
+    }
+
+    private void processDataTable(XWPFTable table, ParseState state) {
+        List<List<String>> rows = new ArrayList<>();
+        List<XWPFPictureData> pictures = new ArrayList<>();
+        for (XWPFTableRow row : table.getRows()) {
+            List<String> rowCells = new ArrayList<>();
+            for (XWPFTableCell cell : row.getTableCells()) {
+                StringBuilder cellText = new StringBuilder();
+                for (XWPFParagraph p : cell.getParagraphs()) {
+                    String xml = p.getCTP() == null ? "" : p.getCTP().xmlText();
+                    if (xml.contains("oMath")) {
+                        state.current.hasOmml = true;
+                    }
+                    StringBuilder pText = new StringBuilder();
+                    for (XWPFRun run : p.getRuns()) {
+                        String rt = run.text();
+                        if (rt != null) pText.append(rt);
+                        for (XWPFPicture pic : run.getEmbeddedPictures()) {
+                            if (pic.getPictureData() != null) {
+                                pictures.add(pic.getPictureData());
+                            }
+                        }
+                    }
+                    String pt = pText.toString().trim();
+                    if (!pt.isEmpty()) {
+                        if (!cellText.isEmpty()) cellText.append(' ');
+                        cellText.append(pt);
+                    }
+                }
+                rowCells.add(cellText.toString().trim());
+            }
+            rows.add(rowCells);
+        }
+        String mdTable = QuizTableFormatter.toMarkdownTable(rows);
+        if (!mdTable.isEmpty()) {
+            StringBuilder target = state.inExplanation
+                    ? state.current.explanation
+                    : (state.currentOption != null ? state.currentOption.content : state.current.content);
+            if (!target.isEmpty()) target.append('\n');
+            target.append(mdTable);
+        }
+        if (!pictures.isEmpty()) {
+            attachPictures(pictures, state);
         }
     }
 

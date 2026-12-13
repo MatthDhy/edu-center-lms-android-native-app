@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -37,6 +38,17 @@ public class QuizLatexParser implements QuizFileParser {
     private static final Pattern INCLUDE_GRAPHICS = Pattern.compile(
             "\\\\includegraphics(?:\\[[^\\]]*\\])?\\{([^}]*)\\}");
     private static final Pattern TRUE_CMD = Pattern.compile("\\\\True\\b");
+
+    private final TikzRenderService tikzRenderService;
+
+    public QuizLatexParser() {
+        this.tikzRenderService = null;
+    }
+
+    @Autowired
+    public QuizLatexParser(TikzRenderService tikzRenderService) {
+        this.tikzRenderService = tikzRenderService;
+    }
 
     @Override
     public boolean supports(String ext) {
@@ -150,7 +162,8 @@ public class QuizLatexParser implements QuizFileParser {
             if (solImg.firstImage() != null) {
                 warnings.add("Câu " + qIndex + ": ảnh trong \\loigiai{} (" + solImg.firstImage() + ") chưa hỗ trợ đính kèm riêng.");
             }
-            explanation = normalizeLatex(solImg.text());
+            String solText = QuizTableFormatter.convertLatexTabulars(TikzRenderService.stripTikzBlocks(solImg.text()));
+            explanation = normalizeLatex(solText);
             if (explanation.isEmpty()) explanation = null;
         }
 
@@ -199,11 +212,36 @@ public class QuizLatexParser implements QuizFileParser {
                     "Câu " + qIndex + ": không tìm thấy \\choice, \\choiceTF hoặc \\shortans");
         }
 
-        // 4. Tách ảnh & chuẩn hóa LaTeX phần đề
+        // 4. Tách ảnh, bảng tabular, TikZ & chuẩn hóa LaTeX phần đề
         ImageExtract stemImg = extractImages(stemRaw, qIndex, warnings, missingImages);
-        String content = normalizeLatex(stemImg.text());
-        if (content.isEmpty()) {
+        String stemWithTables = QuizTableFormatter.convertLatexTabulars(stemImg.text());
+        String tikzUrl = null;
+        Integer tikzWidth = null;
+        Integer tikzHeight = null;
+        String tikzPending = null;
+        if (tikzRenderService != null) {
+            TikzRenderService.TikzExtractionResult tikzRes = tikzRenderService.extractAndRender(
+                    stemWithTables, qIndex, warnings, missingImages, stemImg.firstImage() != null);
+            stemWithTables = tikzRes.cleanedText();
+            tikzUrl = tikzRes.imageUrl();
+            tikzWidth = tikzRes.imageWidth();
+            tikzHeight = tikzRes.imageHeight();
+            tikzPending = tikzRes.pendingImage();
+        } else if (stemWithTables.contains("\\begin{tikzpicture}")) {
+            stemWithTables = TikzRenderService.stripTikzBlocks(stemWithTables);
+            if (stemImg.firstImage() == null) {
+                tikzPending = "tikz_cau_" + qIndex + ".png";
+                missingImages.add(tikzPending);
+                warnings.add("Câu " + qIndex + ": mã TikZ đã được tách và chờ ảnh thay thế \"" + tikzPending + "\".");
+            }
+        }
+        String content = normalizeLatex(stemWithTables);
+        String stemPending = stemImg.firstImage() != null ? stemImg.firstImage() : tikzPending;
+        if (content.isEmpty() && tikzUrl == null && stemPending == null) {
             throw new AppException(HttpStatus.BAD_REQUEST, "Câu " + qIndex + ": nội dung câu hỏi bị trống");
+        }
+        if (content.isEmpty()) {
+            content = "Quan sát hình bên dưới:";
         }
 
         // 5. Xây dựng options hoặc correctAnswer
@@ -271,8 +309,8 @@ public class QuizLatexParser implements QuizFileParser {
                 null,
                 content,
                 explanation,
-                null, null, null,
-                stemImg.firstImage(),
+                tikzUrl, tikzWidth, tikzHeight,
+                tikzUrl != null ? null : stemPending,
                 correctAnswer,
                 options,
                 difficulty,

@@ -8,6 +8,7 @@ import {
   ArrowUp,
   BarChart3,
   BookmarkPlus,
+  CalendarClock,
   ImagePlus,
   Loader2,
   Monitor,
@@ -205,6 +206,7 @@ export function QuizBuilderPage() {
   const [bankGrade, setBankGrade] = React.useState('');
   const [bankSubject, setBankSubject] = React.useState('');
   const [savingBank, setSavingBank] = React.useState(false);
+  const [savingDeadline, setSavingDeadline] = React.useState(false);
 
   React.useEffect(() => {
     const data = detailQuery.data;
@@ -427,6 +429,28 @@ export function QuizBuilderPage() {
     }
   };
 
+  const handleUpdateDeadlineOnly = async () => {
+    setSavingDeadline(true);
+    try {
+      await assessmentsApi.updateQuizDeadline(quizId, endTime.trim() ? endTime.trim() : null);
+      toast.success(
+        endTime.trim() ? 'Đã cập nhật hạn nộp Quiz' : 'Đã bỏ giới hạn hạn nộp của Quiz'
+      );
+      await qc.invalidateQueries({ queryKey: queryKeys.quizPreview(quizId) });
+      void qc.invalidateQueries({ queryKey: ['teacher', 'quizzes'] });
+      void qc.invalidateQueries({ queryKey: queryKeys.teacherTasks });
+      if (detailQuery.data?.quiz.courseId) {
+        void qc.invalidateQueries({
+          queryKey: queryKeys.courseQuizzes(detailQuery.data.quiz.courseId),
+        });
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không thể cập nhật hạn nộp');
+    } finally {
+      setSavingDeadline(false);
+    }
+  };
+
   if (detailQuery.isLoading) {
     return (
       <div className="space-y-4">
@@ -597,12 +621,32 @@ export function QuizBuilderPage() {
                 <Label htmlFor="qb-end">
                   {mode === 'PRACTICE' ? 'Giờ đóng (tùy chọn)' : 'Giờ đóng (bắt buộc khi xuất bản)'}
                 </Label>
-                <Input
-                  id="qb-end"
-                  type="datetime-local"
-                  value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
-                />
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    id="qb-end"
+                    type="datetime-local"
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                  />
+                  {quiz.published && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={savingDeadline}
+                      onClick={() => void handleUpdateDeadlineOnly()}
+                      title="Cập nhật hạn nộp ngay cho quiz đã xuất bản"
+                      className="shrink-0"
+                    >
+                      {savingDeadline ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      <span className="hidden sm:inline">Lưu hạn</span>
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -1098,21 +1142,45 @@ export function QuizBuilderPage() {
                                   placeholder={`Mệnh đề ${stmtLabel}`}
                                   className="h-8 text-xs flex-1"
                                 />
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  <Switch
-                                    checked={opt.correct}
-                                    onCheckedChange={(val) =>
+                                <div className="inline-flex items-center gap-1 shrink-0" role="group" aria-label={`Đáp án mệnh đề ${stmtLabel}`}>
+                                  <button
+                                    type="button"
+                                    title="Đúng"
+                                    onClick={() =>
                                       updateQuestion(qIdx, (cur) => ({
                                         ...cur,
                                         options: cur.options.map((o, idx) =>
-                                          idx === oIdx ? { ...o, correct: val } : o
+                                          idx === oIdx ? { ...o, correct: true } : o
                                         ),
                                       }))
                                     }
-                                  />
-                                  <span className="w-8 text-xs font-semibold">
-                                    {opt.correct ? 'Đúng' : 'Sai'}
-                                  </span>
+                                    className={`h-8 w-8 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                                      opt.correct
+                                        ? 'bg-[#079455] text-white shadow-xs'
+                                        : 'border border-border bg-muted/50 text-muted-foreground hover:bg-muted'
+                                    }`}
+                                  >
+                                    Đ
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Sai"
+                                    onClick={() =>
+                                      updateQuestion(qIdx, (cur) => ({
+                                        ...cur,
+                                        options: cur.options.map((o, idx) =>
+                                          idx === oIdx ? { ...o, correct: false } : o
+                                        ),
+                                      }))
+                                    }
+                                    className={`h-8 w-8 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                                      !opt.correct
+                                        ? 'bg-[#D92D20] text-white shadow-xs'
+                                        : 'border border-border bg-muted/50 text-muted-foreground hover:bg-muted'
+                                    }`}
+                                  >
+                                    S
+                                  </button>
                                 </div>
                               </div>
                             );

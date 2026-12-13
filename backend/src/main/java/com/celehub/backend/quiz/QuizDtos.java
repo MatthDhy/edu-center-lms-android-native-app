@@ -78,6 +78,8 @@ public final class QuizDtos {
 
     public record ReplaceQuestionsRequest(@NotNull(message = "Thiếu danh sách câu hỏi") List<@Valid QuizQuestionInput> questions) {}
 
+    public record UpdateQuizDeadlineRequest(LocalDateTime endTime) {}
+
     // ---------- request (học viên) ----------
     /**
      * MCQ: optionId (null = bỏ chọn).

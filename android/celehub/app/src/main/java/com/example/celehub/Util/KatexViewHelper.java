@@ -13,8 +13,13 @@ import android.webkit.WebViewClient;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+
 /**
  * Helper hiển thị nội dung câu hỏi / đáp án / lời giải bằng KaTeX offline trong WebView,
+ * hỗ trợ bảng Markdown table kèm công thức KaTeX bên trong từng ô,
  * dùng assets/katex/ và ImageDisplay.KATEX_WEBVIEW_CSS + ImageDisplay.katexImgTag.
  */
 public final class KatexViewHelper {
@@ -22,6 +27,15 @@ public final class KatexViewHelper {
     public interface OnImageClickListener {
         void onImageClick(String imageUrl);
     }
+
+    private static final Pattern MD_SEPARATOR = Pattern.compile(
+            "^\\|?(?:\\s*:?-{3,}:?\\s*\\|)+\\s*:?-{3,}:?\\s*\\|?$");
+
+    private static final String TABLE_CSS =
+            ".table-wrap { width: 100%; overflow-x: auto; margin: 8px 0; border-radius: 8px; border: 1px solid #D1D5DB; }\n"
+            + ".quiz-table { width: 100%; border-collapse: collapse; font-size: 0.9em; background: #FFFFFF; }\n"
+            + ".quiz-table th, .quiz-table td { border: 1px solid #E5E7EB; padding: 6px 8px; text-align: center; white-space: nowrap; }\n"
+            + ".quiz-table th { background: #F3F4F6; font-weight: 700; color: #1F2A5C; }\n";
 
     private KatexViewHelper() { }
 
@@ -68,6 +82,7 @@ public final class KatexViewHelper {
                 + "<link rel=\"stylesheet\" href=\"katex.min.css\"/>"
                 + "<style>\n"
                 + ImageDisplay.KATEX_WEBVIEW_CSS + "\n"
+                + TABLE_CSS
                 + "html, body { background: transparent; color: #1F2A5C; font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: "
                 + fontSizePx + "px; line-height: " + (fontSizePx >= 18 ? "1.6" : "1.55") + "; }\n"
                 + ".content { width: 100%; }\n"
@@ -129,7 +144,7 @@ public final class KatexViewHelper {
     }
 
     public static String escapeHtml(@Nullable String s) {
-        return escapeHtmlPreserveLatex(s == null ? "" : s).replace("\n", "<br/>");
+        return formatMarkdownAndEscape(s == null ? "" : s);
     }
 
     public static String clickableImgHtml(@Nullable String imageUrl, @Nullable Integer imageWidth) {
@@ -160,7 +175,7 @@ public final class KatexViewHelper {
                                     @NonNull String textColorHex,
                                     int fontSizePx) {
         String text = rawText == null ? "" : rawText;
-        String safeText = escapeHtmlPreserveLatex(text).replace("\n", "<br/>");
+        String safeText = formatMarkdownAndEscape(text);
         String imgSection = "";
         if (imageUrl != null && !imageUrl.trim().isEmpty()) {
             String escapedJsUrl = imageUrl.trim()
@@ -178,6 +193,7 @@ public final class KatexViewHelper {
                 + "<link rel=\"stylesheet\" href=\"katex.min.css\"/>"
                 + "<style>\n"
                 + ImageDisplay.KATEX_WEBVIEW_CSS + "\n"
+                + TABLE_CSS
                 + "html, body { background: transparent; color: " + textColorHex
                 + "; font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: " + fontSizePx
                 + "px; line-height: " + (fontSizePx >= 18 ? "1.6" : "1.55") + "; }\n"
@@ -205,6 +221,95 @@ public final class KatexViewHelper {
                 + "});"
                 + "</script>"
                 + "</body></html>";
+    }
+
+    private static String formatMarkdownAndEscape(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        String[] lines = raw.split("\\r?\\n", -1);
+        StringBuilder out = new StringBuilder(raw.length());
+        StringBuilder textBuf = new StringBuilder();
+
+        int i = 0;
+        while (i < lines.length) {
+            String line = lines[i];
+            String next = (i + 1 < lines.length) ? lines[i + 1] : null;
+            if (line.trim().contains("|") && next != null && MD_SEPARATOR.matcher(next.trim()).matches()) {
+                if (textBuf.length() > 0) {
+                    out.append(escapeHtmlPreserveLatex(textBuf.toString()).replace("\n", "<br/>"));
+                    textBuf.setLength(0);
+                }
+                List<String> bodyLines = new ArrayList<>();
+                int j = i + 2;
+                while (j < lines.length && lines[j].trim().startsWith("|") && lines[j].trim().contains("|")) {
+                    bodyLines.add(lines[j]);
+                    j++;
+                }
+                out.append(buildHtmlTable(line, bodyLines));
+                i = j;
+                continue;
+            }
+            if (textBuf.length() > 0) textBuf.append('\n');
+            textBuf.append(line);
+            i++;
+        }
+        if (textBuf.length() > 0) {
+            out.append(escapeHtmlPreserveLatex(textBuf.toString()).replace("\n", "<br/>"));
+        }
+        return out.toString();
+    }
+
+    private static String buildHtmlTable(String headerLine, List<String> bodyLines) {
+        List<String> headers = splitMarkdownCells(headerLine);
+        int cols = headers.size();
+        StringBuilder sb = new StringBuilder();
+        sb.append("<div class=\"table-wrap\"><table class=\"quiz-table\"><thead><tr>");
+        for (String h : headers) {
+            sb.append("<th>").append(escapeHtmlPreserveLatex(h)).append("</th>");
+        }
+        sb.append("</tr></thead>");
+        if (!bodyLines.isEmpty()) {
+            sb.append("<tbody>");
+            for (String line : bodyLines) {
+                List<String> cells = splitMarkdownCells(line);
+                sb.append("<tr>");
+                for (int c = 0; c < cols; c++) {
+                    String val = c < cells.size() ? cells.get(c) : "";
+                    sb.append("<td>").append(escapeHtmlPreserveLatex(val)).append("</td>");
+                }
+                sb.append("</tr>");
+            }
+            sb.append("</tbody>");
+        }
+        sb.append("</table></div>");
+        return sb.toString();
+    }
+
+    private static List<String> splitMarkdownCells(String line) {
+        String trimmed = line.trim();
+        List<String> cells = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        for (int i = 0; i < trimmed.length(); i++) {
+            char ch = trimmed.charAt(i);
+            if (ch == '\\' && i + 1 < trimmed.length() && trimmed.charAt(i + 1) == '|') {
+                cur.append('|');
+                i++;
+                continue;
+            }
+            if (ch == '|') {
+                cells.add(cur.toString().trim());
+                cur.setLength(0);
+            } else {
+                cur.append(ch);
+            }
+        }
+        cells.add(cur.toString().trim());
+        if (trimmed.startsWith("|") && !cells.isEmpty() && cells.get(0).isEmpty()) {
+            cells.remove(0);
+        }
+        if (trimmed.endsWith("|") && !cells.isEmpty() && cells.get(cells.size() - 1).isEmpty()) {
+            cells.remove(cells.size() - 1);
+        }
+        return cells;
     }
 
     private static String escapeHtmlPreserveLatex(String s) {

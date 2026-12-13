@@ -11,6 +11,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -104,6 +105,13 @@ public class QuizController {
     public ApiResponse<QuizDto> update(@AuthenticationPrincipal AuthUser me, @PathVariable Long id,
                                        @Valid @RequestBody UpdateQuizRequest req) {
         return ApiResponse.success("Đã cập nhật quiz", quizService.update(me, id, req));
+    }
+
+    @PatchMapping("/quizzes/{id}/deadline")
+    @PreAuthorize("hasRole('TEACHER')")
+    public ApiResponse<QuizDto> updateDeadline(@AuthenticationPrincipal AuthUser me, @PathVariable Long id,
+                                               @RequestBody(required = false) UpdateQuizDeadlineRequest req) {
+        return ApiResponse.success("Đã cập nhật hạn nộp quiz", quizService.updateDeadline(me, id, req));
     }
 
     @PutMapping("/quizzes/{id}/questions")

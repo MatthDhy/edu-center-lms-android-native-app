@@ -18,6 +18,7 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -59,6 +60,17 @@ public class QuizExcelParser implements QuizFileParser {
     private static final String[] LABELS_LOWER = {"a", "b", "c", "d"};
     private static final int MAX_QUESTIONS = 200;
     private static final int MAX_ERRORS = 10;
+
+    private final TikzRenderService tikzRenderService;
+
+    public QuizExcelParser() {
+        this.tikzRenderService = null;
+    }
+
+    @Autowired
+    public QuizExcelParser(TikzRenderService tikzRenderService) {
+        this.tikzRenderService = tikzRenderService;
+    }
 
     @Override
     public boolean supports(String ext) {
@@ -192,7 +204,8 @@ public class QuizExcelParser implements QuizFileParser {
                     throw new AppException(HttpStatus.BAD_REQUEST, "Tối đa " + MAX_QUESTIONS + " câu mỗi đề");
                 }
 
-                RowValidation rv = validateAndBuild(rawType, text, qImg, opt, optImg, ans, rawPoints, exp, rawDiff, rawTopic);
+                int qIndex = result.size() + 1;
+                RowValidation rv = validateAndBuild(qIndex, rawType, text, qImg, opt, optImg, ans, rawPoints, exp, rawDiff, rawTopic, warnings);
                 if (rv.error() != null) {
                     if (errors.size() < MAX_ERRORS) errors.add("Dòng " + line + ": " + rv.error());
                     else if (errors.size() == MAX_ERRORS) errors.add("...");
@@ -216,9 +229,48 @@ public class QuizExcelParser implements QuizFileParser {
         return new QuizParseResult(result, warnings, new ArrayList<>(missingImages));
     }
 
-    private RowValidation validateAndBuild(String rawType, String text, String qImg, String[] opt, String[] optImg,
-                                           String ans, String rawPoints, String exp, String rawDiff, String rawTopic) {
+    private RowValidation validateAndBuild(int qIndex, String rawType, String text, String qImg, String[] opt, String[] optImg,
+                                           String ans, String rawPoints, String exp, String rawDiff, String rawTopic,
+                                           List<String> warnings) {
         if (text.isEmpty()) {
+            return RowValidation.err("thiếu nội dung câu hỏi");
+        }
+
+        String formattedText = QuizTableFormatter.convertPipeTextTables(
+                QuizTableFormatter.convertLatexTabulars(text));
+        String formattedExp = exp == null || exp.isEmpty() ? "" : QuizTableFormatter.convertPipeTextTables(
+                QuizTableFormatter.convertLatexTabulars(TikzRenderService.stripTikzBlocks(exp)));
+
+        String qImageUrl = null;
+        Integer qImageWidth = null;
+        Integer qImageHeight = null;
+        String resolvedQImg = qImg;
+
+        if (formattedText.contains("\\begin{tikzpicture}")) {
+            if (tikzRenderService != null) {
+                TikzRenderService.TikzExtractionResult tikzRes = tikzRenderService.extractAndRender(
+                        formattedText, qIndex, warnings, null, qImg != null);
+                formattedText = tikzRes.cleanedText();
+                if (qImg == null) {
+                    qImageUrl = tikzRes.imageUrl();
+                    qImageWidth = tikzRes.imageWidth();
+                    qImageHeight = tikzRes.imageHeight();
+                    if (qImageUrl == null && tikzRes.pendingImage() != null) {
+                        resolvedQImg = tikzRes.pendingImage();
+                    }
+                }
+            } else {
+                formattedText = TikzRenderService.stripTikzBlocks(formattedText);
+                if (qImg == null) {
+                    resolvedQImg = "tikz_cau_" + qIndex + ".png";
+                    warnings.add("Câu " + qIndex + ": mã TikZ đã được tách và chờ ảnh thay thế \"" + resolvedQImg + "\".");
+                }
+            }
+        }
+        if (formattedText.isEmpty() && (qImageUrl != null || resolvedQImg != null)) {
+            formattedText = "Quan sát hình bên dưới:";
+        }
+        if (formattedText.isEmpty()) {
             return RowValidation.err("thiếu nội dung câu hỏi");
         }
 
@@ -256,9 +308,9 @@ public class QuizExcelParser implements QuizFileParser {
         }
 
         List<String> pendingImgs = new ArrayList<>();
-        String imgErr = validateImageName(qImg);
+        String imgErr = validateImageName(resolvedQImg);
         if (imgErr != null) return RowValidation.err("question_image " + imgErr);
-        if (qImg != null) pendingImgs.add(qImg);
+        if (qImageUrl == null && resolvedQImg != null) pendingImgs.add(resolvedQImg);
 
         for (int i = 0; i < 4; i++) {
             if (opt[i].length() > 500) {
@@ -333,10 +385,10 @@ public class QuizExcelParser implements QuizFileParser {
         QuizQuestionInput qInput = new QuizQuestionInput(
                 type,
                 points,
-                text,
-                exp.isEmpty() ? null : exp,
-                null, null, null,
-                qImg,
+                formattedText,
+                formattedExp.isEmpty() ? null : formattedExp,
+                qImageUrl, qImageWidth, qImageHeight,
+                qImageUrl != null ? null : resolvedQImg,
                 normalizedCorrectAnswer,
                 optionInputs,
                 difficulty,

@@ -493,12 +493,15 @@ public class CourseDetailFragment extends Fragment {
         TextView tvCurr = view.findViewById(R.id.tvCurriculumLabel);
         View barCurr = view.findViewById(R.id.llCurriculumBar);
         SwitchCompat swAll = view.findViewById(R.id.swShowAllLessons);
-        if (tree.isHasCurriculum() && tree.getCurriculumLabel() != null) {
+        if (!isTeacher) {
+            barCurr.setVisibility(View.GONE);
+            swAll.setVisibility(View.GONE);
+        } else if (tree.isHasCurriculum() && tree.getCurriculumLabel() != null) {
             barCurr.setVisibility(View.VISIBLE);
             tvCurr.setText("Khung: " + tree.getCurriculumLabel());
-            swAll.setVisibility(isTeacher ? View.GONE : View.VISIBLE);
+            swAll.setVisibility(View.GONE);
         } else {
-            barCurr.setVisibility(isTeacher ? View.VISIBLE : View.GONE);
+            barCurr.setVisibility(View.VISIBLE);
             tvCurr.setText(R.string.topic_no_curriculum);
             swAll.setVisibility(View.GONE);
         }
@@ -747,6 +750,8 @@ public class CourseDetailFragment extends Fragment {
         }
         if (isTeacher) {
             row.findViewById(R.id.ivChevron).setVisibility(View.GONE);
+            View actionsBar = row.findViewById(R.id.llMaterialTeacherActions);
+            if (actionsBar != null) actionsBar.setVisibility(View.VISIBLE);
             View delete = row.findViewById(R.id.btnDeleteMaterial);
             delete.setVisibility(View.VISIBLE);
             delete.setOnClickListener(v -> confirmDeleteMaterial(m));

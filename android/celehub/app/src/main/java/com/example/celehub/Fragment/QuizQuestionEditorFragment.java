@@ -285,23 +285,31 @@ public class QuizQuestionEditorFragment extends Fragment {
             MaterialButton bT = new MaterialButton(requireContext());
             bT.setText("Đ");
             bT.setAllCaps(false);
+            bT.setTextSize(14f);
+            bT.setGravity(android.view.Gravity.CENTER);
+            bT.setPadding(0, 0, 0, 0);
             bT.setInsetTop(0);
             bT.setInsetBottom(0);
             bT.setMinWidth(0);
             bT.setMinimumWidth(0);
+            bT.setIconPadding(0);
             tfTrueBtns[i] = bT;
 
             MaterialButton bF = new MaterialButton(requireContext());
             bF.setText("S");
             bF.setAllCaps(false);
+            bF.setTextSize(14f);
+            bF.setGravity(android.view.Gravity.CENTER);
+            bF.setPadding(0, 0, 0, 0);
             bF.setInsetTop(0);
             bF.setInsetBottom(0);
             bF.setMinWidth(0);
             bF.setMinimumWidth(0);
+            bF.setIconPadding(0);
             tfFalseBtns[i] = bF;
 
-            int btnW = Math.round(42 * density);
-            int btnH = Math.round(38 * density);
+            int btnW = Math.round(44 * density);
+            int btnH = Math.round(40 * density);
             LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(btnW, btnH);
             tLp.setMarginStart(Math.round(6 * density));
             LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(btnW, btnH);

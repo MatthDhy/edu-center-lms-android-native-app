@@ -293,7 +293,7 @@ public class TuitionService {
                 + "&addInfo=" + URLEncoder.encode(b.getTransferContent(), StandardCharsets.UTF_8)
                 + "&accountName=" + URLEncoder.encode(accountName, StandardCharsets.UTF_8);
         return new VietQrDto(b.getId(), b.getCourse().getCourseName(), b.getTitle(), remaining, bankName,
-                accountNumber, accountName, b.getTransferContent(), url);
+                accountNumber, accountName, b.getTransferContent(), url, bankId);
     }
 
     @Transactional(readOnly = true)

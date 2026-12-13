@@ -50,6 +50,7 @@ import com.example.celehub.Model.SubmissionItem;
 import com.example.celehub.Model.SubmissionsOverview;
 import com.example.celehub.Model.TeacherTaskItem;
 import com.example.celehub.Model.UnreadCountResponse;
+import com.example.celehub.Model.UpdateQuizDeadlineRequest;
 import com.example.celehub.R;
 import com.example.celehub.Util.HomeFormat;
 import com.example.celehub.Util.NotificationBadge;
@@ -716,10 +717,11 @@ public class TeacherAssignmentsFragment extends Fragment {
         } else {
             popup.getMenu().add(0, 4, 0, "Xem kết quả & thống kê");
             popup.getMenu().add(0, 1, 1, "Xem trước & đáp án");
-            popup.getMenu().add(0, 2, 2, hasAttempts ? "Gia hạn / Sửa mô tả" : "Chỉnh sửa đề");
-            popup.getMenu().add(0, 5, 3, "Lưu vào Kho Quiz");
+            popup.getMenu().add(0, 7, 2, "Sửa hạn nộp");
+            popup.getMenu().add(0, 2, 3, hasAttempts ? "Gia hạn / Sửa mô tả" : "Chỉnh sửa đề");
+            popup.getMenu().add(0, 5, 4, "Lưu vào Kho Quiz");
             if (!hasAttempts) {
-                popup.getMenu().add(0, 6, 4, "Xóa đề");
+                popup.getMenu().add(0, 6, 5, "Xóa đề");
             }
         }
 
@@ -735,9 +737,56 @@ public class TeacherAssignmentsFragment extends Fragment {
             else if (id == 4) openChildFragment(QuizResultsFragment.newInstance(q.getId()));
             else if (id == 5) showSaveToBankDialog(q);
             else if (id == 6) confirmDeleteQuiz(q);
+            else if (id == 7) showEditQuizDeadlineDialog(q);
             return true;
         });
         popup.show();
+    }
+
+    private void showEditQuizDeadlineDialog(QuizDto q) {
+        if (!isAdded() || q.getId() == null) return;
+        java.util.TimeZone vnTz = java.util.TimeZone.getTimeZone("Asia/Ho_Chi_Minh");
+        java.util.Calendar cal = java.util.Calendar.getInstance(vnTz);
+        Date parsed = HomeFormat.parse(q.getEndTime());
+        if (parsed != null) cal.setTime(parsed);
+
+        new android.app.DatePickerDialog(requireContext(), (dp, y, m, d) -> {
+            cal.set(y, m, d);
+            new android.app.TimePickerDialog(requireContext(), (tp, h, min) -> {
+                cal.set(java.util.Calendar.HOUR_OF_DAY, h);
+                cal.set(java.util.Calendar.MINUTE, min);
+                cal.set(java.util.Calendar.SECOND, 0);
+                java.text.SimpleDateFormat isoFmt = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US);
+                isoFmt.setTimeZone(vnTz);
+                String iso = isoFmt.format(cal.getTime());
+                submitQuizDeadlineUpdate(q.getId(), iso);
+            }, cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), true).show();
+        }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show();
+    }
+
+    private void submitQuizDeadlineUpdate(long quizId, @Nullable String endTimeIso) {
+        Call<ApiResponse<QuizDto>> call = ApiClient.get(requireContext())
+                .updateQuizDeadline(quizId, new UpdateQuizDeadlineRequest(endTimeIso));
+        activeCalls.add(call);
+        call.enqueue(new Callback<ApiResponse<QuizDto>>() {
+            @Override
+            public void onResponse(@NonNull Call<ApiResponse<QuizDto>> call, @NonNull Response<ApiResponse<QuizDto>> res) {
+                activeCalls.remove(call);
+                if (!isAdded()) return;
+                if (res.isSuccessful()) {
+                    Toast.makeText(requireContext(), "Đã cập nhật hạn nộp Quiz", Toast.LENGTH_SHORT).show();
+                    loadCourseQuizzes(requestId);
+                } else {
+                    Toast.makeText(requireContext(), ApiErrors.messageOf(res, "Không thể cập nhật hạn nộp"), Toast.LENGTH_LONG).show();
+                }
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<ApiResponse<QuizDto>> call, @NonNull Throwable t) {
+                activeCalls.remove(call);
+                if (!call.isCanceled() && isAdded()) Toast.makeText(requireContext(), ApiErrors.NETWORK_ERROR, Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 
     private void confirmPublishQuiz(QuizDto q) {

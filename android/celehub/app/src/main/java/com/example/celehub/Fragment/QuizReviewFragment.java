@@ -13,6 +13,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
+import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
@@ -53,9 +54,9 @@ public class QuizReviewFragment extends Fragment {
 
     private TextView chipAll, chipWrong, chipCorrect;
     private SwipeRefreshLayout swipeRefresh;
-    private View viewSkeleton, viewEmptyState, llReviewContentWrap, llReviewDifficultySection;
-    private LinearLayout llReviewDifficultyStats;
+    private View viewSkeleton, viewEmptyState, llReviewContentWrap;
     private RecyclerView rvReview;
+    private DifficultyStatsHeaderAdapter headerAdapter;
     private QuizQuestionCardAdapter adapter;
     private Call<ApiResponse<QuizReviewDto>> reviewCall;
 
@@ -91,10 +92,9 @@ public class QuizReviewFragment extends Fragment {
         viewSkeleton = root.findViewById(R.id.viewSkeleton);
         viewEmptyState = root.findViewById(R.id.viewEmptyState);
         llReviewContentWrap = root.findViewById(R.id.llReviewContentWrap);
-        llReviewDifficultySection = root.findViewById(R.id.llReviewDifficultySection);
-        llReviewDifficultyStats = root.findViewById(R.id.llReviewDifficultyStats);
         rvReview = root.findViewById(R.id.rvReview);
 
+        headerAdapter = new DifficultyStatsHeaderAdapter();
         adapter = new QuizQuestionCardAdapter(QuizQuestionCardAdapter.Mode.REVIEW,
                 new QuizQuestionCardAdapter.Listener() {
                     @Override
@@ -110,7 +110,7 @@ public class QuizReviewFragment extends Fragment {
                     }
                 });
         rvReview.setLayoutManager(new LinearLayoutManager(requireContext()));
-        rvReview.setAdapter(adapter);
+        rvReview.setAdapter(new ConcatAdapter(headerAdapter, adapter));
 
         swipeRefresh.setColorSchemeResources(R.color.color_primary);
         swipeRefresh.setOnRefreshListener(this::load);
@@ -133,6 +133,7 @@ public class QuizReviewFragment extends Fragment {
         if (reviewCall != null) reviewCall.cancel();
         reviewCall = null;
         if (rvReview != null) rvReview.setAdapter(null);
+        headerAdapter = null;
         adapter = null;
         chipAll = null;
         chipWrong = null;
@@ -141,8 +142,6 @@ public class QuizReviewFragment extends Fragment {
         viewSkeleton = null;
         viewEmptyState = null;
         llReviewContentWrap = null;
-        llReviewDifficultySection = null;
-        llReviewDifficultyStats = null;
         rvReview = null;
         super.onDestroyView();
     }
@@ -171,8 +170,8 @@ public class QuizReviewFragment extends Fragment {
                     if (res.body().getData().getDifficultyStats() != null) {
                         difficultyStats.addAll(res.body().getData().getDifficultyStats());
                     }
-                    if (llReviewDifficultyStats != null) {
-                        DifficultyStatsRenderer.bind(llReviewDifficultyStats, llReviewDifficultySection, difficultyStats);
+                    if (headerAdapter != null) {
+                        headerAdapter.submit(difficultyStats);
                     }
                     render();
                 } else {
@@ -247,5 +246,47 @@ public class QuizReviewFragment extends Fragment {
     private void openZoomImage(String url) {
         if (!isAdded() || getParentFragmentManager().isStateSaved()) return;
         ImageViewerDialogFragment.newInstance(url).show(getParentFragmentManager(), "image_viewer");
+    }
+
+    /** Header thống kê độ khó cuộn chung trong RecyclerView để không che câu hỏi phía dưới. */
+    private static class DifficultyStatsHeaderAdapter
+            extends RecyclerView.Adapter<DifficultyStatsHeaderAdapter.HeaderHolder> {
+
+        private final List<DifficultyStatDto> stats = new ArrayList<>();
+
+        void submit(@NonNull List<DifficultyStatDto> next) {
+            stats.clear();
+            stats.addAll(next);
+            notifyDataSetChanged();
+        }
+
+        @Override
+        public int getItemCount() {
+            return stats.isEmpty() ? 0 : 1;
+        }
+
+        @NonNull
+        @Override
+        public HeaderHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            View v = LayoutInflater.from(parent.getContext())
+                    .inflate(R.layout.item_quiz_difficulty_header, parent, false);
+            return new HeaderHolder(v);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull HeaderHolder holder, int position) {
+            DifficultyStatsRenderer.bind(holder.llStats, holder.section, stats);
+        }
+
+        static class HeaderHolder extends RecyclerView.ViewHolder {
+            final View section;
+            final LinearLayout llStats;
+
+            HeaderHolder(@NonNull View itemView) {
+                super(itemView);
+                section = itemView.findViewById(R.id.llReviewDifficultySection);
+                llStats = itemView.findViewById(R.id.llReviewDifficultyStats);
+            }
+        }
     }
 }

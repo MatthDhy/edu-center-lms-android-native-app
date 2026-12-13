@@ -2,6 +2,7 @@ import * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3,
+  CalendarClock,
   ClipboardList,
   Library,
   Pencil,
@@ -60,6 +61,9 @@ export function TeacherQuizzesPage() {
   const [resultsQuizId, setResultsQuizId] = React.useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<QuizDto | null>(null);
   const [deleting, setDeleting] = React.useState(false);
+  const [deadlineTarget, setDeadlineTarget] = React.useState<QuizDto | null>(null);
+  const [deadlineValue, setDeadlineValue] = React.useState('');
+  const [savingDeadline, setSavingDeadline] = React.useState(false);
 
   const coursesQuery = useQuery({
     queryKey: queryKeys.teacherCourses,
@@ -151,6 +155,36 @@ export function TeacherQuizzesPage() {
     }
   };
 
+  const openDeadlineDialog = (q: QuizDto) => {
+    setDeadlineTarget(q);
+    setDeadlineValue(q.endTime ? q.endTime.slice(0, 16) : '');
+  };
+
+  const handleSaveDeadline = async (clear = false) => {
+    if (!deadlineTarget) return;
+    if (!clear && !deadlineValue.trim()) {
+      toast.error('Vui lòng chọn thời hạn đóng mới hoặc bấm Xóa hạn nộp');
+      return;
+    }
+    setSavingDeadline(true);
+    try {
+      const nextEnd = clear ? null : deadlineValue.trim();
+      await assessmentsApi.updateQuizDeadline(deadlineTarget.id, nextEnd);
+      toast.success(clear ? 'Đã bỏ giới hạn hạn nộp của Quiz' : 'Đã cập nhật hạn nộp mới cho Quiz');
+      setDeadlineTarget(null);
+      void qc.invalidateQueries({ queryKey: ['teacher', 'quizzes'] });
+      void qc.invalidateQueries({ queryKey: queryKeys.teacherTasks });
+      if (deadlineTarget.courseId) {
+        void qc.invalidateQueries({ queryKey: queryKeys.courseQuizzes(deadlineTarget.courseId) });
+      }
+      void qc.invalidateQueries({ queryKey: queryKeys.quizPreview(deadlineTarget.id) });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không thể cập nhật hạn nộp');
+    } finally {
+      setSavingDeadline(false);
+    }
+  };
+
   const columns: DataColumn<QuizDto>[] = [
     {
       key: 'title',
@@ -220,10 +254,21 @@ export function TeacherQuizzesPage() {
             Soạn thảo
           </Button>
           {q.published && (
-            <Button size="sm" onClick={() => setResultsQuizId(q.id)}>
-              <BarChart3 className="h-4 w-4" aria-hidden="true" />
-              Kết quả
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => openDeadlineDialog(q)}
+                title="Sửa hạn nộp"
+              >
+                <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                Hạn nộp
+              </Button>
+              <Button size="sm" onClick={() => setResultsQuizId(q.id)}>
+                <BarChart3 className="h-4 w-4" aria-hidden="true" />
+                Kết quả
+              </Button>
+            </>
           )}
           <Button
             variant="destructive"
@@ -444,6 +489,57 @@ export function TeacherQuizzesPage() {
           loading={deleting}
           onConfirm={handleDeleteQuiz}
         />
+
+        <Dialog open={Boolean(deadlineTarget)} onOpenChange={(open) => !open && setDeadlineTarget(null)}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Sửa hạn nộp Quiz</DialogTitle>
+              <DialogDescription>
+                {deadlineTarget
+                  ? `Cập nhật thời gian đóng đề "${deadlineTarget.title}". Có thể gia hạn ngay cả khi đã có học viên làm bài.`
+                  : ''}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="mt-4 space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="q-edit-deadline">Thời gian đóng đề mới</Label>
+                <Input
+                  id="q-edit-deadline"
+                  type="datetime-local"
+                  value={deadlineValue}
+                  onChange={(e) => setDeadlineValue(e.target.value)}
+                />
+              </div>
+              <DialogFooter className="flex-wrap gap-2">
+                {deadlineTarget?.mode === 'PRACTICE' && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={savingDeadline}
+                    onClick={() => void handleSaveDeadline(true)}
+                  >
+                    Bỏ hạn nộp
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={savingDeadline}
+                  onClick={() => setDeadlineTarget(null)}
+                >
+                  Hủy
+                </Button>
+                <Button
+                  type="button"
+                  disabled={savingDeadline || !deadlineValue.trim()}
+                  onClick={() => void handleSaveDeadline(false)}
+                >
+                  Lưu hạn nộp
+                </Button>
+              </DialogFooter>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
   );
 }

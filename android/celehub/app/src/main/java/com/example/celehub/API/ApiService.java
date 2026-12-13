@@ -82,6 +82,7 @@ import com.example.celehub.Model.TuitionBillItem;
 import com.example.celehub.Model.UnreadCountResponse;
 import com.example.celehub.Model.UpdateAssignmentBody;
 import com.example.celehub.Model.UpdateProfileRequest;
+import com.example.celehub.Model.UpdateQuizDeadlineRequest;
 import com.example.celehub.Model.UpdateQuizRequest;
 import com.example.celehub.Model.UpdateRecordRequest;
 import com.example.celehub.Model.UploadedImageDto;
@@ -448,6 +449,10 @@ public interface ApiService {
     @PUT("api/quizzes/{id}")
     Call<ApiResponse<QuizDto>> updateQuiz(@Path("id") long quizId,
                                           @Body UpdateQuizRequest body);
+
+    @PATCH("api/quizzes/{id}/deadline")
+    Call<ApiResponse<QuizDto>> updateQuizDeadline(@Path("id") long quizId,
+                                                  @Body UpdateQuizDeadlineRequest body);
 
     @PUT("api/quizzes/{id}/questions")
     Call<ApiResponse<QuizDetailDto>> replaceQuizQuestions(@Path("id") long quizId,

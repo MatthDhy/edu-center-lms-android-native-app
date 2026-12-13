@@ -144,6 +144,11 @@ export function TeacherGradingPage() {
     }
   };
 
+  const selectedTask = React.useMemo(
+    () => essayTasks.find((t) => String(t.id) === assignmentId) ?? null,
+    [essayTasks, assignmentId]
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -163,7 +168,7 @@ export function TeacherGradingPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="w-72">
+            <div className="w-80 sm:w-96">
               <Select
                 value={assignmentId}
                 onValueChange={(v) => {
@@ -171,15 +176,25 @@ export function TeacherGradingPage() {
                   setSearchParams({ assignmentId: v });
                 }}
               >
-                <SelectTrigger aria-label="Chọn bài tập">
+                <SelectTrigger
+                  aria-label="Chọn bài tập"
+                  title={
+                    selectedTask
+                      ? `${selectedTask.title} (${selectedTask.courseName})`
+                      : undefined
+                  }
+                >
                   <SelectValue placeholder="Chọn bài tập tự luận" />
                 </SelectTrigger>
-                <SelectContent>
-                  {essayTasks.map((t) => (
-                    <SelectItem key={t.id} value={String(t.id)}>
-                      {t.title} ({t.courseName})
-                    </SelectItem>
-                  ))}
+                <SelectContent className="max-w-[480px]">
+                  {essayTasks.map((t) => {
+                    const label = `${t.title} (${t.courseName})`;
+                    return (
+                      <SelectItem key={t.id} value={String(t.id)} title={label}>
+                        {label}
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
             </div>

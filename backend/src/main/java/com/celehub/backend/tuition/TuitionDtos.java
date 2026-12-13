@@ -25,7 +25,7 @@ public final class TuitionDtos {
                           LocalDateTime createdAt, LocalDateTime paidAt, Long paymentId) {}
 
     public record VietQrDto(Long billId, String courseName, String title, long amount, String bankName, String accountNumber,
-                            String accountName, String transferContent, String qrImageUrl) {}
+                            String accountName, String transferContent, String qrImageUrl, String bankId) {}
 
     public record ReceiptDto(Long paymentId, String receiptNo, Long billId, String studentName, String courseName,
                              String title, long amount, String method, LocalDateTime paidAt, String transferContent) {}
