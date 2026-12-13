@@ -25,6 +25,7 @@ public class QuizDto {
     private String reviewLockReason;
     private boolean showDifficultyToStudents;
     private QuizBlueprintDto blueprint;
+    private boolean shuffleEnabled;
     private long attemptCount;
 
     public Long getId() { return id; }
@@ -52,5 +53,6 @@ public class QuizDto {
     public String getReviewLockReason() { return reviewLockReason; }
     public boolean isShowDifficultyToStudents() { return showDifficultyToStudents; }
     public QuizBlueprintDto getBlueprint() { return blueprint; }
+    public boolean isShuffleEnabled() { return shuffleEnabled; }
     public long getAttemptCount() { return attemptCount; }
 }

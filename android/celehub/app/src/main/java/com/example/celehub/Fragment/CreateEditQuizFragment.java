@@ -85,6 +85,7 @@ public class CreateEditQuizFragment extends Fragment {
     private String draftTitle, draftDesc, draftDur, draftGrade, draftSubject, draftMcq, draftTf, draftSa;
     private boolean draftNormalize = true;
     private boolean draftShowDifficulty = false;
+    private boolean draftShuffleEnabled = false;
     private boolean showDifficultyTouched = false;
     private String draftTargetNb = "", draftTargetTh = "", draftTargetVd = "", draftTargetVdc = "";
 
@@ -94,7 +95,7 @@ public class CreateEditQuizFragment extends Fragment {
     private EditText etTitle, etDescription, etDuration, etGradeLevel, etSubject;
     private EditText etMcqPoints, etTfPoints, etSaPoints;
     private EditText etTargetNb, etTargetTh, etTargetVd, etTargetVdc;
-    private SwitchCompat swNormalize, swShowDifficulty;
+    private SwitchCompat swNormalize, swShowDifficulty, swShuffleEnabled;
     private View boxStartTime, boxEndTime, boxRevealPolicy, boxRevealAt, boxScoringConfig;
     private MaterialButton btnManageQuestions, btnPreview, btnSaveQuiz, btnPublishQuiz;
 
@@ -153,6 +154,7 @@ public class CreateEditQuizFragment extends Fragment {
         etSaPoints = root.findViewById(R.id.etSaPoints);
         swNormalize = root.findViewById(R.id.swNormalize);
         swShowDifficulty = root.findViewById(R.id.swShowDifficulty);
+        swShuffleEnabled = root.findViewById(R.id.swShuffleEnabled);
         tvShowDifficultyLocked = root.findViewById(R.id.tvShowDifficultyLocked);
         tvActualNb = root.findViewById(R.id.tvActualNb);
         tvActualTh = root.findViewById(R.id.tvActualTh);
@@ -258,6 +260,7 @@ public class CreateEditQuizFragment extends Fragment {
         draftSa = etSaPoints.getText().toString();
         draftNormalize = swNormalize.isChecked();
         draftShowDifficulty = swShowDifficulty.isChecked();
+        draftShuffleEnabled = swShuffleEnabled != null && swShuffleEnabled.isChecked();
         draftTargetNb = etTargetNb.getText().toString();
         draftTargetTh = etTargetTh.getText().toString();
         draftTargetVd = etTargetVd.getText().toString();
@@ -276,6 +279,7 @@ public class CreateEditQuizFragment extends Fragment {
         etSaPoints.setText(draftSa != null ? draftSa : "0.5");
         swNormalize.setChecked(draftNormalize);
         swShowDifficulty.setChecked(draftShowDifficulty);
+        if (swShuffleEnabled != null) swShuffleEnabled.setChecked(draftShuffleEnabled);
         etTargetNb.setText(draftTargetNb != null ? draftTargetNb : "");
         etTargetTh.setText(draftTargetTh != null ? draftTargetTh : "");
         etTargetVd.setText(draftTargetVd != null ? draftTargetVd : "");
@@ -320,6 +324,7 @@ public class CreateEditQuizFragment extends Fragment {
         etSaPoints = null;
         swNormalize = null;
         swShowDifficulty = null;
+        swShuffleEnabled = null;
         tvShowDifficultyLocked = null;
         tvActualNb = null;
         tvActualTh = null;
@@ -405,6 +410,7 @@ public class CreateEditQuizFragment extends Fragment {
             etSaPoints.setText(String.valueOf(sc.getShortAnswerPoints()));
             swNormalize.setChecked(sc.isNormalizeToTen());
             swShowDifficulty.setChecked(q.isShowDifficultyToStudents());
+            if (swShuffleEnabled != null) swShuffleEnabled.setChecked(q.isShuffleEnabled());
             QuizBlueprintDto bp = q.getBlueprint();
             if (bp != null) {
                 etTargetNb.setText(bp.getCount("NB") > 0 ? String.valueOf(bp.getCount("NB")) : "");
@@ -427,6 +433,7 @@ public class CreateEditQuizFragment extends Fragment {
         boolean lockShowDiff = lockCore && !"PRACTICE".equals(quizMode);
         swShowDifficulty.setEnabled(!lockShowDiff);
         tvShowDifficultyLocked.setVisibility(lockShowDiff ? View.VISIBLE : View.GONE);
+        if (swShuffleEnabled != null) swShuffleEnabled.setEnabled(!lockCore);
         etTargetNb.setEnabled(!lockCore);
         etTargetTh.setEnabled(!lockCore);
         etTargetVd.setEnabled(!lockCore);
@@ -678,6 +685,7 @@ public class CreateEditQuizFragment extends Fragment {
                     flowVm.getQuestions(), quizMode, revealPolicy, finalRevealAt);
             req.setShowDifficultyToStudents(swShowDifficulty != null && swShowDifficulty.isChecked());
             req.setBlueprint(buildBlueprintFromInputs());
+            req.setShuffleEnabled(swShuffleEnabled != null && swShuffleEnabled.isChecked());
             Call<ApiResponse<QuizDto>> call = ApiClient.get(requireContext()).createQuiz(courseId, req);
             activeCalls.add(call);
             call.enqueue(new Callback<ApiResponse<QuizDto>>() {
@@ -719,6 +727,7 @@ public class CreateEditQuizFragment extends Fragment {
                     quizMode, revealPolicy, finalRevealAt);
             req.setShowDifficultyToStudents(swShowDifficulty != null && swShowDifficulty.isChecked());
             req.setBlueprint(buildBlueprintFromInputs());
+            req.setShuffleEnabled(swShuffleEnabled != null && swShuffleEnabled.isChecked());
             Call<ApiResponse<QuizDto>> call = ApiClient.get(requireContext()).updateQuiz(quizId, req);
             activeCalls.add(call);
             call.enqueue(new Callback<ApiResponse<QuizDto>>() {

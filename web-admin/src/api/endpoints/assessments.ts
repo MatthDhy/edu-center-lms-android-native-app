@@ -81,6 +81,7 @@ export const assessmentsApi = {
       revealAt?: string | null;
       showDifficultyToStudents?: boolean;
       blueprint?: QuizBlueprintDto | null;
+      shuffleEnabled?: boolean;
     }
   ) => http.post<QuizDto>(`/api/courses/${courseId}/quizzes`, payload),
 
@@ -122,6 +123,7 @@ export const assessmentsApi = {
       revealAt?: string | null;
       showDifficultyToStudents?: boolean;
       blueprint?: QuizBlueprintDto | null;
+      shuffleEnabled?: boolean;
     }
   ) => http.put<QuizDto>(`/api/quizzes/${quizId}`, payload),
 

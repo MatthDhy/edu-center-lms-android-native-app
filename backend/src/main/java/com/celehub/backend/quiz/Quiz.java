@@ -92,6 +92,9 @@ public class Quiz {
     @Column(columnDefinition = "jsonb")
     private QuizBlueprint blueprint;
 
+    @Column(name = "shuffle_enabled", nullable = false)
+    private boolean shuffleEnabled = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -154,5 +157,7 @@ public class Quiz {
     }
     public QuizBlueprint getBlueprint() { return blueprint; }
     public void setBlueprint(QuizBlueprint blueprint) { this.blueprint = blueprint; }
+    public boolean isShuffleEnabled() { return shuffleEnabled; }
+    public void setShuffleEnabled(boolean shuffleEnabled) { this.shuffleEnabled = shuffleEnabled; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 }

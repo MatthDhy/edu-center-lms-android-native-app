@@ -14,6 +14,7 @@ public class UpdateQuizRequest {
     private String revealAt;
     private Boolean showDifficultyToStudents;
     private QuizBlueprintDto blueprint;
+    private Boolean shuffleEnabled;
 
     public UpdateQuizRequest(String title, String description, Integer durationMinutes,
                              String startTime, String endTime, ScoringConfig scoringConfig,
@@ -45,5 +46,9 @@ public class UpdateQuizRequest {
 
     public void setBlueprint(QuizBlueprintDto blueprint) {
         this.blueprint = blueprint;
+    }
+
+    public void setShuffleEnabled(Boolean shuffleEnabled) {
+        this.shuffleEnabled = shuffleEnabled;
     }
 }

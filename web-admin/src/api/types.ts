@@ -538,6 +538,7 @@ export interface QuizDto {
   reviewLockReason?: string | null;
   showDifficultyToStudents?: boolean;
   blueprint?: QuizBlueprintDto | null;
+  shuffleEnabled?: boolean;
 }
 
 export interface QuizOptionInput {

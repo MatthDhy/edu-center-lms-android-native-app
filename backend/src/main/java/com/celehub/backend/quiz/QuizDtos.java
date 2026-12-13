@@ -57,7 +57,19 @@ public final class QuizDtos {
             RevealPolicy revealPolicy,
             LocalDateTime revealAt,
             Boolean showDifficultyToStudents,
-            QuizBlueprint blueprint) {}
+            QuizBlueprint blueprint,
+            Boolean shuffleEnabled) {
+        public CreateQuizRequest(String title, String description, Integer durationMinutes,
+                                 LocalDateTime startTime, LocalDateTime endTime,
+                                 ScoringConfig scoringConfig, String gradeLevel, String subject,
+                                 List<QuizQuestionInput> questions, QuizMode mode,
+                                 RevealPolicy revealPolicy, LocalDateTime revealAt,
+                                 Boolean showDifficultyToStudents, QuizBlueprint blueprint) {
+            this(title, description, durationMinutes, startTime, endTime, scoringConfig,
+                    gradeLevel, subject, questions, mode, revealPolicy, revealAt,
+                    showDifficultyToStudents, blueprint, null);
+        }
+    }
 
     /** Trường nào null thì giữ nguyên. */
     public record UpdateQuizRequest(
@@ -74,7 +86,18 @@ public final class QuizDtos {
             RevealPolicy revealPolicy,
             LocalDateTime revealAt,
             Boolean showDifficultyToStudents,
-            QuizBlueprint blueprint) {}
+            QuizBlueprint blueprint,
+            Boolean shuffleEnabled) {
+        public UpdateQuizRequest(String title, String description, Integer durationMinutes,
+                                 LocalDateTime startTime, LocalDateTime endTime,
+                                 ScoringConfig scoringConfig, String gradeLevel, String subject,
+                                 QuizMode mode, RevealPolicy revealPolicy, LocalDateTime revealAt,
+                                 Boolean showDifficultyToStudents, QuizBlueprint blueprint) {
+            this(title, description, durationMinutes, startTime, endTime, scoringConfig,
+                    gradeLevel, subject, mode, revealPolicy, revealAt,
+                    showDifficultyToStudents, blueprint, null);
+        }
+    }
 
     public record ReplaceQuestionsRequest(@NotNull(message = "Thiếu danh sách câu hỏi") List<@Valid QuizQuestionInput> questions) {}
 
@@ -119,7 +142,8 @@ public final class QuizDtos {
             LocalDateTime reviewAvailableAt,
             String reviewLockReason,
             boolean showDifficultyToStudents,
-            QuizBlueprint blueprint) {}
+            QuizBlueprint blueprint,
+            boolean shuffleEnabled) {}
 
     // ---------- upload ảnh & import ----------
     public record UploadedImageDto(String url, int width, int height) {}
