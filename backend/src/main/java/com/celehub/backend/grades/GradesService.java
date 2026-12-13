@@ -1,5 +1,7 @@
 package com.celehub.backend.grades;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -295,6 +297,7 @@ public class GradesService {
     }
 
     private static double round(double v) {
-        return Math.round(v * 100.0) / 100.0;
+        if (Double.isNaN(v) || Double.isInfinite(v)) return 0.0;
+        return BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP).doubleValue();
     }
 }

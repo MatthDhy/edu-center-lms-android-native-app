@@ -170,9 +170,14 @@ public final class HomeFormat {
         return "Hôm nay, " + fmt(new Date(), "d/M/yyyy");
     }
 
-    /** 8.5 -> "8.5", 10.0 -> "10" */
+    /** 8.5 -> "8.5", 10.0 -> "10", 5.765000000000001 -> "5.77" (tối đa 2 chữ số thập phân) */
     public static String score(double v) {
-        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
+        if (Double.isNaN(v) || Double.isInfinite(v)) return "0";
+        java.math.BigDecimal bd = java.math.BigDecimal.valueOf(v)
+                .setScale(2, java.math.RoundingMode.HALF_UP)
+                .stripTrailingZeros();
+        if (bd.compareTo(java.math.BigDecimal.ZERO) == 0) return "0";
+        return bd.toPlainString();
     }
 
     /** "2026-10-15T20:15:00" -> "15/10, 20:15" */

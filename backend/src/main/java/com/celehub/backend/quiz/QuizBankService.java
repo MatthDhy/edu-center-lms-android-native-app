@@ -85,6 +85,7 @@ public class QuizBankService {
         tpl.setRevealAt(src.getRevealAt());
         tpl.setShowDifficultyToStudents(src.isShowDifficultyToStudents());
         tpl.setBlueprint(src.getBlueprint());
+        tpl.setShuffleEnabled(src.isShuffleEnabled());
         tpl = quizRepository.save(tpl);
 
         int count = cloneQuestions(src.getId(), tpl);
@@ -124,6 +125,7 @@ public class QuizBankService {
         copy.setRevealAt(src.getRevealAt());
         copy.setShowDifficultyToStudents(src.isShowDifficultyToStudents());
         copy.setBlueprint(src.getBlueprint());
+        copy.setShuffleEnabled(src.isShuffleEnabled());
         copy = quizRepository.save(copy);
 
         int count = cloneQuestions(src.getId(), copy);
@@ -151,7 +153,8 @@ public class QuizBankService {
                 null,
                 null,
                 copy.isShowDifficultyToStudents(),
-                copy.getBlueprint());
+                copy.getBlueprint(),
+                copy.isShuffleEnabled());
     }
 
     @Transactional

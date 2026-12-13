@@ -41,6 +41,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { QuizImportWizard } from '../components/QuizImportWizard';
 import { QuizResultsDialog } from '../components/QuizResultsDialog';
 
@@ -56,6 +57,7 @@ export function TeacherQuizzesPage() {
   const [newTitle, setNewTitle] = React.useState('');
   const [newMode, setNewMode] = React.useState<QuizMode>('EXAM');
   const [newDuration, setNewDuration] = React.useState('45');
+  const [newShuffleEnabled, setNewShuffleEnabled] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
 
   const [resultsQuizId, setResultsQuizId] = React.useState<number | null>(null);
@@ -121,11 +123,13 @@ export function TeacherQuizzesPage() {
         title: newTitle.trim(),
         mode: newMode,
         durationMinutes: newDuration.trim() ? Number(newDuration) : null,
+        shuffleEnabled: newShuffleEnabled,
         questions: [],
       });
       toast.success('Đã tạo đề Quiz nháp');
       setCreateOpen(false);
       setNewTitle('');
+      setNewShuffleEnabled(false);
       void qc.invalidateQueries({ queryKey: ['teacher', 'quizzes'] });
       void qc.invalidateQueries({ queryKey: queryKeys.courseQuizzes(Number(newCourseId)) });
       navigate(`/teacher/quizzes/${res.data.id}/edit`);
@@ -200,6 +204,11 @@ export function TeacherQuizzesPage() {
               {q.title}
             </button>
             <StatusBadge status={q.mode === 'PRACTICE' ? 'PRACTICE' : 'EXAM'} />
+            {q.shuffleEnabled && (
+              <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                Xáo đề
+              </span>
+            )}
           </div>
           <div className="text-xs text-muted-foreground">{q.courseName || 'Đề mẫu'}</div>
         </div>
@@ -445,6 +454,20 @@ export function TeacherQuizzesPage() {
                   value={newDuration}
                   onChange={(e) => setNewDuration(e.target.value)}
                   required={newMode === 'EXAM'}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2.5">
+                <div className="space-y-0.5">
+                  <div className="text-sm font-medium text-foreground">
+                    Xáo đề cho học viên
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    Đảo câu hỏi trong từng phần và đáp án A/B/C/D khi học viên làm bài; đề gốc giữ nguyên.
+                  </div>
+                </div>
+                <Switch
+                  checked={newShuffleEnabled}
+                  onCheckedChange={setNewShuffleEnabled}
                 />
               </div>
               <DialogFooter>

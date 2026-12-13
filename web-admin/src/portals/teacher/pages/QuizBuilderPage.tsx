@@ -170,6 +170,7 @@ export function QuizBuilderPage() {
   const [endTime, setEndTime] = React.useState('');
   const [scoring, setScoring] = React.useState<ScoringConfigDto>(DEFAULT_SCORING);
   const [showDifficulty, setShowDifficulty] = React.useState(false);
+  const [shuffleEnabled, setShuffleEnabled] = React.useState(false);
   const [blueprintCounts, setBlueprintCounts] = React.useState<Record<QuestionDifficulty, string>>({
     NB: '',
     TH: '',
@@ -223,6 +224,7 @@ export function QuizBuilderPage() {
     setShowDifficulty(
       data.quiz.showDifficultyToStudents ?? ((data.quiz.mode ?? 'EXAM') === 'PRACTICE')
     );
+    setShuffleEnabled(Boolean(data.quiz.shuffleEnabled));
     const bp = data.quiz.blueprint?.counts ?? {};
     setBlueprintCounts({
       NB: bp.NB != null ? String(bp.NB) : '',
@@ -361,6 +363,7 @@ export function QuizBuilderPage() {
         revealAt: mode === 'EXAM' && revealPolicy === 'AT_TIME' ? revealAt || null : null,
         showDifficultyToStudents: showDifficulty,
         blueprint: blueprintPayload,
+        shuffleEnabled,
       });
       await assessmentsApi.replaceQuizQuestions(quizId, questions);
       await qc.invalidateQueries({ queryKey: queryKeys.quizPreview(quizId) });
@@ -495,6 +498,11 @@ export function QuizBuilderPage() {
             </Button>
             <StatusBadge status={quiz.published ? 'PUBLISHED' : 'DRAFT'} />
             <StatusBadge status={mode} />
+            {shuffleEnabled && (
+              <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                Xáo đề
+              </span>
+            )}
             {quiz.courseName && (
               <span className="text-xs font-medium text-muted-foreground">
                 Lớp: {quiz.courseName}
@@ -784,6 +792,22 @@ export function QuizBuilderPage() {
                   {mode === 'EXAM' && hasAttempts && (
                     <span className="text-[11px] text-muted-foreground">
                       (Đã có học viên làm bài kiểm tra, không thể đổi)
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Switch
+                    checked={shuffleEnabled}
+                    disabled={hasAttempts}
+                    onCheckedChange={setShuffleEnabled}
+                  />
+                  <span className="font-medium text-foreground">
+                    Xáo câu hỏi theo từng phần &amp; đáp án A/B/C/D
+                  </span>
+                  {hasAttempts && (
+                    <span className="text-[11px] text-muted-foreground">
+                      (Đã có học viên làm bài, không thể đổi)
                     </span>
                   )}
                 </div>

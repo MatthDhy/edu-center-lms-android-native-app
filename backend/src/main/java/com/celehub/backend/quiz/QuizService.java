@@ -134,6 +134,7 @@ public class QuizService {
                 : (mode == QuizMode.PRACTICE);
         q.setShowDifficultyToStudents(showDiff);
         q.setBlueprint(req.blueprint());
+        q.setShuffleEnabled(Boolean.TRUE.equals(req.shuffleEnabled()));
         q = quizRepository.save(q);
         int n = saveQuestions(q, req.questions(), me);
         return toDto(q, n, null, me.role());
@@ -286,6 +287,12 @@ public class QuizService {
             throw new AppException(HttpStatus.CONFLICT,
                     "Đã có học viên làm bài kiểm tra, không thể đổi cấu hình hiển thị độ khó");
         }
+        if (req.shuffleEnabled() != null
+                && req.shuffleEnabled() != q.isShuffleEnabled()
+                && hasAttempts) {
+            throw new AppException(HttpStatus.CONFLICT,
+                    "Đã có học viên làm bài, không thể đổi cấu hình xáo đề");
+        }
         if (req.title() != null || req.durationMinutes() != null || req.startTime() != null
                 || req.scoringConfig() != null) {
             requireNoAttempts(q);
@@ -310,6 +317,7 @@ public class QuizService {
         if (req.subject() != null) q.setSubject(blankToNull(req.subject()));
         if (req.showDifficultyToStudents() != null) q.setShowDifficultyToStudents(req.showDifficultyToStudents());
         if (req.blueprint() != null) q.setBlueprint(req.blueprint());
+        if (req.shuffleEnabled() != null) q.setShuffleEnabled(req.shuffleEnabled());
 
         if (q.getMode() == QuizMode.PRACTICE) {
             q.setRevealPolicy(RevealPolicy.AFTER_SUBMIT);
@@ -861,7 +869,7 @@ public class QuizService {
         List<StudentAnswer> rawAnswers = answerRepository.findByAttemptId(attemptId).stream()
                 .filter(sa -> sa.getQuestionId().equals(qu.getId()))
                 .toList();
-        return toQuestionCheckDto(qu, rawAnswers, q.getScoringConfig());
+        return toQuestionCheckDto(qu, rawAnswers, q, a.getId());
     }
 
     @Transactional
@@ -898,15 +906,21 @@ public class QuizService {
         QuizScoring.GradeResult g = QuizScoring.grade(qs, rawAnswers, q.getScoringConfig());
         Map<Long, SavedAnswerDto> savedMap = toSavedAnswersMap(qs, rawAnswers);
 
-        List<ReviewQuestionDto> out = new ArrayList<>();
+        List<QuizShuffle.ShuffledQuestion> ordered = QuizShuffle.orderForAttempt(
+                qs, q.getId(), a.getId(), q.isShuffleEnabled());
+        List<ReviewQuestionDto> out = new ArrayList<>(ordered.size());
         boolean hideDiff = me.role() == Role.STUDENT && !q.isShowDifficultyToStudents();
-        for (Question qu : qs) {
+        for (QuizShuffle.ShuffledQuestion sq : ordered) {
+            Question qu = sq.question();
             SavedAnswerDto saved = savedMap.get(qu.getId());
             QuizScoring.QuestionOutcome outcome = g.outcomes().get(qu.getId());
             Topic visibleTopic = TopicVisibilityMapper.visibleTopic(qu.getTopic(), me);
+            List<OptionDto> optDtos = sq.options().stream()
+                    .map(so -> toOptionDto(so.option(), so.displayLabel()))
+                    .toList();
             out.add(new ReviewQuestionDto(
                     qu.getId(),
-                    qu.getOrderIndex(),
+                    sq.displayOrderIndex(),
                     qu.getType(),
                     QuizScoring.questionMaxPoints(qu, q.getScoringConfig()),
                     qu.getContent(),
@@ -916,7 +930,7 @@ public class QuizService {
                     qu.getImageHeight(),
                     qu.getPendingImage(),
                     qu.getCorrectAnswer(),
-                    qu.getOptions().stream().map(QuizService::toOptionDto).toList(),
+                    optDtos,
                     saved == null ? null : saved.selectedOptionId(),
                     saved == null ? null : saved.tfChoices(),
                     saved == null ? null : saved.answerText(),
@@ -1216,7 +1230,11 @@ public class QuizService {
     }
 
     private static OptionDto toOptionDto(QuestionOption o) {
-        return new OptionDto(o.getId(), o.getLabel(), o.getContent(), o.isCorrect(),
+        return toOptionDto(o, o.getLabel());
+    }
+
+    private static OptionDto toOptionDto(QuestionOption o, String labelOverride) {
+        return new OptionDto(o.getId(), labelOverride, o.getContent(), o.isCorrect(),
                 o.getImageUrl(), o.getImageWidth(), o.getImageHeight(), o.getPendingImage());
     }
 
@@ -1286,26 +1304,35 @@ public class QuizService {
                 rev.reviewAvailableAt(),
                 rev.reviewLockReason(),
                 q.isShowDifficultyToStudents(),
-                q.getBlueprint());
+                q.getBlueprint(),
+                q.isShuffleEnabled());
     }
 
     private QuizSessionDto running(QuizAttempt a, Quiz q, LocalDateTime now) {
         List<Question> qs = questionRepository.findByQuizWithOptions(q.getId());
         long remaining = a.getEndsAt() == null ? -1L : Math.max(0, Duration.between(now, a.getEndsAt()).getSeconds());
         boolean showDiff = q.isShowDifficultyToStudents();
-        List<StudentQuestionDto> list = qs.stream().map(x -> new StudentQuestionDto(
-                x.getId(),
-                x.getOrderIndex(),
-                x.getType(),
-                QuizScoring.questionMaxPoints(x, q.getScoringConfig()),
-                x.getContent(),
-                x.getImageUrl(),
-                x.getImageWidth(),
-                x.getImageHeight(),
-                x.getOptions().stream().map(o -> new PublicOptionDto(
-                        o.getId(), o.getLabel(), o.getContent(),
-                        o.getImageUrl(), o.getImageWidth(), o.getImageHeight())).toList(),
-                showDiff ? x.getDifficulty() : null)).toList();
+        List<QuizShuffle.ShuffledQuestion> ordered = QuizShuffle.orderForAttempt(
+                qs, q.getId(), a.getId(), q.isShuffleEnabled());
+        List<StudentQuestionDto> list = ordered.stream().map(sq -> {
+            Question x = sq.question();
+            return new StudentQuestionDto(
+                    x.getId(),
+                    sq.displayOrderIndex(),
+                    x.getType(),
+                    QuizScoring.questionMaxPoints(x, q.getScoringConfig()),
+                    x.getContent(),
+                    x.getImageUrl(),
+                    x.getImageWidth(),
+                    x.getImageHeight(),
+                    sq.options().stream().map(so -> {
+                        QuestionOption o = so.option();
+                        return new PublicOptionDto(
+                                o.getId(), so.displayLabel(), o.getContent(),
+                                o.getImageUrl(), o.getImageWidth(), o.getImageHeight());
+                    }).toList(),
+                    showDiff ? x.getDifficulty() : null);
+        }).toList();
         List<StudentAnswer> rawAnswers = answerRepository.findByAttemptId(a.getId());
         Map<Long, SavedAnswerDto> answers = toSavedAnswersMap(qs, rawAnswers);
 
@@ -1317,10 +1344,11 @@ public class QuizService {
             if (!checkedIds.isEmpty()) {
                 Map<Long, List<StudentAnswer>> ansByQ = rawAnswers.stream()
                         .collect(Collectors.groupingBy(StudentAnswer::getQuestionId));
-                for (Question qu : qs) {
+                for (QuizShuffle.ShuffledQuestion sq : ordered) {
+                    Question qu = sq.question();
                     if (checkedIds.contains(qu.getId())) {
                         checkedQuestions.put(qu.getId(), toQuestionCheckDto(
-                                qu, ansByQ.getOrDefault(qu.getId(), List.of()), q.getScoringConfig()));
+                                qu, ansByQ.getOrDefault(qu.getId(), List.of()), q, a.getId()));
                     }
                 }
             }
@@ -1355,17 +1383,22 @@ public class QuizService {
                 rev.reviewAvailable(), rev.reviewAvailableAt(), rev.reviewLockReason());
     }
 
-    private static QuestionCheckDto toQuestionCheckDto(Question qu, List<StudentAnswer> rawAnswers, ScoringConfig cfg) {
+    private static QuestionCheckDto toQuestionCheckDto(Question qu, List<StudentAnswer> rawAnswers, Quiz q, long attemptId) {
+        ScoringConfig cfg = q.getScoringConfig();
         ScoringConfig effective = cfg == null ? ScoringConfig.defaults() : cfg.withDefaults();
         BigDecimal maxPts = QuizScoring.questionMaxPoints(qu, effective);
         QuizScoring.QuestionOutcome outcome = QuizScoring.scoreQuestion(qu, rawAnswers, maxPts, effective);
+        List<OptionDto> optDtos = QuizShuffle.optionsForQuestion(qu, q.getId(), attemptId, q.isShuffleEnabled())
+                .stream()
+                .map(so -> toOptionDto(so.option(), so.displayLabel()))
+                .toList();
         return new QuestionCheckDto(
                 qu.getId(),
                 outcome.earnedPoints().setScale(2, RoundingMode.HALF_UP),
                 maxPts.setScale(2, RoundingMode.HALF_UP),
                 outcome.correctFlag(),
                 qu.getCorrectAnswer(),
-                qu.getOptions().stream().map(QuizService::toOptionDto).toList(),
+                optDtos,
                 qu.getExplanation(),
                 true);
     }
