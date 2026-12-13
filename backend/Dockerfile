@@ -7,6 +7,13 @@ RUN mvn clean package -DskipTests -B
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    texlive-latex-base \
+    texlive-pictures \
+    texlive-latex-extra \
+    texlive-lang-other \
+    poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
 RUN groupadd -r celehub && useradd -r -g celehub celehub && mkdir -p /app/uploads && chown -R celehub:celehub /app
 USER celehub
 COPY --from=build /app/target/*.jar app.jar
