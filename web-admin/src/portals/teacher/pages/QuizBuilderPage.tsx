@@ -818,7 +818,12 @@ export function QuizBuilderPage() {
                   <span className="ml-2 font-normal text-muted-foreground">
                     (TN {scoring.mcqPoints} · Đ/S {scoring.trueFalsePoints} · TLN {scoring.shortAnswerPoints}
 <<<<<<< HEAD
+<<<<<<< HEAD
                     {scoring.normalizeToTen ? ' · Thang 10' : ''} · {questions.length} câu)
+=======
+                    {scoring.normalizeToTen ? ' · Thang 10' : ''} · {questions.length} câu
+                    {blueprintSummary ? ` · Ma trận: ${blueprintSummary}` : ''})
+>>>>>>> huy/work
 =======
                     {scoring.normalizeToTen ? ' · Thang 10' : ''} · {questions.length} câu
                     {blueprintSummary ? ` · Ma trận: ${blueprintSummary}` : ''})
