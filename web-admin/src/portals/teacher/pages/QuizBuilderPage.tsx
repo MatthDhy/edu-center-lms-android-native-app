@@ -9,12 +9,14 @@ import {
   BarChart3,
   BookmarkPlus,
   CalendarClock,
+  ChevronDown,
   ImagePlus,
   Loader2,
   Monitor,
   Plus,
   Save,
   Send,
+  Shuffle,
   Smartphone,
   Trash2,
   X,
@@ -724,153 +726,211 @@ export function QuizBuilderPage() {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 border-t border-border pt-3 text-xs">
-              <span className="font-semibold text-foreground">Trọng số điểm THPT:</span>
-              <label className="flex items-center gap-1.5">
-                <span className="text-muted-foreground">Phần I (MCQ):</span>
-                <Input
-                  type="number"
-                  step="0.05"
-                  min="0.05"
-                  value={scoring.mcqPoints}
-                  onChange={(e) =>
-                    setScoring((s) => ({ ...s, mcqPoints: Number(e.target.value || 0.25) }))
-                  }
-                  className="h-7 w-20 text-xs tabular-nums"
-                />
-              </label>
-              <label className="flex items-center gap-1.5">
-                <span className="text-muted-foreground">Phần II (Đúng/Sai):</span>
-                <Input
-                  type="number"
-                  step="0.1"
-                  min="0.1"
-                  value={scoring.trueFalsePoints}
-                  onChange={(e) =>
-                    setScoring((s) => ({ ...s, trueFalsePoints: Number(e.target.value || 1.0) }))
-                  }
-                  className="h-7 w-20 text-xs tabular-nums"
-                />
-              </label>
-              <label className="flex items-center gap-1.5">
-                <span className="text-muted-foreground">Phần III (Trả lời ngắn):</span>
-                <Input
-                  type="number"
-                  step="0.05"
-                  min="0.05"
-                  value={scoring.shortAnswerPoints}
-                  onChange={(e) =>
-                    setScoring((s) => ({
-                      ...s,
-                      shortAnswerPoints: Number(e.target.value || 0.5),
-                    }))
-                  }
-                  className="h-7 w-20 text-xs tabular-nums"
-                />
-              </label>
-              <div className="flex items-center gap-2 ml-auto">
+            {/* 2 thẻ cài đặt nổi bật: Xáo đề & Hiển thị độ khó */}
+            <div className="grid grid-cols-1 gap-3 border-t border-border pt-3 sm:grid-cols-2">
+              <div
+                className={cn(
+                  'flex items-center justify-between gap-3 rounded-lg border p-3 transition-colors',
+                  shuffleEnabled
+                    ? 'border-primary/40 bg-primary/5'
+                    : 'border-border bg-muted/20'
+                )}
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                    <Shuffle className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                    <span>Xáo đề cho học viên</span>
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 py-0.5 text-[10px] font-semibold',
+                        shuffleEnabled
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-muted text-muted-foreground'
+                      )}
+                    >
+                      {shuffleEnabled ? 'Đang bật' : 'Tắt'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-snug text-muted-foreground">
+                    {hasAttempts
+                      ? 'Đã có học viên làm bài, không thể đổi cấu hình xáo đề.'
+                      : 'Đảo thứ tự câu trong từng phần & đáp án A/B/C/D; đề gốc giữ nguyên.'}
+                  </p>
+                </div>
                 <Switch
-                  checked={scoring.normalizeToTen}
-                  onCheckedChange={(v) => setScoring((s) => ({ ...s, normalizeToTen: v }))}
+                  aria-label="Xáo đề cho học viên"
+                  checked={shuffleEnabled}
+                  disabled={hasAttempts}
+                  onCheckedChange={setShuffleEnabled}
                 />
-                <span className="font-medium">Quy đổi thang điểm 10</span>
+              </div>
+
+              <div
+                className={cn(
+                  'flex items-center justify-between gap-3 rounded-lg border p-3 transition-colors',
+                  showDifficulty
+                    ? 'border-primary/40 bg-primary/5'
+                    : 'border-border bg-muted/20'
+                )}
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                    <span>Hiển thị độ khó cho học viên</span>
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 py-0.5 text-[10px] font-semibold',
+                        showDifficulty
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-muted text-muted-foreground'
+                      )}
+                    >
+                      {showDifficulty ? 'Đang bật' : 'Tắt'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-snug text-muted-foreground">
+                    {mode === 'EXAM' && hasAttempts
+                      ? 'Đã có học viên làm bài kiểm tra, không thể đổi.'
+                      : 'Hiện nhãn NB / TH / VD / VDC trên từng câu hỏi khi học viên xem/làm.'}
+                  </p>
+                </div>
+                <Switch
+                  aria-label="Hiển thị độ khó cho học viên"
+                  checked={showDifficulty}
+                  disabled={mode === 'EXAM' && hasAttempts}
+                  onCheckedChange={setShowDifficulty}
+                />
               </div>
             </div>
 
-            {/* Cấu hình độ khó & Ma trận mục tiêu vs thực tế */}
-            <div className="space-y-3 border-t border-border pt-3 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Switch
-                    checked={showDifficulty}
-                    disabled={mode === 'EXAM' && hasAttempts}
-                    onCheckedChange={setShowDifficulty}
-                  />
-                  <span className="font-medium text-foreground">
-                    Hiển thị độ khó câu hỏi cho học viên
+            {/* Trọng số điểm THPT & Ma trận mục tiêu (thu gọn mặc định cho thoáng mắt) */}
+            <details className="group rounded-lg border border-border bg-muted/20 text-xs">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 font-medium text-foreground hover:bg-muted/40">
+                <span>
+                  Cấu hình nâng cao: Trọng số điểm THPT &amp; Ma trận độ khó
+                  <span className="ml-2 font-normal text-muted-foreground">
+                    (TN {scoring.mcqPoints} · Đ/S {scoring.trueFalsePoints} · TLN {scoring.shortAnswerPoints}
+                    {scoring.normalizeToTen ? ' · Thang 10' : ''} · {questions.length} câu)
                   </span>
-                  {mode === 'EXAM' && hasAttempts && (
-                    <span className="text-[11px] text-muted-foreground">
-                      (Đã có học viên làm bài kiểm tra, không thể đổi)
-                    </span>
-                  )}
+                </span>
+                <ChevronDown
+                  className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                />
+              </summary>
+
+              <div className="space-y-3 border-t border-border px-3 py-3">
+                <div className="flex flex-wrap items-center gap-4">
+                  <span className="font-semibold text-foreground">Trọng số điểm THPT:</span>
+                  <label className="flex items-center gap-1.5">
+                    <span className="text-muted-foreground">Phần I (MCQ):</span>
+                    <Input
+                      type="number"
+                      step="0.05"
+                      min="0.05"
+                      value={scoring.mcqPoints}
+                      onChange={(e) =>
+                        setScoring((s) => ({ ...s, mcqPoints: Number(e.target.value || 0.25) }))
+                      }
+                      className="h-7 w-20 text-xs tabular-nums"
+                    />
+                  </label>
+                  <label className="flex items-center gap-1.5">
+                    <span className="text-muted-foreground">Phần II (Đúng/Sai):</span>
+                    <Input
+                      type="number"
+                      step="0.1"
+                      min="0.1"
+                      value={scoring.trueFalsePoints}
+                      onChange={(e) =>
+                        setScoring((s) => ({ ...s, trueFalsePoints: Number(e.target.value || 1.0) }))
+                      }
+                      className="h-7 w-20 text-xs tabular-nums"
+                    />
+                  </label>
+                  <label className="flex items-center gap-1.5">
+                    <span className="text-muted-foreground">Phần III (Trả lời ngắn):</span>
+                    <Input
+                      type="number"
+                      step="0.05"
+                      min="0.05"
+                      value={scoring.shortAnswerPoints}
+                      onChange={(e) =>
+                        setScoring((s) => ({
+                          ...s,
+                          shortAnswerPoints: Number(e.target.value || 0.5),
+                        }))
+                      }
+                      className="h-7 w-20 text-xs tabular-nums"
+                    />
+                  </label>
+                  <div className="flex items-center gap-2 ml-auto">
+                    <Switch
+                      checked={scoring.normalizeToTen}
+                      onCheckedChange={(v) => setScoring((s) => ({ ...s, normalizeToTen: v }))}
+                    />
+                    <span className="font-medium">Quy đổi thang điểm 10</span>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <Switch
-                    checked={shuffleEnabled}
-                    disabled={hasAttempts}
-                    onCheckedChange={setShuffleEnabled}
-                  />
-                  <span className="font-medium text-foreground">
-                    Xáo câu hỏi theo từng phần &amp; đáp án A/B/C/D
-                  </span>
-                  {hasAttempts && (
-                    <span className="text-[11px] text-muted-foreground">
-                      (Đã có học viên làm bài, không thể đổi)
+                <div className="rounded-md border border-border bg-card p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-foreground">
+                      Ma trận mục tiêu vs Thực tế (số câu theo mức độ)
                     </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="rounded-md border border-border bg-muted/25 p-3 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-foreground">
-                    Ma trận mục tiêu vs Thực tế (số câu theo mức độ)
-                  </span>
-                  <span className="text-[11px] text-muted-foreground tabular-nums">
-                    Tổng câu hiện có: <strong>{questions.length}</strong>
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  {DIFFICULTIES.map((d) => {
-                    const actual = questions.filter((qu) => qu.difficulty === d.value).length;
-                    const targetRaw = blueprintCounts[d.value].trim();
-                    const targetNum = targetRaw === '' ? null : Number(targetRaw);
-                    const matched = targetNum != null && actual === targetNum;
-                    const over = targetNum != null && actual > targetNum;
-                    return (
-                      <div
-                        key={d.value}
-                        className="rounded-md border border-border bg-card p-2 space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="font-semibold text-foreground">{d.short}</span>
-                          <span
-                            className={cn(
-                              'tabular-nums font-bold',
-                              targetNum == null
-                                ? 'text-muted-foreground'
-                                : matched
-                                  ? 'text-[#067647]'
-                                  : over
-                                    ? 'text-[#B42318]'
-                                    : 'text-[#B54708]'
-                            )}
-                          >
-                            {actual}
-                            {targetNum != null ? ` / ${targetNum}` : ' câu'}
-                          </span>
+                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                      Tổng câu hiện có: <strong>{questions.length}</strong>
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                    {DIFFICULTIES.map((d) => {
+                      const actual = questions.filter((qu) => qu.difficulty === d.value).length;
+                      const targetRaw = blueprintCounts[d.value].trim();
+                      const targetNum = targetRaw === '' ? null : Number(targetRaw);
+                      const matched = targetNum != null && actual === targetNum;
+                      const over = targetNum != null && actual > targetNum;
+                      return (
+                        <div
+                          key={d.value}
+                          className="rounded-md border border-border bg-background p-2 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-semibold text-foreground">{d.short}</span>
+                            <span
+                              className={cn(
+                                'tabular-nums font-bold',
+                                targetNum == null
+                                  ? 'text-muted-foreground'
+                                  : matched
+                                    ? 'text-[#067647]'
+                                    : over
+                                      ? 'text-[#B42318]'
+                                      : 'text-[#B54708]'
+                              )}
+                            >
+                              {actual}
+                              {targetNum != null ? ` / ${targetNum}` : ' câu'}
+                            </span>
+                          </div>
+                          <Input
+                            type="number"
+                            min={0}
+                            value={blueprintCounts[d.value]}
+                            onChange={(e) =>
+                              setBlueprintCounts((prev) => ({
+                                ...prev,
+                                [d.value]: e.target.value,
+                              }))
+                            }
+                            placeholder="Mục tiêu"
+                            className="h-7 text-xs tabular-nums"
+                          />
                         </div>
-                        <Input
-                          type="number"
-                          min={0}
-                          value={blueprintCounts[d.value]}
-                          onChange={(e) =>
-                            setBlueprintCounts((prev) => ({
-                              ...prev,
-                              [d.value]: e.target.value,
-                            }))
-                          }
-                          placeholder="Mục tiêu"
-                          className="h-7 text-xs tabular-nums"
-                        />
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-            </div>
+            </details>
           </CardContent>
         </Card>
 
