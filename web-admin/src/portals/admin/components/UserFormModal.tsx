@@ -27,6 +27,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/cn';
+import { copyToClipboard } from '@/lib/clipboard';
 
 const userSchema = z.object({
   fullName: z.string().trim().min(1, 'Họ tên không được để trống'),
@@ -128,10 +129,14 @@ export function UserFormModal({
 
   const handleCopy = async () => {
     if (!tempPassword) return;
-    await navigator.clipboard.writeText(tempPassword);
-    setCopied(true);
-    toast.success('Đã sao chép mật khẩu tạm');
-    setTimeout(() => setCopied(false), 2000);
+    const ok = await copyToClipboard(tempPassword);
+    if (ok) {
+      setCopied(true);
+      toast.success('Đã sao chép mật khẩu tạm');
+      setTimeout(() => setCopied(false), 2000);
+    } else {
+      toast.error('Không thể tự động sao chép, vui lòng chọn và sao chép thủ công');
+    }
   };
 
   return (

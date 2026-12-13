@@ -12,7 +12,10 @@ export const notificationsApi = {
       params: { page, size },
     }),
 
-  mine: () => http.get<NotificationDto[]>('/api/notifications'),
+  mine: (page = 0, size = 10) =>
+    http.get<PageResponse<NotificationDto>>('/api/notifications', {
+      params: { page, size },
+    }),
 
   unreadCount: () => http.get<{ count: number }>('/api/notifications/unread-count'),
 

@@ -79,15 +79,24 @@ public final class StatusChip {
     public static void forAssignment(TextView chip, AssignmentItem a) {
         String status = a.getStatus() == null ? "" : a.getStatus();
         switch (status) {
-            case "SUBMITTED":
-                applyWithIcon(chip, "Đã nộp", R.drawable.ic_check_circle, Variant.SUCCESS);
+            case "SUBMITTED": {
+                SubmissionItem s = a.getMySubmission();
+                if (s != null && s.isLate()) {
+                    applyWithIcon(chip, "Nộp trễ", R.drawable.ic_timer, Variant.WARNING);
+                } else {
+                    applyWithIcon(chip, "Đã nộp", R.drawable.ic_check_circle, Variant.SUCCESS);
+                }
                 break;
+            }
             case "GRADED": {
                 String text = "Đã chấm";
                 SubmissionItem s = a.getMySubmission();
                 if (s != null && s.getScore() != null) {
                     text += " " + HomeFormat.score(s.getScore())
                             + "/" + HomeFormat.score(a.getMaxScoreOrDefault());
+                }
+                if (s != null && s.isLate()) {
+                    text += " · Trễ";
                 }
                 applyWithIcon(chip, text, R.drawable.ic_check_circle, Variant.SUCCESS);
                 break;

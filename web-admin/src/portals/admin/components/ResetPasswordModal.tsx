@@ -3,6 +3,7 @@ import { AlertCircle, Check, Copy, KeyRound, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { usersApi } from '@/api/endpoints/users';
 import type { UserDto } from '@/api/types';
+import { copyToClipboard } from '@/lib/clipboard';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -56,10 +57,14 @@ export function ResetPasswordModal({
 
   const handleCopy = async () => {
     if (!tempPassword) return;
-    await navigator.clipboard.writeText(tempPassword);
-    setCopied(true);
-    toast.success('Đã sao chép mật khẩu tạm');
-    setTimeout(() => setCopied(false), 2000);
+    const ok = await copyToClipboard(tempPassword);
+    if (ok) {
+      setCopied(true);
+      toast.success('Đã sao chép mật khẩu tạm');
+      setTimeout(() => setCopied(false), 2000);
+    } else {
+      toast.error('Không thể tự động sao chép, vui lòng chọn và sao chép thủ công');
+    }
   };
 
   return (

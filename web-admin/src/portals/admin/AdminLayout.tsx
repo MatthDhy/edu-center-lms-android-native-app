@@ -251,6 +251,7 @@ export function AdminLayout() {
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label="Tài khoản quản trị"
+                title={user?.fullName ?? undefined}
                 className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-2 py-1 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Avatar className="h-7 w-7">

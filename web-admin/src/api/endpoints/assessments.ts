@@ -125,6 +125,9 @@ export const assessmentsApi = {
     }
   ) => http.put<QuizDto>(`/api/quizzes/${quizId}`, payload),
 
+  updateQuizDeadline: (quizId: number, endTime: string | null) =>
+    http.patch<QuizDto>(`/api/quizzes/${quizId}/deadline`, { endTime }),
+
   replaceQuizQuestions: (quizId: number, questions: QuizQuestionInput[]) =>
     http.put<QuizDetailDto>(`/api/quizzes/${quizId}/questions`, { questions }),
 

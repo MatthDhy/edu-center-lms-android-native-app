@@ -141,16 +141,18 @@ export function CourseMaterialsTree({
       <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex flex-wrap items-center gap-2">
           <FileText className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-          <span className="font-medium text-foreground">{m.title}</span>
+          <span className="font-medium text-foreground" title={m.title}>
+            {m.title}
+          </span>
           {m.pageHint && (
-            <Badge variant="outline" className="text-[11px]">
+            <Badge variant="outline" className="text-[11px]" title={m.pageHint}>
               {m.pageHint}
             </Badge>
           )}
         </div>
         {(m.description || m.uploadedByName) && (
           <div className="flex flex-wrap items-center gap-2 pl-6 text-xs text-muted-foreground">
-            {m.description && <span>{m.description}</span>}
+            {m.description && <span title={m.description}>{m.description}</span>}
             <span>
               · {m.uploadedByName || '—'} · <DateText value={m.createdAt} mode="datetime" />
             </span>
@@ -212,7 +214,10 @@ export function CourseMaterialsTree({
           {tree.hasCurriculum ? (
             <div className="min-w-0">
               <div className="text-xs text-muted-foreground">Khung chương trình của lớp</div>
-              <div className="truncate text-sm font-semibold text-foreground">
+              <div
+                className="truncate text-sm font-semibold text-foreground"
+                title={tree.curriculumLabel ?? undefined}
+              >
                 {tree.curriculumLabel}
               </div>
             </div>
@@ -260,7 +265,7 @@ export function CourseMaterialsTree({
                     ) : (
                       <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
                     )}
-                    <span className="truncate text-sm font-semibold text-foreground">
+                    <span className="truncate text-sm font-semibold text-foreground" title={ch.chapterName}>
                       {ch.chapterName}
                     </span>
                     <Badge variant="outline" className="tabular-nums text-[11px]">
@@ -305,7 +310,7 @@ export function CourseMaterialsTree({
                               className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
                               aria-hidden="true"
                             />
-                            <span className="truncate text-xs font-semibold text-foreground">
+                            <span className="truncate text-xs font-semibold text-foreground" title={ls.lessonName}>
                               {ls.lessonName}
                             </span>
                             {ls.status === 'PENDING' && (

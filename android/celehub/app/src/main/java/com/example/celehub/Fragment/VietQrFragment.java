@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -61,20 +62,21 @@ public class VietQrFragment extends Fragment {
 
     private static final String ARG_BILL_ID = "bill_id";
     private static final long POLL_MS = 5000;
-    /** Danh sách app ngân hàng / ví điện tử phổ biến hỗ trợ quét VietQR trên máy học viên. */
+    /** {packageName, displayName, vietQrAppId} — appId dùng cho deeplink https://dl.vietqr.io/pay. */
     private static final String[][] BANK_APPS = {
-            {"com.mbmobile", "MB Bank"},
-            {"com.VCB", "Vietcombank"},
-            {"vn.com.techcombank.bb.app", "Techcombank"},
-            {"com.vnpay.bidv", "BIDV SmartBanking"},
-            {"com.vietinbank.ipay", "VietinBank iPay"},
-            {"mobile.acb.com.vn", "ACB ONE"},
-            {"com.tpb.mb.gprsandroid", "TPBank"},
-            {"com.vnpay.vpbankonline", "VPBank NEO"},
-            {"com.vnpay.Agribank3g", "Agribank Plus"},
-            {"com.sacombank.ewallet", "Sacombank Pay"},
-            {"com.mservice.momotransfer", "MoMo"},
-            {"vn.com.vng.zalopay", "ZaloPay"}
+            {"com.mbmobile", "MB Bank", "mb"},
+            {"com.VCB", "Vietcombank", "vcb"},
+            {"vn.com.techcombank.bb.app", "Techcombank", "tcb"},
+            {"com.vnpay.bidv", "BIDV SmartBanking", "bidv"},
+            {"com.vietinbank.ipay", "VietinBank iPay", "icb"},
+            {"mobile.acb.com.vn", "ACB ONE", "acb"},
+            {"com.tpb.mb.gprsandroid", "TPBank", "tpb"},
+            {"com.vnpay.vpbankonline", "VPBank NEO", "vpb"},
+            {"com.vnpay.Agribank3g", "Agribank Plus", "vba"},
+            {"com.sacombank.ewallet", "Sacombank Pay", "sacombank"},
+            {"vn.com.ocb.omni", "OCB OMNI", "ocb"},
+            {"com.mservice.momotransfer", "MoMo", "momo"},
+            {"vn.com.vng.zalopay", "ZaloPay", "zalopay"}
     };
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -259,23 +261,54 @@ public class VietQrFragment extends Fragment {
 
         PackageManager pm = requireContext().getPackageManager();
         List<String> labels = new ArrayList<>();
-        List<Intent> intents = new ArrayList<>();
+        List<String[]> installed = new ArrayList<>();
         for (String[] app : BANK_APPS) {
-            Intent launch = pm.getLaunchIntentForPackage(app[0]);
-            if (launch != null) {
+            if (pm.getLaunchIntentForPackage(app[0]) != null) {
                 labels.add(app[1]);
-                intents.add(launch);
+                installed.add(app);
             }
         }
-        if (intents.isEmpty()) {
+        if (installed.isEmpty()) {
             toast("Hãy mở app ngân hàng và quét mã QR đã tải");
-        } else if (intents.size() == 1) {
-            startActivity(intents.get(0));
+        } else if (installed.size() == 1) {
+            openBankApp(installed.get(0)[0], installed.get(0)[2]);
         } else {
             new MaterialAlertDialogBuilder(requireContext())
                     .setTitle("Chọn app ngân hàng")
-                    .setItems(labels.toArray(new String[0]), (d, which) -> startActivity(intents.get(which)))
+                    .setItems(labels.toArray(new String[0]), (d, which) ->
+                            openBankApp(installed.get(which)[0], installed.get(which)[2]))
                     .show();
+        }
+    }
+
+    /** Mở app ngân hàng bằng VietQR Deeplink (tự điền STK, số tiền, nội dung); fallback mở app thường nếu máy/app từ chối. */
+    private void openBankApp(String packageName, String vietQrAppId) {
+        if (!isAdded()) return;
+        PackageManager pm = requireContext().getPackageManager();
+        String bankId = qr != null ? qr.getBankId() : null;
+        String acc = qr != null ? qr.getAccountNumber() : null;
+        if (qr != null && vietQrAppId != null && !vietQrAppId.isEmpty()
+                && bankId != null && !bankId.isEmpty()
+                && acc != null && !acc.isEmpty()) {
+            Uri uri = Uri.parse("https://dl.vietqr.io/pay")
+                    .buildUpon()
+                    .appendQueryParameter("app", vietQrAppId)
+                    .appendQueryParameter("ba", acc + "@" + bankId)
+                    .appendQueryParameter("am", String.valueOf(qr.getAmount()))
+                    .appendQueryParameter("tn", qr.getTransferContent() != null ? qr.getTransferContent() : "")
+                    .build();
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                return;
+            } catch (Exception ignored) {
+                // Fallback mở app trực tiếp bên dưới
+            }
+        }
+        Intent launch = pm.getLaunchIntentForPackage(packageName);
+        if (launch != null) {
+            startActivity(launch);
+        } else {
+            toast("Không mở được app ngân hàng, vui lòng mở thủ công và quét mã QR");
         }
     }
 

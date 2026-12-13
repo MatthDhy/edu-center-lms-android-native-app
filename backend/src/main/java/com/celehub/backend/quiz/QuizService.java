@@ -329,6 +329,16 @@ public class QuizService {
         return toDto(q, questionRepository.countByQuizId(q.getId()), null, me.role());
     }
 
+    /** Cập nhật hạn nộp (endTime) cho cả quiz đã xuất bản hoặc đã có học viên làm bài; truyền null để bỏ hạn nộp. */
+    @Transactional
+    public QuizDto updateDeadline(AuthUser me, Long quizId, UpdateQuizDeadlineRequest req) {
+        Quiz q = loadManage(me, quizId);
+        LocalDateTime nextEndTime = req == null ? null : req.endTime();
+        validateWindow(q.getStartTime(), nextEndTime);
+        q.setEndTime(nextEndTime);
+        return toDto(q, questionRepository.countByQuizId(q.getId()), null, me.role());
+    }
+
     /** Thay toàn bộ câu hỏi (chỉ khi chưa có ai làm), bảo toàn imageUrl/imageWidth/imageHeight đã upload. */
     @Transactional
     public QuizDetailDto replaceQuestions(AuthUser me, Long quizId, List<QuizQuestionInput> inputs) {

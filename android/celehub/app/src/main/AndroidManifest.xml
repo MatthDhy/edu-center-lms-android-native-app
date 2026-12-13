@@ -16,6 +16,7 @@
         <package android:name="com.vnpay.vpbankonline" />
         <package android:name="com.vnpay.Agribank3g" />
         <package android:name="com.sacombank.ewallet" />
+        <package android:name="vn.com.ocb.omni" />
         <package android:name="com.mservice.momotransfer" />
         <package android:name="vn.com.vng.zalopay" />
     </queries>

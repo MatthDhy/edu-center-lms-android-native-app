@@ -1,7 +1,8 @@
 import * as React from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
+  CheckCheck,
   GraduationCap,
   KeyRound,
   LogOut,
@@ -9,6 +10,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { NavLink, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { notificationsApi } from '@/api/endpoints/notifications';
 import { queryKeys } from '@/api/query-keys';
 import { useAuth } from '@/auth/AuthProvider';
@@ -32,6 +34,7 @@ import { TEACHER_NAV_ITEMS } from './nav';
 export function TeacherTopNav() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   const unreadQuery = useQuery({
@@ -43,10 +46,33 @@ export function TeacherTopNav() {
 
   const notifListQuery = useQuery({
     queryKey: queryKeys.notifications,
-    queryFn: () => notificationsApi.mine().then((r) => r.data.slice(0, 5)),
+    queryFn: () =>
+      notificationsApi.mine(0, 10).then((r) => (Array.isArray(r.data) ? r.data : r.data.content ?? [])),
     staleTime: 60_000,
     retry: false,
   });
+
+  const handleMarkRead = async (id: number, alreadyRead: boolean) => {
+    if (alreadyRead) return;
+    try {
+      await notificationsApi.markRead(id);
+      void qc.invalidateQueries({ queryKey: queryKeys.notifications });
+      void qc.invalidateQueries({ queryKey: queryKeys.notificationsUnreadCount });
+    } catch {
+      // Bỏ qua lỗi mạng nhẹ
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await notificationsApi.markAllRead();
+      toast.success('Đã đánh dấu tất cả thông báo là đã đọc');
+      void qc.invalidateQueries({ queryKey: queryKeys.notifications });
+      void qc.invalidateQueries({ queryKey: queryKeys.notificationsUnreadCount });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Không thể đánh dấu đã đọc');
+    }
+  };
 
   const unreadCount = unreadQuery.data ?? 0;
 
@@ -142,34 +168,57 @@ export function TeacherTopNav() {
               )}
             </PopoverTrigger>
             <PopoverContent align="end" className="w-80 p-3">
-              <div className="mb-2 flex items-center justify-between">
+              <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="font-heading text-sm font-semibold">Thông báo của bạn</span>
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {unreadCount} chưa đọc
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {unreadCount} chưa đọc
+                  </span>
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => void handleMarkAllRead()}
+                      title="Đánh dấu tất cả đã đọc"
+                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-accent cursor-pointer"
+                    >
+                      <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      Đọc hết
+                    </button>
+                  )}
+                </div>
               </div>
               {!notifListQuery.data || notifListQuery.data.length === 0 ? (
                 <p className="py-4 text-center text-xs text-muted-foreground">
                   Chưa có thông báo mới.
                 </p>
               ) : (
-                <div className="space-y-2">
+                <div className="max-h-80 space-y-2 overflow-y-auto pr-0.5">
                   {notifListQuery.data.map((n) => (
-                    <div
+                    <button
                       key={n.id}
-                      className="rounded-md border border-border bg-background/60 p-2.5 text-xs space-y-1"
+                      type="button"
+                      onClick={() => void handleMarkRead(n.id, n.read)}
+                      className={cn(
+                        'w-full rounded-md border p-2.5 text-left text-xs space-y-1 transition-colors hover:bg-muted/60 cursor-pointer',
+                        n.read
+                          ? 'border-border bg-background/60'
+                          : 'border-primary/30 bg-primary/5'
+                      )}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="font-semibold text-foreground">{n.title}</div>
+                        <div className={cn('text-foreground', n.read ? 'font-medium' : 'font-semibold')}>
+                          {n.title}
+                        </div>
                         {(n.priority === 'URGENT' || n.priority === 'WARNING') && (
                           <StatusBadge status={n.priority} className="h-4 px-1.5 text-[10px]" />
                         )}
                       </div>
                       <p className="line-clamp-2 text-muted-foreground">{n.content}</p>
-                      <div className="text-[11px] text-muted-foreground">
-                        {fmtDateTime(n.createdAt)}
+                      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                        <span>{fmtDateTime(n.createdAt)}</span>
+                        {!n.read && <span className="font-medium text-primary">Chưa đọc</span>}
                       </div>
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}
@@ -180,13 +229,13 @@ export function TeacherTopNav() {
             <DropdownMenuTrigger
               aria-label="Tài khoản giảng viên"
               title={user?.fullName ?? undefined}
-              className="inline-flex items-center gap-2 rounded-full border border-border bg-card p-1 2xl:pl-1 2xl:pr-2.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-card p-1 2xl:pl-1 2xl:pr-3 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Avatar className="h-7 w-7">
                 <AvatarImage src={user?.avatarUrl ?? undefined} alt={user?.fullName ?? ''} />
                 <AvatarFallback>{initials}</AvatarFallback>
               </Avatar>
-              <span className="hidden 2xl:inline text-xs font-medium max-w-[120px] truncate">
+              <span className="hidden 2xl:inline text-xs font-medium whitespace-nowrap">
                 {user?.fullName}
               </span>
             </DropdownMenuTrigger>

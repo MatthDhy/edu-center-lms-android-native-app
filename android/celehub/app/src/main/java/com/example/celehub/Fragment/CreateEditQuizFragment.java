@@ -561,14 +561,8 @@ public class CreateEditQuizFragment extends Fragment {
         String finalRevealAt = "AT_TIME".equals(revealPolicy) ? revealAtIso : null;
 
         if (hasAttempts) {
-            if (endIso != null) {
-                Date endDate = HomeFormat.parse(endIso);
-                if (endDate != null && !endDate.after(new Date())) {
-                    toast("Thời gian đóng phải ở tương lai");
-                    return;
-                }
-            }
-            // Đã có học viên làm bài: truyền null cho trường lõi, giữ endTime/description/gradeLevel/subject và revealPolicy (nếu chưa công bố)
+            // Đã có học viên làm bài: dùng endpoint cập nhật hạn nộp riêng để không vướng 409 nếu có thay đổi hạn nộp,
+            // sau đó cập nhật mô tả/khối/môn/chính sách (nếu chưa công bố)
             UpdateQuizRequest req = new UpdateQuizRequest(
                     null, desc.isEmpty() ? null : desc, null, null, endIso, null,
                     grade.isEmpty() ? null : grade, subj.isEmpty() ? null : subj,
@@ -584,14 +578,37 @@ public class CreateEditQuizFragment extends Fragment {
                 public void onResponse(@NonNull Call<ApiResponse<QuizDto>> call, @NonNull Response<ApiResponse<QuizDto>> res) {
                     activeCalls.remove(call);
                     if (!isAdded() || getView() == null) return;
-                    btnSaveQuiz.setEnabled(true);
-                    if (res.isSuccessful()) {
-                        flowVm.markRefreshQuizList();
-                        toast("Đã cập nhật gia hạn & mô tả");
-                        if (!getParentFragmentManager().isStateSaved()) getParentFragmentManager().popBackStack();
-                    } else {
+                    if (!res.isSuccessful()) {
+                        btnSaveQuiz.setEnabled(true);
                         toast(ApiErrors.messageOf(res, "Không cập nhật được"));
+                        return;
                     }
+                    Call<ApiResponse<QuizDto>> dlCall = ApiClient.get(requireContext())
+                            .updateQuizDeadline(quizId, new com.example.celehub.Model.UpdateQuizDeadlineRequest(endIso));
+                    activeCalls.add(dlCall);
+                    dlCall.enqueue(new Callback<ApiResponse<QuizDto>>() {
+                        @Override
+                        public void onResponse(@NonNull Call<ApiResponse<QuizDto>> c2, @NonNull Response<ApiResponse<QuizDto>> r2) {
+                            activeCalls.remove(c2);
+                            if (!isAdded() || getView() == null) return;
+                            btnSaveQuiz.setEnabled(true);
+                            if (r2.isSuccessful()) {
+                                flowVm.markRefreshQuizList();
+                                toast("Đã cập nhật hạn nộp & mô tả");
+                                if (!getParentFragmentManager().isStateSaved()) getParentFragmentManager().popBackStack();
+                            } else {
+                                toast(ApiErrors.messageOf(r2, "Không cập nhật được hạn nộp"));
+                            }
+                        }
+
+                        @Override
+                        public void onFailure(@NonNull Call<ApiResponse<QuizDto>> c2, @NonNull Throwable t) {
+                            activeCalls.remove(c2);
+                            if (c2.isCanceled() || !isAdded() || getView() == null) return;
+                            btnSaveQuiz.setEnabled(true);
+                            toast(ApiErrors.NETWORK_ERROR);
+                        }
+                    });
                 }
 
                 @Override
