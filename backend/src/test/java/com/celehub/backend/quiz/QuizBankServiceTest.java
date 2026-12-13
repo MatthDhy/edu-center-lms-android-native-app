@@ -2,6 +2,8 @@ package com.celehub.backend.quiz;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,11 +15,13 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -31,6 +35,9 @@ import com.celehub.backend.quiz.QuizBankDtos.SaveToBankRequest;
 import com.celehub.backend.quiz.QuizBankDtos.SharedTeacherDto;
 import com.celehub.backend.quiz.QuizDtos.QuizDto;
 import com.celehub.backend.security.AuthUser;
+import com.celehub.backend.topic.Topic;
+import com.celehub.backend.topic.TopicLevel;
+import com.celehub.backend.topic.TopicStatus;
 import com.celehub.backend.user.Role;
 import com.celehub.backend.user.User;
 import com.celehub.backend.user.UserRepository;
@@ -63,19 +70,34 @@ class QuizBankServiceTest {
         Course srcCourse = new Course(gv, "Toán 12A", null, BigDecimal.ZERO, 30);
         Quiz src = new Quiz(srcCourse, "Đề số 1", "Mô tả", 45, null, null);
         src.setCreatedBy(gv);
+        src.setMode(QuizMode.PRACTICE);
+        src.setShowDifficultyToStudents(true);
+        src.setShuffleEnabled(true);
+        QuizBlueprint bp = new QuizBlueprint(
+                Map.of(QuestionDifficulty.NB, 2, QuestionDifficulty.VD, 1),
+                List.of(new QuizBlueprint.TopicBlueprintItem(88L, 3)));
+        src.setBlueprint(bp);
         setId(src, 10L);
+
+        Topic topic = new Topic(null, TopicLevel.LESSON, "T1", "Bài 1", "bai 1", 1, TopicStatus.APPROVED, gv);
+        setId(topic, 88L);
 
         Question sq = new Question(src, QuestionType.MCQ, new BigDecimal("0.25"), "1+1?", null, 1, null);
         sq.setImage("https://cdn/q1.png", 400, 200, null);
+        sq.setDifficulty(QuestionDifficulty.VD);
+        sq.setTopic(topic);
+        sq.setKnowledgeNote("Cộng cơ bản");
         QuestionOption so = new QuestionOption(sq, "A", "2", true);
         so.setImage("https://cdn/a.png", 120, 60, null);
         sq.addOption(so);
 
         when(quizRepository.findDetail(10L)).thenReturn(Optional.of(src));
         when(userRepository.findById(2L)).thenReturn(Optional.of(gv));
+        List<Quiz> savedQuizzes = new ArrayList<>();
         when(quizRepository.save(any(Quiz.class))).thenAnswer(inv -> {
             Quiz q = inv.getArgument(0);
             setId(q, 20L);
+            savedQuizzes.add(q);
             return q;
         });
         when(questionRepository.findByQuizWithOptions(10L)).thenReturn(List.of(sq));
@@ -86,7 +108,21 @@ class QuizBankServiceTest {
         assertEquals("Lớp 12", item.gradeLevel());
         assertEquals("Toán", item.subject());
         assertEquals(1L, item.questionCount());
-        verify(questionRepository).save(any(Question.class));
+
+        Quiz savedTpl = savedQuizzes.get(0);
+        assertEquals(QuizMode.PRACTICE, savedTpl.getMode());
+        assertTrue(savedTpl.isShowDifficultyToStudents());
+        assertTrue(savedTpl.isShuffleEnabled());
+        assertNotNull(savedTpl.getBlueprint());
+        assertNotSame(bp, savedTpl.getBlueprint());
+        assertEquals(bp.counts(), savedTpl.getBlueprint().counts());
+        assertEquals(bp.byTopic(), savedTpl.getBlueprint().byTopic());
+
+        ArgumentCaptor<Question> qCaptor = ArgumentCaptor.forClass(Question.class);
+        verify(questionRepository).save(qCaptor.capture());
+        assertEquals(QuestionDifficulty.VD, qCaptor.getValue().getDifficulty());
+        assertEquals(topic, qCaptor.getValue().getTopic());
+        assertEquals("Cộng cơ bản", qCaptor.getValue().getKnowledgeNote());
     }
 
     @Test
@@ -101,10 +137,23 @@ class QuizBankServiceTest {
         tpl.setTemplate(true);
         tpl.setGradeLevel("Lớp 12");
         tpl.setSubject("Toán");
+        tpl.setMode(QuizMode.EXAM);
+        tpl.setShowDifficultyToStudents(true);
+        tpl.setShuffleEnabled(true);
+        QuizBlueprint bp = new QuizBlueprint(
+                Map.of(QuestionDifficulty.NB, 1, QuestionDifficulty.TH, 2),
+                List.of(new QuizBlueprint.TopicBlueprintItem(77L, 3)));
+        tpl.setBlueprint(bp);
         setId(tpl, 30L);
+
+        Topic topic = new Topic(null, TopicLevel.CHAPTER, "C1", "Chương I", "chuong i", 1, TopicStatus.APPROVED, admin);
+        setId(topic, 77L);
 
         Question sq = new Question(tpl, QuestionType.SHORT_ANSWER, new BigDecimal("0.5"), "2+2=?", null, 1, "4");
         sq.setImage("https://cdn/shared.png", 500, 250, null);
+        sq.setDifficulty(QuestionDifficulty.TH);
+        sq.setTopic(topic);
+        sq.setKnowledgeNote("Phép cộng");
 
         User gv2 = new User();
         gv2.setId(3L);
@@ -132,6 +181,18 @@ class QuizBankServiceTest {
         assertFalse(cloned.template());
         assertNull(cloned.startTime());
         assertEquals(1L, cloned.questionCount());
+        assertTrue(Boolean.TRUE.equals(cloned.showDifficultyToStudents()));
+        assertTrue(Boolean.TRUE.equals(cloned.shuffleEnabled()));
+        assertNotNull(cloned.blueprint());
+        assertNotSame(bp, cloned.blueprint());
+        assertEquals(bp.counts(), cloned.blueprint().counts());
+        assertEquals(bp.byTopic(), cloned.blueprint().byTopic());
+
+        ArgumentCaptor<Question> qCaptor = ArgumentCaptor.forClass(Question.class);
+        verify(questionRepository).save(qCaptor.capture());
+        assertEquals(QuestionDifficulty.TH, qCaptor.getValue().getDifficulty());
+        assertEquals(topic, qCaptor.getValue().getTopic());
+        assertEquals("Phép cộng", qCaptor.getValue().getKnowledgeNote());
     }
 
     @Test

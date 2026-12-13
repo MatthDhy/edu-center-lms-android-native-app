@@ -143,15 +143,16 @@ export function TopicPicker({
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setOpen} className="block w-full min-w-0">
       <PopoverTrigger
         disabled={disabled}
+        title={displayText || undefined}
         className={cn(
-          'flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-card px-3 text-left text-sm transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 cursor-pointer',
+          'flex h-9 w-full min-w-0 max-w-full overflow-hidden items-center justify-between gap-2 rounded-md border border-input bg-card px-3 text-left text-sm transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 cursor-pointer',
           className
         )}
       >
-        <span className={cn('truncate', !displayText && 'text-muted-foreground')}>
+        <span className={cn('min-w-0 flex-1 truncate', !displayText && 'text-muted-foreground')}>
           {displayText || placeholder}
         </span>
         <span className="flex items-center gap-1 shrink-0">

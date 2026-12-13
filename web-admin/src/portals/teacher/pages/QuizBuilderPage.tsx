@@ -416,8 +416,10 @@ export function QuizBuilderPage() {
 
   const handleSaveToBank = async (e: React.FormEvent) => {
     e.preventDefault();
-    const ok = await saveAll(true);
-    if (!ok) return;
+    if (!hasAttempts) {
+      const ok = await saveAll(true);
+      if (!ok) return;
+    }
     setSavingBank(true);
     try {
       await assessmentsApi.saveToBank(quizId, {
@@ -488,6 +490,12 @@ export function QuizBuilderPage() {
     }
     return acc + n;
   }, 0);
+
+  const blueprintSummary = DIFFICULTIES
+    .map((d) => ({ short: d.short, val: blueprintCounts[d.value].trim() }))
+    .filter((x) => x.val !== '')
+    .map((x) => `${x.short} ${x.val}`)
+    .join(' · ');
 
   return (
       <div className="space-y-5">
@@ -809,7 +817,12 @@ export function QuizBuilderPage() {
                   Cấu hình nâng cao: Trọng số điểm THPT &amp; Ma trận độ khó
                   <span className="ml-2 font-normal text-muted-foreground">
                     (TN {scoring.mcqPoints} · Đ/S {scoring.trueFalsePoints} · TLN {scoring.shortAnswerPoints}
+<<<<<<< HEAD
                     {scoring.normalizeToTen ? ' · Thang 10' : ''} · {questions.length} câu)
+=======
+                    {scoring.normalizeToTen ? ' · Thang 10' : ''} · {questions.length} câu
+                    {blueprintSummary ? ` · Ma trận: ${blueprintSummary}` : ''})
+>>>>>>> huy/work
                   </span>
                 </span>
                 <ChevronDown
@@ -937,7 +950,7 @@ export function QuizBuilderPage() {
         {/* 2 Columns: Editor (left) + Live KaTeX Preview (right) */}
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
           {/* Left: Question Editor */}
-          <div className="xl:col-span-6 space-y-4">
+          <div className="min-w-0 xl:col-span-6 space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
@@ -1292,7 +1305,7 @@ export function QuizBuilderPage() {
                       )}
 
                       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
-                        <div className="space-y-1 sm:col-span-4">
+                        <div className="min-w-0 space-y-1 sm:col-span-4">
                           <Label className="text-xs text-muted-foreground">Độ khó</Label>
                           <Select
                             value={q.difficulty ?? 'NONE'}
@@ -1316,7 +1329,7 @@ export function QuizBuilderPage() {
                             </SelectContent>
                           </Select>
                         </div>
-                        <div className="space-y-1 sm:col-span-8">
+                        <div className="min-w-0 space-y-1 sm:col-span-8">
                           <Label className="text-xs text-muted-foreground">
                             Chủ đề / Bài học
                           </Label>
@@ -1377,7 +1390,7 @@ export function QuizBuilderPage() {
           </div>
 
           {/* Right: Live KaTeX Preview */}
-          <div className="xl:col-span-6">
+          <div className="min-w-0 xl:col-span-6">
             <div className="xl:sticky xl:top-20 space-y-3">
               <div className="flex items-center justify-between rounded-lg border border-border bg-card px-4 py-2.5">
                 <span className="font-heading text-sm font-semibold">
