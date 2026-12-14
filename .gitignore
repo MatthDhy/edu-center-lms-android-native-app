@@ -40,9 +40,7 @@ android/celehub/app/build/
 .idea/
 
 # ===== Tài liệu không muốn đưa lên =====
-docs/LMS_App.old.sql
-docs/PROJECT_IMPLEMENTATION_ROADMAP.md
-docs/USER_FLOW_AND_WIREFRAME_SPEC.md
+docs/*
 
 # ===== OS =====
 .DS_Store
